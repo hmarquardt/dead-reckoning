@@ -325,3 +325,31 @@ os._exit(19)
     frame(reopened)
     assert scalar(reopened, "select count(*) from observations") == 3
     reopened.close()
+
+
+def test_forecast_cutoff_and_reveal(db):
+    from observatory.forecast import Challenge, as_of, commitment, verify_reveal
+
+    frame(db)
+    # A later receipt can belong to the same exchange sampling slot.
+    ingest(db, SLOT, "batch", "pro", (2, NOW + 10, {"data": [pool(A, "987")]}), {A})
+    challenge = Challenge("a" * 32, NOW + 125, 1, "distress")
+    assert as_of(db, A, challenge).liquidity == 0
+    assert as_of(db, A, Challenge("b" * 32, NOW + 119, 1, "distress")) is None
+    args = (challenge, "baseline/1", 500000, "f" * 64, 1, NOW + 6)
+    digest = commitment(*args)
+    assert verify_reveal(digest, *args)
+    assert not verify_reveal(
+        digest, challenge, "baseline/1", 500001, "f" * 64, 1, NOW + 6
+    )
+    with pytest.raises(ValueError):
+        commitment(challenge, "baseline/1", 500000, "f" * 64, 1, challenge.origin_utc)
+
+
+def test_demo_allocation_counts_only_demo_within_shared_ceiling(db):
+    store.reserve(db, "paid-audit", "pro", 400, NOW)
+    store.reserve(db, "demo-window", "demo", 300, NOW)
+    with pytest.raises(store.Budget, match="Demo allocation"):
+        store.reserve(db, "demo-window", "demo", 1, NOW)
+    with pytest.raises(ValueError):
+        store.reserve(db, "demo-window", "demo", -1, NOW)

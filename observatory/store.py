@@ -80,25 +80,32 @@ class Pacing(Exception):
 
 
 def reserve(db, route, provider, credits=1, now=None):
+    if type(credits) is not int or credits <= 0:
+        raise ValueError("Expected a positive credit reservation")
     now = time.time() if now is None else now
     midnight = int(now // 86400) * 86400
     # A rolling 31-day ceiling also covers non-calendar billing resets.
     daily = setting("DAILY_CREDITS", 1200, 0, 1000000)
     monthly = setting("MONTHLY_CREDITS", 30000, 0, 1000000)
-    if provider == "demo":
-        daily, monthly = min(daily, 300), min(monthly, 8000)
     rpm = setting("PER_MINUTE", 10, 1, 30)
     with db:
         db.execute("begin immediate")
-        used, today, recent = db.execute(
+        used, today, recent, demo_month, demo_today = db.execute(
             """
             SELECT coalesce(sum(credits),0),coalesce(sum(credits) FILTER(WHERE at>=?),0),
-                   count(*) FILTER(WHERE at>?) FROM requests WHERE at>?
+                   count(*) FILTER(WHERE at>?),
+                   coalesce(sum(credits) FILTER(WHERE provider='demo'),0),
+                   coalesce(sum(credits) FILTER(WHERE provider='demo' AND at>=?),0)
+            FROM requests WHERE at>?
         """,
-            (midnight, now - 60, now - 31 * 86400),
+            (midnight, now - 60, midnight, now - 31 * 86400),
         ).fetchone()
         if used + credits > monthly or today + credits > daily:
             raise Budget("Local allocation exhausted")
+        if provider == "demo" and (
+            demo_today + credits > 300 or demo_month + credits > 8000
+        ):
+            raise Budget("Demo allocation exhausted")
         if recent >= rpm:
             raise Pacing("Local minute limit")
         return db.execute(
