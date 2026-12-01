@@ -124,10 +124,11 @@ def _normalize_cell(val):
     if isinstance(val, (bytes, bytearray, memoryview)):
         return "hex:" + bytes(val).hex()
     if isinstance(val, float):
-        if val.is_integer() and abs(val) < 2**53:
-            # Normalize e.g. 500000.0 vs 500000 across SQLite and D1 JSON serialization.
-            return round(val, 6)
-        return round(val, 6)
+        r = round(val, 6)
+        if r.is_integer() and abs(r) < 2**53:
+            # Normalize whole-number floats (e.g. 500000.0 vs 500000) across SQLite and D1 JSON.
+            return int(r)
+        return r
     return val
 
 
