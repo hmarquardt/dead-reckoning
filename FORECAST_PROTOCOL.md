@@ -53,7 +53,8 @@ All targets enforce `RECEIPT_TOLERANCE_SECONDS = 1200` (20-minute receipt tolera
 - **Deadline enforcement:** `run_competition_round()` rejects any submission with `decision_utc >= origin_utc`.
 - **First-write immutability:** `forecast_records` uses `PRIMARY KEY (challenge_id, model_id)` with `INSERT OR IGNORE` — prior forecasts can never be silently overwritten or deleted.
 - **Strict probability & abstention handling:** Probabilities must be integers in `[0, 1_000_000]` or `None` with an explicit `abstain_reason` (e.g., `daily_inference_budget_exhausted`, `missing_DEEPSEEK_API_KEY`, `provider_http_429`, `empty_risk_set_at_age`).
-- **Economics & budgets:** Every record stores `latency_ms`, `input_tokens`, `output_tokens`, and `cost_usd`; daily USD budget limits convert excess AI calls into explicit abstentions.
+- **Economics & budgets (`observatory/competition.py`):** Every record stores `latency_ms`, `input_tokens`, `output_tokens`, and `cost_usd`. Phase 3 adds **pre-request atomic worst-case cost reservation** (`reserve_worst_case_usd`) and **cumulative project-wide spend caps** (`cumulative_budget_usd`) alongside `daily_budget_usd`, converting over-budget AI calls into explicit `daily_inference_budget_exhausted` or `cumulative_inference_budget_exhausted` abstentions prior to any HTTP dispatch.
+- **Cross-language production parity:** `forecast-worker/src/forecast_engine.ts` (`tier1_persistence`, `tier1_liquidity_activity_rules`, `tier2_ewma_trend`) matches `observatory/models.py` bit-for-bit on shared test vectors (`tests/test_phase3.py` and `forecast-worker/tests/forecast_worker.test.ts`). Fitted statistical models (`tier1_unconditional_base_rate`, `tier1_stratified_base_rate`, `tier2_logistic_regression`, `tier2_survival_hazard`) remain gated offline until sufficient eligible independent history (`n >= 20`) accumulates.
 
 ## 5. Transactional, idempotent resolution (`resolve_pending_challenges`)
 

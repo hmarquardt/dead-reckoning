@@ -15,7 +15,8 @@ uv sync --locked
 uv run --locked pytest -q
 (cd worker && npm install && npm run typecheck && npm test)
 (cd forecast-worker && npm install && npm run typecheck && npm test)
-uv run --locked python -m observatory.diagnostics capacity
+(cd web && npm install && npm run typecheck && npm test)
+uv run --locked python -m observatory.publish --out web/public/bundles
 ```
 
 Operational deployment, protected `/health` and `/diagnostics` monitoring, rollback to the retained macOS `launchd` service, and deletion procedures are in [RUNBOOK.md](RUNBOOK.md).
@@ -33,6 +34,9 @@ New Solana pool pages supply the prospective market ecology frame every 15 minut
 
 | Document | Scope |
 |---|---|
+| [Phase 3 report](PHASE_3_REPORT.md) | Public Observatory (`dead-reckoning-web`), live operational audit, screenshots & dual-browser verification |
+| [Publication protocol](PUBLICATION_PROTOCOL.md) | Fail-closed `public-bundle/v1.0` contract, 5 presentation modes & isolation invariants |
+| [Design system](DESIGN_SYSTEM.md) | Elastic Banana / Dead Reckoning visual system, dark/light tokens, SVG charts & accessibility |
 | [Phase 2 report](PHASE_2_REPORT.md) | Proof of Signal engine, scientific readiness review, independent PumpSwap pilot, forecast Worker & test results |
 | [Phase 1 report](PHASE_1_REPORT.md) | Market Ecology Engine, live diagnostics, capacity expansion, research distillation and tests |
 | [Phase 0.5 migration report](PHASE_0_5_REPORT.md) | Cloudflare D1 migration, canonical verification and 3-window validation |

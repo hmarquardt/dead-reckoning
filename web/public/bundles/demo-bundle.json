@@ -1,0 +1,3745 @@
+{
+  "artifact_id": "synthetic-demo-20261201",
+  "evidence_classification": "original_research",
+  "feature_version": "features/v1.0",
+  "generated_at_utc": "2026-12-01T23:00:00Z",
+  "lifecycle_rule_version": "lifecycle/v1.1",
+  "methodology_version": "observatory/v2.0",
+  "mixed_source_contributed": false,
+  "panels": {
+    "daily_reckoning": {
+      "editions": [
+        {
+          "canonical_url": "https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-01",
+          "edition_date_utc": "2026-12-01",
+          "markdown": "# The Daily Reckoning \u2014 2026-12-01 UTC\n\n> **SYNTHETIC VALIDATION DRAFT** \u2014 Generated from synthetic fixtures only.\n- **Issue ID:** `daily-reckoning-2026-12-01` (`daily-reckoning/v1.0`)\n- **Published (UTC):** `2026-12-01T23:00:00Z`\n- **Observation Period (UTC):** `2026-12-01T00:00:00Z` to `2026-12-01T23:00:00Z`\n- **Methodology:** `observational-protocol/v1.1`\n- **Artifact Classification:** `original_research`\n\n## Original analytical findings\n\n- Synthetic low-liquidity pools (<$1,000) reached 50% distress probability roughly 3x faster than mid-tier cohorts under Kaplan-Meier estimation.\n- Synthetic revival following confirmed 6h dormancy remained rare (~21% conditional on dormancy), confirming why dormancy and permanent failure must be modeled separately.\n- L2 logistic regression and stratified empirical Bayes baselines outperformed naive persistence on matched-case Brier score across 40 synthetic mint clusters.\n- Forecast benchmark (qualified, n=40 resolved): tier1_stratified_base_rate achieved Brier=0.0706, log-loss=0.2737, abstention=0.0.\n\n## Limited attributed market figures\n\n| Indicator | Figure | Denominator | Uncertainty | Attribution |\n|---|---|---|---|---|\n| Monitored cohort size | 120 pools (116 distinct mints) | 1 cohort frame(s) | n >= 10 | Data by Coingecko API / GeckoTerminal |\n| Liquidity distress prevalence | 17.5% | n=120 | 95% Wilson [0.117405, 0.252757] | Data by Coingecko API / GeckoTerminal |\n| First-event distress survival (end of window) | 13.2% | n=40 (6 right-censored) | Greenwood/log-log | Data by Coingecko API / GeckoTerminal |\n| Liquidity concentration (HHI / Gini) | HHI=0.02918, Gini=0.715728 | n=120 pools with known reserve | point-in-time cross-section | Data by Coingecko API / GeckoTerminal |\n\n## Limitations, missingness, and censoring\n\n- SYNTHETIC DEMONSTRATION EDITION \u2014 generated from seeded stochastic fixtures to validate methodology and publication layout.\n- Does not represent live Solana market observations; live CoinGecko-attributed editions await written confirmation of Question #7.\n\n---\n\nData by Coingecko API. Powered by Coingecko (https://www.coingecko.com/en/api) \u00b7 On-chain data provided by GeckoTerminal (https://www.geckoterminal.com)\n",
+          "metadata": {
+            "edition": {
+              "attribution_notice": "Data by Coingecko API. Powered by Coingecko (https://www.coingecko.com/en/api) \u00b7 On-chain data provided by GeckoTerminal (https://www.geckoterminal.com)",
+              "classification": "original_research",
+              "edition_date_utc": "2026-12-01",
+              "issue_id": "daily-reckoning-2026-12-01",
+              "limitations_and_censoring": [
+                "SYNTHETIC DEMONSTRATION EDITION \u2014 generated from seeded stochastic fixtures to validate methodology and publication layout.",
+                "Does not represent live Solana market observations; live CoinGecko-attributed editions await written confirmation of Question #7."
+              ],
+              "limited_attributed_figures": [
+                {
+                  "denominator": "1 cohort frame(s)",
+                  "label": "Monitored cohort size",
+                  "source_attribution": "Data by Coingecko API / GeckoTerminal",
+                  "uncertainty": "n >= 10",
+                  "value": "120 pools (116 distinct mints)"
+                },
+                {
+                  "denominator": "n=120",
+                  "label": "Liquidity distress prevalence",
+                  "source_attribution": "Data by Coingecko API / GeckoTerminal",
+                  "uncertainty": "95% Wilson [0.117405, 0.252757]",
+                  "value": "17.5%"
+                },
+                {
+                  "denominator": "n=40 (6 right-censored)",
+                  "label": "First-event distress survival (end of window)",
+                  "source_attribution": "Data by Coingecko API / GeckoTerminal",
+                  "uncertainty": "Greenwood/log-log",
+                  "value": "13.2%"
+                },
+                {
+                  "denominator": "n=120 pools with known reserve",
+                  "label": "Liquidity concentration (HHI / Gini)",
+                  "source_attribution": "Data by Coingecko API / GeckoTerminal",
+                  "uncertainty": "point-in-time cross-section",
+                  "value": "HHI=0.02918, Gini=0.715728"
+                }
+              ],
+              "methodology_version": "observational-protocol/v1.1",
+              "observation_period_utc": [
+                "2026-12-01T00:00:00Z",
+                "2026-12-01T23:00:00Z"
+              ],
+              "original_findings": [
+                "Synthetic low-liquidity pools (<$1,000) reached 50% distress probability roughly 3x faster than mid-tier cohorts under Kaplan-Meier estimation.",
+                "Synthetic revival following confirmed 6h dormancy remained rare (~21% conditional on dormancy), confirming why dormancy and permanent failure must be modeled separately.",
+                "L2 logistic regression and stratified empirical Bayes baselines outperformed naive persistence on matched-case Brier score across 40 synthetic mint clusters.",
+                "Forecast benchmark (qualified, n=40 resolved): tier1_stratified_base_rate achieved Brier=0.0706, log-loss=0.2737, abstention=0.0."
+              ],
+              "published_at_utc": "2026-12-01T23:00:00Z",
+              "retention_authorization": {
+                "authority_source": "synthetic_fixture_validation_only",
+                "authorized": true,
+                "classification": "original_research",
+                "grant_reference": null,
+                "max_retention_hours": null,
+                "onchain_commit_authorized": false,
+                "publication_authorized": true
+              },
+              "schema_version": "daily-reckoning/v1.0",
+              "synthetic_draft": true,
+              "title": "The Daily Reckoning \u2014 2026-12-01 UTC"
+            },
+            "leaderboard_summary": {
+              "matched_comparisons": 6,
+              "models_evaluated": 7,
+              "primary_metric": "brier_score_and_clipped_log_loss",
+              "reference_baseline": "tier1_unconditional_base_rate"
+            },
+            "publication_gate": {
+              "public_release_authorized": false,
+              "synthetic_draft": true
+            },
+            "source_artifact_id": "dr-art-d421f6e8ccf07b15",
+            "source_classification": "restricted_derivatives"
+          },
+          "published_at_utc": "2026-12-01T23:00:00Z",
+          "revision": "v1.0",
+          "revisions": [
+            {
+              "at_utc": "2026-12-01T23:00:00Z",
+              "note": "Initial synthetic validation edition generated from deterministic Phase 3 fixtures.",
+              "version": "v1.0"
+            }
+          ],
+          "slug": "2026-12-01",
+          "summary": "Synthetic cohort survival, dormancy-revival asymmetry, and Proof of Signal baseline calibration validation.",
+          "synthetic_draft": true,
+          "title": "The Daily Reckoning \u2014 2026-12-01 UTC (Synthetic Validation Edition)"
+        }
+      ],
+      "evidence_classification": "original_research",
+      "licensing_notice": "Synthetic demonstration edition showing the dated publication format, anti-circumvention aggregate caps (<=12 figures), attribution, and RSS metadata.",
+      "presentation_mode": "synthetic_demo"
+    },
+    "lifecycle_atlas": {
+      "age_conditioned": [
+        {
+          "conditional_survival": 0.496134,
+          "current_age": 3600.0,
+          "horizon": 21600.0,
+          "n_at_risk_at_age": 96,
+          "s_at_age": 0.8,
+          "s_at_age_plus_horizon": 0.396907,
+          "unstable": false
+        },
+        {
+          "conditional_survival": 0.48972,
+          "current_age": 10800.0,
+          "horizon": 21600.0,
+          "n_at_risk_at_age": 74,
+          "s_at_age": 0.616667,
+          "s_at_age_plus_horizon": 0.301994,
+          "unstable": false
+        },
+        {
+          "conditional_survival": 0.566239,
+          "current_age": 21600.0,
+          "horizon": 21600.0,
+          "n_at_risk_at_age": 54,
+          "s_at_age": 0.457143,
+          "s_at_age_plus_horizon": 0.258852,
+          "unstable": false
+        },
+        {
+          "conditional_survival": 0.533336,
+          "current_age": 43200.0,
+          "horizon": 21600.0,
+          "n_at_risk_at_age": 30,
+          "s_at_age": 0.258852,
+          "s_at_age_plus_horizon": 0.138055,
+          "unstable": false
+        }
+      ],
+      "discovery_bias": {
+        "avg_discovery_lag_s": 61.8,
+        "dex_concentration": [
+          {
+            "avg_discovery_lag_s": 68.4,
+            "dex": "pump-fun",
+            "discovered_count": 78,
+            "monitored_count": 78
+          },
+          {
+            "avg_discovery_lag_s": 54.2,
+            "dex": "pumpswap",
+            "discovered_count": 19,
+            "monitored_count": 19
+          },
+          {
+            "avg_discovery_lag_s": 49.8,
+            "dex": "meteora-damm-v2",
+            "discovered_count": 13,
+            "monitored_count": 13
+          },
+          {
+            "avg_discovery_lag_s": 41.1,
+            "dex": "raydium",
+            "discovered_count": 10,
+            "monitored_count": 10
+          }
+        ],
+        "missingness_gaps": 0
+      },
+      "evidence_classification": "original_research",
+      "limitations": [
+        "SYNTHETIC DEMONSTRATION FIXTURE \u2014 Kaplan-Meier curves, Greenwood SEs, and Wilson intervals are computed by the production analytics engine on seeded synthetic cohorts."
+      ],
+      "observation_period": {
+        "end_utc": "2026-12-01T23:00:00Z",
+        "start_utc": "2026-12-01T00:00:00Z"
+      },
+      "presentation_mode": "synthetic_demo",
+      "sample_size": {
+        "distinct_mints": 116,
+        "monitored_pools": 120
+      },
+      "stratum_comparison": [
+        {
+          "censored": 2,
+          "events": 38,
+          "final_survival": 0.0,
+          "median_survival_h": 1.5,
+          "n": 40,
+          "stratum": "low"
+        },
+        {
+          "censored": 2,
+          "events": 38,
+          "final_survival": 0.05,
+          "median_survival_h": 5.75,
+          "n": 40,
+          "stratum": "mid"
+        },
+        {
+          "censored": 11,
+          "events": 29,
+          "final_survival": 0.275,
+          "median_survival_h": 12.0,
+          "n": 40,
+          "stratum": "high"
+        }
+      ],
+      "survival_curves": {
+        "all": {
+          "censored": 15,
+          "censored_fraction": 0.125,
+          "delayed_entry": false,
+          "events": 105,
+          "excluded_nonpositive_risk_time": 0,
+          "final_survival": 0.112169,
+          "min_sample_size": 10,
+          "n_subjects": 120,
+          "sensitivity_bounds": {
+            "all_censored_event_lower_bound": 0.0,
+            "all_censored_survive_upper_bound": 0.125
+          },
+          "steps": [
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.94816,
+              "ci_low": 0.840594,
+              "events": 11,
+              "n_risk": 120,
+              "se_greenwood": 0.026341,
+              "survival": 0.908333,
+              "time": 900.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.929187,
+              "ci_low": 0.810966,
+              "events": 3,
+              "n_risk": 109,
+              "se_greenwood": 0.029305,
+              "survival": 0.883333,
+              "time": 1800.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.902721,
+              "ci_low": 0.772533,
+              "events": 4,
+              "n_risk": 106,
+              "se_greenwood": 0.032596,
+              "survival": 0.85,
+              "time": 2700.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.861188,
+              "ci_low": 0.716632,
+              "events": 6,
+              "n_risk": 102,
+              "se_greenwood": 0.036515,
+              "survival": 0.8,
+              "time": 3600.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.832554,
+              "ci_low": 0.680287,
+              "events": 4,
+              "n_risk": 96,
+              "se_greenwood": 0.03861,
+              "survival": 0.766667,
+              "time": 4500.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.817998,
+              "ci_low": 0.66235,
+              "events": 2,
+              "n_risk": 92,
+              "se_greenwood": 0.039528,
+              "survival": 0.75,
+              "time": 5400.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.795897,
+              "ci_low": 0.635711,
+              "events": 3,
+              "n_risk": 90,
+              "se_greenwood": 0.040761,
+              "survival": 0.725,
+              "time": 6300.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.780995,
+              "ci_low": 0.618119,
+              "events": 2,
+              "n_risk": 87,
+              "se_greenwood": 0.041493,
+              "survival": 0.708333,
+              "time": 7200.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.765968,
+              "ci_low": 0.600654,
+              "events": 2,
+              "n_risk": 85,
+              "se_greenwood": 0.042157,
+              "survival": 0.691667,
+              "time": 8100.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.75082,
+              "ci_low": 0.583309,
+              "events": 2,
+              "n_risk": 83,
+              "se_greenwood": 0.042757,
+              "survival": 0.675,
+              "time": 9000.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.720185,
+              "ci_low": 0.548964,
+              "events": 4,
+              "n_risk": 81,
+              "se_greenwood": 0.043773,
+              "survival": 0.641667,
+              "time": 9900.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.696924,
+              "ci_low": 0.523494,
+              "events": 3,
+              "n_risk": 77,
+              "se_greenwood": 0.044384,
+              "survival": 0.616667,
+              "time": 10800.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.689118,
+              "ci_low": 0.515056,
+              "events": 1,
+              "n_risk": 74,
+              "se_greenwood": 0.044559,
+              "survival": 0.608333,
+              "time": 11700.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.66555,
+              "ci_low": 0.4899,
+              "events": 3,
+              "n_risk": 73,
+              "se_greenwood": 0.045005,
+              "survival": 0.583333,
+              "time": 12600.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.657644,
+              "ci_low": 0.481566,
+              "events": 1,
+              "n_risk": 70,
+              "se_greenwood": 0.045127,
+              "survival": 0.575,
+              "time": 13500.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.641759,
+              "ci_low": 0.464973,
+              "events": 2,
+              "n_risk": 69,
+              "se_greenwood": 0.045332,
+              "survival": 0.558333,
+              "time": 15300.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 1,
+              "ci_high": 0.617749,
+              "ci_low": 0.440269,
+              "events": 3,
+              "n_risk": 67,
+              "se_greenwood": 0.045542,
+              "survival": 0.533333,
+              "time": 16200.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.601409,
+              "ci_low": 0.423616,
+              "events": 2,
+              "n_risk": 63,
+              "se_greenwood": 0.045643,
+              "survival": 0.516402,
+              "time": 17100.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.593201,
+              "ci_low": 0.415328,
+              "events": 1,
+              "n_risk": 61,
+              "se_greenwood": 0.045673,
+              "survival": 0.507937,
+              "time": 18000.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.584968,
+              "ci_low": 0.407068,
+              "events": 1,
+              "n_risk": 60,
+              "se_greenwood": 0.045689,
+              "survival": 0.499471,
+              "time": 18900.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.57671,
+              "ci_low": 0.398833,
+              "events": 1,
+              "n_risk": 59,
+              "se_greenwood": 0.045693,
+              "survival": 0.491005,
+              "time": 19800.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.56012,
+              "ci_low": 0.382444,
+              "events": 2,
+              "n_risk": 58,
+              "se_greenwood": 0.045659,
+              "survival": 0.474074,
+              "time": 20700.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.54343,
+              "ci_low": 0.36616,
+              "events": 2,
+              "n_risk": 56,
+              "se_greenwood": 0.04557,
+              "survival": 0.457143,
+              "time": 21600.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 1,
+              "ci_high": 0.535047,
+              "ci_low": 0.358058,
+              "events": 1,
+              "n_risk": 54,
+              "se_greenwood": 0.045506,
+              "survival": 0.448677,
+              "time": 23400.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.517935,
+              "ci_low": 0.341567,
+              "events": 2,
+              "n_risk": 52,
+              "se_greenwood": 0.045362,
+              "survival": 0.43142,
+              "time": 24300.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.483384,
+              "ci_low": 0.308939,
+              "events": 4,
+              "n_risk": 50,
+              "se_greenwood": 0.044896,
+              "survival": 0.396907,
+              "time": 25200.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.465941,
+              "ci_low": 0.292807,
+              "events": 2,
+              "n_risk": 46,
+              "se_greenwood": 0.044571,
+              "survival": 0.37965,
+              "time": 26100.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.457177,
+              "ci_low": 0.284787,
+              "events": 1,
+              "n_risk": 44,
+              "se_greenwood": 0.044386,
+              "survival": 0.371022,
+              "time": 28800.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.430708,
+              "ci_low": 0.260918,
+              "events": 3,
+              "n_risk": 43,
+              "se_greenwood": 0.043733,
+              "survival": 0.345136,
+              "time": 29700.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.403966,
+              "ci_low": 0.237345,
+              "events": 3,
+              "n_risk": 40,
+              "se_greenwood": 0.04293,
+              "survival": 0.319251,
+              "time": 31500.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.385979,
+              "ci_low": 0.221802,
+              "events": 2,
+              "n_risk": 37,
+              "se_greenwood": 0.042309,
+              "survival": 0.301994,
+              "time": 32400.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.376936,
+              "ci_low": 0.214085,
+              "events": 1,
+              "n_risk": 35,
+              "se_greenwood": 0.04197,
+              "survival": 0.293366,
+              "time": 36900.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.367859,
+              "ci_low": 0.206404,
+              "events": 1,
+              "n_risk": 34,
+              "se_greenwood": 0.041613,
+              "survival": 0.284737,
+              "time": 38700.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.358746,
+              "ci_low": 0.198762,
+              "events": 1,
+              "n_risk": 33,
+              "se_greenwood": 0.041237,
+              "survival": 0.276109,
+              "time": 41400.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.349598,
+              "ci_low": 0.191159,
+              "events": 1,
+              "n_risk": 32,
+              "se_greenwood": 0.040841,
+              "survival": 0.267481,
+              "time": 42300.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.340413,
+              "ci_low": 0.183596,
+              "events": 1,
+              "n_risk": 31,
+              "se_greenwood": 0.040425,
+              "survival": 0.258852,
+              "time": 43200.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.33119,
+              "ci_low": 0.176074,
+              "events": 1,
+              "n_risk": 30,
+              "se_greenwood": 0.039988,
+              "survival": 0.250224,
+              "time": 45000.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.312624,
+              "ci_low": 0.161161,
+              "events": 2,
+              "n_risk": 29,
+              "se_greenwood": 0.039047,
+              "survival": 0.232967,
+              "time": 45900.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.303279,
+              "ci_low": 0.153772,
+              "events": 1,
+              "n_risk": 27,
+              "se_greenwood": 0.038543,
+              "survival": 0.224339,
+              "time": 46800.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.29389,
+              "ci_low": 0.146431,
+              "events": 1,
+              "n_risk": 26,
+              "se_greenwood": 0.038014,
+              "survival": 0.21571,
+              "time": 47700.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.274975,
+              "ci_low": 0.131901,
+              "events": 2,
+              "n_risk": 25,
+              "se_greenwood": 0.036879,
+              "survival": 0.198453,
+              "time": 49500.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.265444,
+              "ci_low": 0.124716,
+              "events": 1,
+              "n_risk": 23,
+              "se_greenwood": 0.036271,
+              "survival": 0.189825,
+              "time": 55800.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.236529,
+              "ci_low": 0.103515,
+              "events": 3,
+              "n_risk": 22,
+              "se_greenwood": 0.034266,
+              "survival": 0.16394,
+              "time": 57600.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.226773,
+              "ci_low": 0.096578,
+              "events": 1,
+              "n_risk": 19,
+              "se_greenwood": 0.033531,
+              "survival": 0.155311,
+              "time": 60300.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.216953,
+              "ci_low": 0.089712,
+              "events": 1,
+              "n_risk": 18,
+              "se_greenwood": 0.03276,
+              "survival": 0.146683,
+              "time": 63000.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.207064,
+              "ci_low": 0.082923,
+              "events": 1,
+              "n_risk": 17,
+              "se_greenwood": 0.031949,
+              "survival": 0.138055,
+              "time": 63900.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.1971,
+              "ci_low": 0.076217,
+              "events": 1,
+              "n_risk": 16,
+              "se_greenwood": 0.031095,
+              "survival": 0.129426,
+              "time": 68400.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.187056,
+              "ci_low": 0.069599,
+              "events": 1,
+              "n_risk": 15,
+              "se_greenwood": 0.030196,
+              "survival": 0.120798,
+              "time": 69300.0,
+              "unstable": false
+            },
+            {
+              "censored_at_t": 0,
+              "ci_high": 0.176926,
+              "ci_low": 0.063078,
+              "events": 1,
+              "n_risk": 14,
+              "se_greenwood": 0.029246,
+              "survival": 0.112169,
+              "time": 83700.0,
+              "unstable": false
+            }
+          ],
+          "unstable": false,
+          "warning": null
+        },
+        "by_stratum": {
+          "high": {
+            "censored": 11,
+            "censored_fraction": 0.275,
+            "delayed_entry": false,
+            "events": 29,
+            "excluded_nonpositive_risk_time": 0,
+            "final_survival": 0.275,
+            "min_sample_size": 10,
+            "n_subjects": 40,
+            "sensitivity_bounds": {
+              "all_censored_event_lower_bound": 0.0,
+              "all_censored_survive_upper_bound": 0.275
+            },
+            "steps": [
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.99644,
+                "ci_low": 0.835485,
+                "events": 1,
+                "n_risk": 40,
+                "se_greenwood": 0.024686,
+                "survival": 0.975,
+                "time": 900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.987256,
+                "ci_low": 0.814546,
+                "events": 1,
+                "n_risk": 39,
+                "se_greenwood": 0.03446,
+                "survival": 0.95,
+                "time": 3600.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.975176,
+                "ci_low": 0.785218,
+                "events": 1,
+                "n_risk": 38,
+                "se_greenwood": 0.041646,
+                "survival": 0.925,
+                "time": 9000.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.961245,
+                "ci_low": 0.755141,
+                "events": 1,
+                "n_risk": 37,
+                "se_greenwood": 0.047434,
+                "survival": 0.9,
+                "time": 12600.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.945971,
+                "ci_low": 0.725407,
+                "events": 1,
+                "n_risk": 36,
+                "se_greenwood": 0.052291,
+                "survival": 0.875,
+                "time": 15300.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.929648,
+                "ci_low": 0.696236,
+                "events": 1,
+                "n_risk": 35,
+                "se_greenwood": 0.056458,
+                "survival": 0.85,
+                "time": 16200.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.912465,
+                "ci_low": 0.667656,
+                "events": 1,
+                "n_risk": 34,
+                "se_greenwood": 0.060078,
+                "survival": 0.825,
+                "time": 18900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.894551,
+                "ci_low": 0.639645,
+                "events": 1,
+                "n_risk": 33,
+                "se_greenwood": 0.063246,
+                "survival": 0.8,
+                "time": 19800.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.876,
+                "ci_low": 0.612168,
+                "events": 1,
+                "n_risk": 32,
+                "se_greenwood": 0.066026,
+                "survival": 0.775,
+                "time": 21600.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.837244,
+                "ci_low": 0.558686,
+                "events": 2,
+                "n_risk": 31,
+                "se_greenwood": 0.0706,
+                "survival": 0.725,
+                "time": 25200.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.817134,
+                "ci_low": 0.532625,
+                "events": 1,
+                "n_risk": 29,
+                "se_greenwood": 0.072457,
+                "survival": 0.7,
+                "time": 26100.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.775615,
+                "ci_low": 0.481754,
+                "events": 2,
+                "n_risk": 28,
+                "se_greenwood": 0.075416,
+                "survival": 0.65,
+                "time": 29700.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.710398,
+                "ci_low": 0.408359,
+                "events": 3,
+                "n_risk": 26,
+                "se_greenwood": 0.078162,
+                "survival": 0.575,
+                "time": 31500.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.68793,
+                "ci_low": 0.384634,
+                "events": 1,
+                "n_risk": 23,
+                "se_greenwood": 0.078661,
+                "survival": 0.55,
+                "time": 32400.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.665109,
+                "ci_low": 0.361271,
+                "events": 1,
+                "n_risk": 22,
+                "se_greenwood": 0.078958,
+                "survival": 0.525,
+                "time": 38700.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.641941,
+                "ci_low": 0.33827,
+                "events": 1,
+                "n_risk": 21,
+                "se_greenwood": 0.079057,
+                "survival": 0.5,
+                "time": 43200.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.618426,
+                "ci_low": 0.315632,
+                "events": 1,
+                "n_risk": 20,
+                "se_greenwood": 0.078958,
+                "survival": 0.475,
+                "time": 46800.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.594564,
+                "ci_low": 0.29336,
+                "events": 1,
+                "n_risk": 19,
+                "se_greenwood": 0.078661,
+                "survival": 0.45,
+                "time": 49500.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.545782,
+                "ci_low": 0.249943,
+                "events": 2,
+                "n_risk": 18,
+                "se_greenwood": 0.07746,
+                "survival": 0.4,
+                "time": 57600.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.520847,
+                "ci_low": 0.228819,
+                "events": 1,
+                "n_risk": 16,
+                "se_greenwood": 0.076547,
+                "survival": 0.375,
+                "time": 63000.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.495535,
+                "ci_low": 0.208103,
+                "events": 1,
+                "n_risk": 15,
+                "se_greenwood": 0.075416,
+                "survival": 0.35,
+                "time": 63900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.469832,
+                "ci_low": 0.187816,
+                "events": 1,
+                "n_risk": 14,
+                "se_greenwood": 0.074057,
+                "survival": 0.325,
+                "time": 68400.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.443716,
+                "ci_low": 0.167981,
+                "events": 1,
+                "n_risk": 13,
+                "se_greenwood": 0.072457,
+                "survival": 0.3,
+                "time": 69300.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.417163,
+                "ci_low": 0.148628,
+                "events": 1,
+                "n_risk": 12,
+                "se_greenwood": 0.0706,
+                "survival": 0.275,
+                "time": 83700.0,
+                "unstable": false
+              }
+            ],
+            "unstable": false,
+            "warning": null
+          },
+          "low": {
+            "censored": 2,
+            "censored_fraction": 0.05,
+            "delayed_entry": false,
+            "events": 38,
+            "excluded_nonpositive_risk_time": 0,
+            "final_survival": 0.0,
+            "min_sample_size": 10,
+            "n_subjects": 40,
+            "sensitivity_bounds": {
+              "all_censored_event_lower_bound": 0.0,
+              "all_censored_survive_upper_bound": 0.05
+            },
+            "steps": [
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.912465,
+                "ci_low": 0.667656,
+                "events": 7,
+                "n_risk": 40,
+                "se_greenwood": 0.060078,
+                "survival": 0.825,
+                "time": 900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.894551,
+                "ci_low": 0.639645,
+                "events": 1,
+                "n_risk": 33,
+                "se_greenwood": 0.063246,
+                "survival": 0.8,
+                "time": 1800.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.817134,
+                "ci_low": 0.532625,
+                "events": 4,
+                "n_risk": 32,
+                "se_greenwood": 0.072457,
+                "survival": 0.7,
+                "time": 2700.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.732509,
+                "ci_low": 0.432449,
+                "events": 4,
+                "n_risk": 28,
+                "se_greenwood": 0.07746,
+                "survival": 0.6,
+                "time": 3600.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.68793,
+                "ci_low": 0.384634,
+                "events": 2,
+                "n_risk": 24,
+                "se_greenwood": 0.078661,
+                "survival": 0.55,
+                "time": 4500.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.641941,
+                "ci_low": 0.33827,
+                "events": 2,
+                "n_risk": 22,
+                "se_greenwood": 0.079057,
+                "survival": 0.5,
+                "time": 5400.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.594564,
+                "ci_low": 0.29336,
+                "events": 2,
+                "n_risk": 20,
+                "se_greenwood": 0.078661,
+                "survival": 0.45,
+                "time": 6300.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.545782,
+                "ci_low": 0.249943,
+                "events": 2,
+                "n_risk": 18,
+                "se_greenwood": 0.07746,
+                "survival": 0.4,
+                "time": 8100.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.495535,
+                "ci_low": 0.208103,
+                "events": 2,
+                "n_risk": 16,
+                "se_greenwood": 0.075416,
+                "survival": 0.35,
+                "time": 9900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.443716,
+                "ci_low": 0.167981,
+                "events": 2,
+                "n_risk": 14,
+                "se_greenwood": 0.072457,
+                "survival": 0.3,
+                "time": 10800.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.417163,
+                "ci_low": 0.148628,
+                "events": 1,
+                "n_risk": 12,
+                "se_greenwood": 0.0706,
+                "survival": 0.275,
+                "time": 11700.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.390143,
+                "ci_low": 0.129797,
+                "events": 1,
+                "n_risk": 11,
+                "se_greenwood": 0.068465,
+                "survival": 0.25,
+                "time": 13500.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.362615,
+                "ci_low": 0.111535,
+                "events": 1,
+                "n_risk": 10,
+                "se_greenwood": 0.066026,
+                "survival": 0.225,
+                "time": 15300.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 1,
+                "ci_high": 0.334528,
+                "ci_low": 0.093903,
+                "events": 1,
+                "n_risk": 9,
+                "se_greenwood": 0.063246,
+                "survival": 0.2,
+                "time": 16200.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.271084,
+                "ci_low": 0.054976,
+                "events": 2,
+                "n_risk": 7,
+                "se_greenwood": 0.05663,
+                "survival": 0.142857,
+                "time": 17100.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.237477,
+                "ci_low": 0.037912,
+                "events": 1,
+                "n_risk": 5,
+                "se_greenwood": 0.052015,
+                "survival": 0.114286,
+                "time": 21600.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.19861,
+                "ci_low": 0.016564,
+                "events": 1,
+                "n_risk": 3,
+                "se_greenwood": 0.046583,
+                "survival": 0.07619,
+                "time": 24300.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.154859,
+                "ci_low": 0.003265,
+                "events": 1,
+                "n_risk": 2,
+                "se_greenwood": 0.035611,
+                "survival": 0.038095,
+                "time": 29700.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.0,
+                "ci_low": 0.0,
+                "events": 1,
+                "n_risk": 1,
+                "se_greenwood": 0.0,
+                "survival": 0.0,
+                "time": 41400.0,
+                "unstable": true
+              }
+            ],
+            "unstable": false,
+            "warning": null
+          },
+          "mid": {
+            "censored": 2,
+            "censored_fraction": 0.05,
+            "delayed_entry": false,
+            "events": 38,
+            "excluded_nonpositive_risk_time": 0,
+            "final_survival": 0.05,
+            "min_sample_size": 10,
+            "n_subjects": 40,
+            "sensitivity_bounds": {
+              "all_censored_event_lower_bound": 0.0,
+              "all_censored_survive_upper_bound": 0.05
+            },
+            "steps": [
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.975176,
+                "ci_low": 0.785218,
+                "events": 3,
+                "n_risk": 40,
+                "se_greenwood": 0.041646,
+                "survival": 0.925,
+                "time": 900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.945971,
+                "ci_low": 0.725407,
+                "events": 2,
+                "n_risk": 37,
+                "se_greenwood": 0.052291,
+                "survival": 0.875,
+                "time": 1800.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.929648,
+                "ci_low": 0.696236,
+                "events": 1,
+                "n_risk": 35,
+                "se_greenwood": 0.056458,
+                "survival": 0.85,
+                "time": 3600.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.894551,
+                "ci_low": 0.639645,
+                "events": 2,
+                "n_risk": 34,
+                "se_greenwood": 0.063246,
+                "survival": 0.8,
+                "time": 4500.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.876,
+                "ci_low": 0.612168,
+                "events": 1,
+                "n_risk": 32,
+                "se_greenwood": 0.066026,
+                "survival": 0.775,
+                "time": 6300.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.837244,
+                "ci_low": 0.558686,
+                "events": 2,
+                "n_risk": 31,
+                "se_greenwood": 0.0706,
+                "survival": 0.725,
+                "time": 7200.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.817134,
+                "ci_low": 0.532625,
+                "events": 1,
+                "n_risk": 29,
+                "se_greenwood": 0.072457,
+                "survival": 0.7,
+                "time": 9000.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.775615,
+                "ci_low": 0.481754,
+                "events": 2,
+                "n_risk": 28,
+                "se_greenwood": 0.075416,
+                "survival": 0.65,
+                "time": 9900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.754252,
+                "ci_low": 0.456912,
+                "events": 1,
+                "n_risk": 26,
+                "se_greenwood": 0.076547,
+                "survival": 0.625,
+                "time": 10800.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.710398,
+                "ci_low": 0.408359,
+                "events": 2,
+                "n_risk": 25,
+                "se_greenwood": 0.078162,
+                "survival": 0.575,
+                "time": 12600.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.68793,
+                "ci_low": 0.384634,
+                "events": 1,
+                "n_risk": 23,
+                "se_greenwood": 0.078661,
+                "survival": 0.55,
+                "time": 16200.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.665109,
+                "ci_low": 0.361271,
+                "events": 1,
+                "n_risk": 22,
+                "se_greenwood": 0.078958,
+                "survival": 0.525,
+                "time": 18000.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.618426,
+                "ci_low": 0.315632,
+                "events": 2,
+                "n_risk": 21,
+                "se_greenwood": 0.078958,
+                "survival": 0.475,
+                "time": 20700.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.594564,
+                "ci_low": 0.29336,
+                "events": 1,
+                "n_risk": 19,
+                "se_greenwood": 0.078661,
+                "survival": 0.45,
+                "time": 23400.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.570351,
+                "ci_low": 0.271461,
+                "events": 1,
+                "n_risk": 18,
+                "se_greenwood": 0.078162,
+                "survival": 0.425,
+                "time": 24300.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.520847,
+                "ci_low": 0.228819,
+                "events": 2,
+                "n_risk": 17,
+                "se_greenwood": 0.076547,
+                "survival": 0.375,
+                "time": 25200.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.495535,
+                "ci_low": 0.208103,
+                "events": 1,
+                "n_risk": 15,
+                "se_greenwood": 0.075416,
+                "survival": 0.35,
+                "time": 26100.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.469832,
+                "ci_low": 0.187816,
+                "events": 1,
+                "n_risk": 14,
+                "se_greenwood": 0.074057,
+                "survival": 0.325,
+                "time": 28800.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.443716,
+                "ci_low": 0.167981,
+                "events": 1,
+                "n_risk": 13,
+                "se_greenwood": 0.072457,
+                "survival": 0.3,
+                "time": 32400.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.417163,
+                "ci_low": 0.148628,
+                "events": 1,
+                "n_risk": 12,
+                "se_greenwood": 0.0706,
+                "survival": 0.275,
+                "time": 36900.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.390143,
+                "ci_low": 0.129797,
+                "events": 1,
+                "n_risk": 11,
+                "se_greenwood": 0.068465,
+                "survival": 0.25,
+                "time": 42300.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.362615,
+                "ci_low": 0.111535,
+                "events": 1,
+                "n_risk": 10,
+                "se_greenwood": 0.066026,
+                "survival": 0.225,
+                "time": 45000.0,
+                "unstable": false
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.305817,
+                "ci_low": 0.076983,
+                "events": 2,
+                "n_risk": 9,
+                "se_greenwood": 0.060078,
+                "survival": 0.175,
+                "time": 45900.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.276393,
+                "ci_low": 0.060883,
+                "events": 1,
+                "n_risk": 7,
+                "se_greenwood": 0.056458,
+                "survival": 0.15,
+                "time": 47700.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.246137,
+                "ci_low": 0.045752,
+                "events": 1,
+                "n_risk": 6,
+                "se_greenwood": 0.052291,
+                "survival": 0.125,
+                "time": 49500.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.21488,
+                "ci_low": 0.031809,
+                "events": 1,
+                "n_risk": 5,
+                "se_greenwood": 0.047434,
+                "survival": 0.1,
+                "time": 55800.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.182381,
+                "ci_low": 0.019392,
+                "events": 1,
+                "n_risk": 4,
+                "se_greenwood": 0.041646,
+                "survival": 0.075,
+                "time": 57600.0,
+                "unstable": true
+              },
+              {
+                "censored_at_t": 0,
+                "ci_high": 0.148314,
+                "ci_low": 0.009072,
+                "events": 1,
+                "n_risk": 3,
+                "se_greenwood": 0.03446,
+                "survival": 0.05,
+                "time": 60300.0,
+                "unstable": true
+              }
+            ],
+            "unstable": false,
+            "warning": null
+          }
+        }
+      },
+      "transition_matrix": {
+        "min_row_n": 10,
+        "rows": {
+          "contracting": {
+            "row_total": 122,
+            "transitions": {
+              "emerging": {
+                "ci_high": 0.490346,
+                "ci_low": 0.318938,
+                "k": 49,
+                "n": 122,
+                "rate": 0.401639
+              },
+              "liquidity_distressed": {
+                "ci_high": 0.681062,
+                "ci_low": 0.509654,
+                "k": 73,
+                "n": 122,
+                "rate": 0.598361
+              }
+            },
+            "unstable": false
+          },
+          "dormant": {
+            "row_total": 273,
+            "transitions": {
+              "dormant": {
+                "ci_high": 0.900048,
+                "ci_low": 0.818775,
+                "k": 236,
+                "n": 273,
+                "rate": 0.864469
+              },
+              "reviving": {
+                "ci_high": 0.181225,
+                "ci_low": 0.099952,
+                "k": 37,
+                "n": 273,
+                "rate": 0.135531
+              }
+            },
+            "unstable": false
+          },
+          "emerging": {
+            "row_total": 151,
+            "transitions": {
+              "contracting": {
+                "ci_high": 0.456937,
+                "ci_low": 0.304109,
+                "k": 57,
+                "n": 151,
+                "rate": 0.377483
+              },
+              "established": {
+                "ci_high": 0.510197,
+                "ci_low": 0.354181,
+                "k": 65,
+                "n": 151,
+                "rate": 0.430464
+              },
+              "expanding": {
+                "ci_high": 0.262206,
+                "ci_low": 0.137179,
+                "k": 29,
+                "n": 151,
+                "rate": 0.192053
+              }
+            },
+            "unstable": false
+          },
+          "established": {
+            "row_total": 175,
+            "transitions": {
+              "contracting": {
+                "ci_high": 0.44506,
+                "ci_low": 0.303321,
+                "k": 65,
+                "n": 175,
+                "rate": 0.371429
+              },
+              "established": {
+                "ci_high": 0.696679,
+                "ci_low": 0.55494,
+                "k": 110,
+                "n": 175,
+                "rate": 0.628571
+              }
+            },
+            "unstable": false
+          },
+          "expanding": {
+            "row_total": 28,
+            "transitions": {
+              "contracting": {
+                "ci_high": 0.541697,
+                "ci_low": 0.207058,
+                "k": 10,
+                "n": 28,
+                "rate": 0.357143
+              },
+              "established": {
+                "ci_high": 0.792942,
+                "ci_low": 0.458303,
+                "k": 18,
+                "n": 28,
+                "rate": 0.642857
+              }
+            },
+            "unstable": false
+          },
+          "liquidity_distressed": {
+            "row_total": 168,
+            "transitions": {
+              "dormant": {
+                "ci_high": 0.660873,
+                "ci_low": 0.513707,
+                "k": 99,
+                "n": 168,
+                "rate": 0.589286
+              },
+              "liquidity_distressed": {
+                "ci_high": 0.389204,
+                "ci_low": 0.249999,
+                "k": 53,
+                "n": 168,
+                "rate": 0.315476
+              },
+              "reviving": {
+                "ci_high": 0.149099,
+                "ci_low": 0.059474,
+                "k": 16,
+                "n": 168,
+                "rate": 0.095238
+              }
+            },
+            "unstable": false
+          },
+          "newly_observed": {
+            "row_total": 120,
+            "transitions": {
+              "emerging": {
+                "ci_high": 0.818902,
+                "ci_low": 0.665589,
+                "k": 90,
+                "n": 120,
+                "rate": 0.75
+              },
+              "liquidity_distressed": {
+                "ci_high": 0.334411,
+                "ci_low": 0.181098,
+                "k": 30,
+                "n": 120,
+                "rate": 0.25
+              }
+            },
+            "unstable": false
+          },
+          "reviving": {
+            "row_total": 43,
+            "transitions": {
+              "emerging": {
+                "ci_high": 0.588924,
+                "ci_low": 0.304333,
+                "k": 19,
+                "n": 43,
+                "rate": 0.44186
+              },
+              "liquidity_distressed": {
+                "ci_high": 0.695667,
+                "ci_low": 0.411076,
+                "k": 24,
+                "n": 43,
+                "rate": 0.55814
+              }
+            },
+            "unstable": false
+          }
+        },
+        "total_transitions": 1080
+      }
+    },
+    "observatory": {
+      "discovery_frame": {
+        "avg_discovery_lag_s": 61.8,
+        "dex_concentration": [
+          {
+            "avg_discovery_lag_s": 68.4,
+            "dex": "pump-fun",
+            "discovered_count": 78,
+            "monitored_count": 78
+          },
+          {
+            "avg_discovery_lag_s": 54.2,
+            "dex": "pumpswap",
+            "discovered_count": 19,
+            "monitored_count": 19
+          },
+          {
+            "avg_discovery_lag_s": 49.8,
+            "dex": "meteora-damm-v2",
+            "discovered_count": 13,
+            "monitored_count": 13
+          },
+          {
+            "avg_discovery_lag_s": 41.1,
+            "dex": "raydium",
+            "discovered_count": 10,
+            "monitored_count": 10
+          }
+        ],
+        "discovered_pools": 1920,
+        "distinct_base_mints": 1844,
+        "distinct_quote_mints": 19,
+        "representativeness": "synthetic_demonstration_frame"
+      },
+      "evidence_classification": "original_research",
+      "independent_onchain": {
+        "forecasts_issued": 280,
+        "merkle_commitments": 1,
+        "protocol": "Synthetic PumpSwap AMM Demonstration",
+        "resolutions_settled": 40,
+        "rounds_issued": 1,
+        "snapshots": 200,
+        "tracked_pools": 40
+      },
+      "lifecycle_distribution": {
+        "counts": {
+          "contracting": 19,
+          "dormant": 15,
+          "emerging": 26,
+          "established": 14,
+          "expanding": 9,
+          "liquidity_distressed": 21,
+          "newly_observed": 12,
+          "reviving": 4
+        },
+        "presentation_mode": "synthetic_demo",
+        "total": 120
+      },
+      "limitations": [
+        "SYNTHETIC DEMONSTRATION DATA \u2014 all figures come from seeded deterministic test fixtures, not live Solana markets."
+      ],
+      "monitored_cohort": {
+        "gap_rows": 0,
+        "selected_distinct_mints": 116,
+        "selected_pools": 120,
+        "snapshot_rows": 11520,
+        "target_panel_cap": 120
+      },
+      "observation_period": {
+        "latest_utc": "2026-12-01T23:00:00Z",
+        "slots_covered": 96,
+        "start_utc": "2026-12-01T00:00:00Z"
+      },
+      "presentation_mode": "synthetic_demo"
+    },
+    "proof_of_signal": {
+      "activity": {
+        "abstentions": 0,
+        "censored": 0,
+        "challenges": 40,
+        "commitments_staged": 1,
+        "forecasts_submitted": 280,
+        "pending": 0,
+        "resolved_negative": 23,
+        "resolved_positive": 17,
+        "rounds": 1
+      },
+      "evidence_classification": "original_research",
+      "leaderboard": {
+        "matched_vs_reference": [
+          {
+            "brier_delta_a_minus_b": {
+              "ci_high": -0.062313,
+              "ci_low": -0.187758,
+              "clusters": 40,
+              "mean": -0.12949,
+              "n": 40
+            },
+            "incremental_cost_a_minus_b_usd": 0.0,
+            "log_loss_delta_a_minus_b": {
+              "ci_high": -0.094497,
+              "ci_low": -0.442853,
+              "clusters": 40,
+              "mean": -0.283744,
+              "n": 40
+            },
+            "matched_n": 40,
+            "model_a": "tier1_liquidity_activity_rules",
+            "model_a_total_scored": 40,
+            "model_b": "tier1_unconditional_base_rate",
+            "model_b_total_scored": 40,
+            "note": "Negative delta favors model_a (lower loss). Qualified matched-case comparison.",
+            "population_overlap_ratio": 1.0,
+            "qualified_ranking": true
+          },
+          {
+            "brier_delta_a_minus_b": {
+              "ci_high": -0.063027,
+              "ci_low": -0.13683,
+              "clusters": 40,
+              "mean": -0.101437,
+              "n": 40
+            },
+            "incremental_cost_a_minus_b_usd": 0.0,
+            "log_loss_delta_a_minus_b": {
+              "ci_high": -0.130335,
+              "ci_low": -0.284644,
+              "clusters": 40,
+              "mean": -0.21077,
+              "n": 40
+            },
+            "matched_n": 40,
+            "model_a": "tier1_persistence",
+            "model_a_total_scored": 40,
+            "model_b": "tier1_unconditional_base_rate",
+            "model_b_total_scored": 40,
+            "note": "Negative delta favors model_a (lower loss). Qualified matched-case comparison.",
+            "population_overlap_ratio": 1.0,
+            "qualified_ranking": true
+          },
+          {
+            "brier_delta_a_minus_b": {
+              "ci_high": -0.096628,
+              "ci_low": -0.229637,
+              "clusters": 40,
+              "mean": -0.174537,
+              "n": 40
+            },
+            "incremental_cost_a_minus_b_usd": 0.0,
+            "log_loss_delta_a_minus_b": {
+              "ci_high": -0.19386,
+              "ci_low": -0.568383,
+              "clusters": 40,
+              "mean": -0.409675,
+              "n": 40
+            },
+            "matched_n": 40,
+            "model_a": "tier1_stratified_base_rate",
+            "model_a_total_scored": 40,
+            "model_b": "tier1_unconditional_base_rate",
+            "model_b_total_scored": 40,
+            "note": "Negative delta favors model_a (lower loss). Qualified matched-case comparison.",
+            "population_overlap_ratio": 1.0,
+            "qualified_ranking": true
+          },
+          {
+            "brier_delta_a_minus_b": {
+              "ci_high": -0.034921,
+              "ci_low": -0.071885,
+              "clusters": 40,
+              "mean": -0.053887,
+              "n": 40
+            },
+            "incremental_cost_a_minus_b_usd": 0.0,
+            "log_loss_delta_a_minus_b": {
+              "ci_high": -0.070867,
+              "ci_low": -0.145093,
+              "clusters": 40,
+              "mean": -0.108942,
+              "n": 40
+            },
+            "matched_n": 40,
+            "model_a": "tier2_ewma_trend",
+            "model_a_total_scored": 40,
+            "model_b": "tier1_unconditional_base_rate",
+            "model_b_total_scored": 40,
+            "note": "Negative delta favors model_a (lower loss). Qualified matched-case comparison.",
+            "population_overlap_ratio": 1.0,
+            "qualified_ranking": true
+          },
+          {
+            "brier_delta_a_minus_b": {
+              "ci_high": -0.086857,
+              "ci_low": -0.235613,
+              "clusters": 40,
+              "mean": -0.173397,
+              "n": 40
+            },
+            "incremental_cost_a_minus_b_usd": 0.0,
+            "log_loss_delta_a_minus_b": {
+              "ci_high": -0.054666,
+              "ci_low": -0.648281,
+              "clusters": 40,
+              "mean": -0.384831,
+              "n": 40
+            },
+            "matched_n": 40,
+            "model_a": "tier2_logistic_regression",
+            "model_a_total_scored": 40,
+            "model_b": "tier1_unconditional_base_rate",
+            "model_b_total_scored": 40,
+            "note": "Negative delta favors model_a (lower loss). Qualified matched-case comparison.",
+            "population_overlap_ratio": 1.0,
+            "qualified_ranking": true
+          },
+          {
+            "brier_delta_a_minus_b": {
+              "ci_high": 0.192437,
+              "ci_low": -0.022245,
+              "clusters": 40,
+              "mean": 0.09398,
+              "n": 40
+            },
+            "incremental_cost_a_minus_b_usd": 0.0,
+            "log_loss_delta_a_minus_b": {
+              "ci_high": 0.564893,
+              "ci_low": -0.015744,
+              "clusters": 40,
+              "mean": 0.299831,
+              "n": 40
+            },
+            "matched_n": 40,
+            "model_a": "tier2_survival_hazard",
+            "model_a_total_scored": 40,
+            "model_b": "tier1_unconditional_base_rate",
+            "model_b_total_scored": 40,
+            "note": "Negative delta favors model_a (lower loss). Qualified matched-case comparison.",
+            "population_overlap_ratio": 1.0,
+            "qualified_ranking": true
+          }
+        ],
+        "min_sample_size": 20,
+        "models": [
+          {
+            "abstained_n": 0,
+            "abstention_rate": 0.0,
+            "brier_ci_95_cluster": {
+              "ci_high": 0.134211,
+              "ci_low": 0.008464,
+              "clusters": 40,
+              "mean": 0.070588,
+              "n": 40
+            },
+            "brier_score": 0.070588,
+            "brier_skill_vs_baseline": 0.712033,
+            "by_horizon": {
+              "1": {
+                "brier": 0.070588,
+                "log_loss": 0.273699,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_lifecycle_state": {
+              "independent_chain_native": {
+                "brier": 0.070588,
+                "log_loss": 0.273699,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_stratum": {
+              "high_native": {
+                "brier": 0.010899,
+                "log_loss": 0.110257,
+                "n": 10,
+                "unstable": true
+              },
+              "low_native": {
+                "brier": 0.099847,
+                "log_loss": 0.35553,
+                "n": 18,
+                "unstable": true
+              },
+              "mid_native": {
+                "brier": 0.07644,
+                "log_loss": 0.287154,
+                "n": 12,
+                "unstable": true
+              }
+            },
+            "by_target": {
+              "quote_reserve_drop_50": {
+                "brier": 0.070588,
+                "log_loss": 0.273699,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "censored_n": 0,
+            "clipped_log_loss": 0.273699,
+            "coverage_on_resolved": 1.0,
+            "economics": {
+              "cost_per_forecast_usd": 0.0,
+              "cost_per_resolved_forecast_usd": 0.0,
+              "incremental_brier_skill_per_usd": null,
+              "mean_latency_ms": 0.001,
+              "p95_latency_ms": 0.003,
+              "total_cost_usd": 0.0
+            },
+            "is_trained": true,
+            "log_loss_skill_vs_baseline": 0.599489,
+            "model_id": "tier1_stratified_base_rate",
+            "model_revision": "stratified-base-rate/v1.0",
+            "murphy_decomposition": {
+              "bins": [
+                {
+                  "bin": "[0.0,0.1)",
+                  "ci": {
+                    "ci_high": 0.35388,
+                    "ci_low": 0.014865,
+                    "k": 1,
+                    "n": 12,
+                    "rate": 0.083333
+                  },
+                  "empirical_rate": 0.083333,
+                  "mean_predicted": 0.090476,
+                  "n": 12
+                },
+                {
+                  "bin": "[0.1,0.2)",
+                  "ci": {
+                    "ci_high": 0.277533,
+                    "ci_low": 0.0,
+                    "k": 0,
+                    "n": 10,
+                    "rate": 0.0
+                  },
+                  "empirical_rate": 0.0,
+                  "mean_predicted": 0.104396,
+                  "n": 10
+                },
+                {
+                  "bin": "[0.2,0.3)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.3,0.4)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.4,0.5)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.5,0.6)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.6,0.7)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.7,0.8)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.8,0.9)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.9,1.0)",
+                  "ci": {
+                    "ci_high": 0.96898,
+                    "ci_low": 0.672002,
+                    "k": 16,
+                    "n": 18,
+                    "rate": 0.888889
+                  },
+                  "empirical_rate": 0.888889,
+                  "mean_predicted": 0.921769,
+                  "n": 18
+                }
+              ],
+              "brier": 0.070588,
+              "n": 40,
+              "reliability": 0.003226,
+              "resolution": 0.177014,
+              "uncertainty": 0.244375,
+              "within_bin_residual": 0.0
+            },
+            "resolved_eligible_n": 40,
+            "scored_n": 40,
+            "submitted_n": 40,
+            "tier": "tier1_baseline",
+            "unstable": false
+          },
+          {
+            "abstained_n": 0,
+            "abstention_rate": 0.0,
+            "brier_ci_95_cluster": {
+              "ci_high": 0.1446,
+              "ci_low": 0.000468,
+              "clusters": 40,
+              "mean": 0.071727,
+              "n": 40
+            },
+            "brier_score": 0.071727,
+            "brier_skill_vs_baseline": 0.707386,
+            "by_horizon": {
+              "1": {
+                "brier": 0.071727,
+                "log_loss": 0.298543,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_lifecycle_state": {
+              "independent_chain_native": {
+                "brier": 0.071727,
+                "log_loss": 0.298543,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_stratum": {
+              "high_native": {
+                "brier": 0.000247,
+                "log_loss": 0.013889,
+                "n": 10,
+                "unstable": true
+              },
+              "low_native": {
+                "brier": 0.1071,
+                "log_loss": 0.454689,
+                "n": 18,
+                "unstable": true
+              },
+              "mid_native": {
+                "brier": 0.078236,
+                "log_loss": 0.301536,
+                "n": 12,
+                "unstable": true
+              }
+            },
+            "by_target": {
+              "quote_reserve_drop_50": {
+                "brier": 0.071727,
+                "log_loss": 0.298543,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "censored_n": 0,
+            "clipped_log_loss": 0.298543,
+            "coverage_on_resolved": 1.0,
+            "economics": {
+              "cost_per_forecast_usd": 0.0,
+              "cost_per_resolved_forecast_usd": 0.0,
+              "incremental_brier_skill_per_usd": null,
+              "mean_latency_ms": 0.007,
+              "p95_latency_ms": 0.01,
+              "total_cost_usd": 0.0
+            },
+            "is_trained": true,
+            "log_loss_skill_vs_baseline": 0.563134,
+            "model_id": "tier2_logistic_regression",
+            "model_revision": "logreg-l2/v1.0",
+            "murphy_decomposition": {
+              "bins": [
+                {
+                  "bin": "[0.0,0.1)",
+                  "ci": {
+                    "ci_high": 0.21798,
+                    "ci_low": 0.008069,
+                    "k": 1,
+                    "n": 22,
+                    "rate": 0.045455
+                  },
+                  "empirical_rate": 0.045455,
+                  "mean_predicted": 0.018731,
+                  "n": 22
+                },
+                {
+                  "bin": "[0.1,0.2)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.2,0.3)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.3,0.4)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.4,0.5)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.5,0.6)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.6,0.7)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.7,0.8)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.8,0.9)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.9,1.0)",
+                  "ci": {
+                    "ci_high": 0.96898,
+                    "ci_low": 0.672002,
+                    "k": 16,
+                    "n": 18,
+                    "rate": 0.888889
+                  },
+                  "empirical_rate": 0.888889,
+                  "mean_predicted": 0.98414,
+                  "n": 18
+                }
+              ],
+              "brier": 0.071727,
+              "n": 40,
+              "reliability": 0.004475,
+              "resolution": 0.176067,
+              "uncertainty": 0.244375,
+              "within_bin_residual": -0.001056
+            },
+            "resolved_eligible_n": 40,
+            "scored_n": 40,
+            "submitted_n": 40,
+            "tier": "tier2_statistical",
+            "unstable": false
+          },
+          {
+            "abstained_n": 0,
+            "abstention_rate": 0.0,
+            "brier_ci_95_cluster": {
+              "ci_high": 0.176599,
+              "ci_low": 0.067349,
+              "clusters": 40,
+              "mean": 0.115635,
+              "n": 40
+            },
+            "brier_score": 0.115635,
+            "brier_skill_vs_baseline": 0.528261,
+            "by_horizon": {
+              "1": {
+                "brier": 0.115635,
+                "log_loss": 0.39963,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_lifecycle_state": {
+              "independent_chain_native": {
+                "brier": 0.115635,
+                "log_loss": 0.39963,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_stratum": {
+              "high_native": {
+                "brier": 0.11414,
+                "log_loss": 0.404293,
+                "n": 10,
+                "unstable": true
+              },
+              "low_native": {
+                "brier": 0.099878,
+                "log_loss": 0.355751,
+                "n": 18,
+                "unstable": true
+              },
+              "mid_native": {
+                "brier": 0.140516,
+                "log_loss": 0.461562,
+                "n": 12,
+                "unstable": true
+              }
+            },
+            "by_target": {
+              "quote_reserve_drop_50": {
+                "brier": 0.115635,
+                "log_loss": 0.39963,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "censored_n": 0,
+            "clipped_log_loss": 0.39963,
+            "coverage_on_resolved": 1.0,
+            "economics": {
+              "cost_per_forecast_usd": 0.0,
+              "cost_per_resolved_forecast_usd": 0.0,
+              "incremental_brier_skill_per_usd": null,
+              "mean_latency_ms": 0.002,
+              "p95_latency_ms": 0.004,
+              "total_cost_usd": 0.0
+            },
+            "is_trained": false,
+            "log_loss_skill_vs_baseline": 0.41521,
+            "model_id": "tier1_liquidity_activity_rules",
+            "model_revision": "rules/v1.0",
+            "murphy_decomposition": {
+              "bins": [
+                {
+                  "bin": "[0.0,0.1)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.1,0.2)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.2,0.3)",
+                  "ci": {
+                    "ci_high": 0.377358,
+                    "ci_low": 0.016232,
+                    "k": 1,
+                    "n": 11,
+                    "rate": 0.090909
+                  },
+                  "empirical_rate": 0.090909,
+                  "mean_predicted": 0.226757,
+                  "n": 11
+                },
+                {
+                  "bin": "[0.3,0.4)",
+                  "ci": {
+                    "ci_high": 0.258833,
+                    "ci_low": 0.0,
+                    "k": 0,
+                    "n": 11,
+                    "rate": 0.0
+                  },
+                  "empirical_rate": 0.0,
+                  "mean_predicted": 0.394911,
+                  "n": 11
+                },
+                {
+                  "bin": "[0.4,0.5)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.5,0.6)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.6,0.7)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.7,0.8)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.8,0.9)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.9,1.0)",
+                  "ci": {
+                    "ci_high": 0.96898,
+                    "ci_low": 0.672002,
+                    "k": 16,
+                    "n": 18,
+                    "rate": 0.888889
+                  },
+                  "empirical_rate": 0.888889,
+                  "mean_predicted": 0.922248,
+                  "n": 18
+                }
+              ],
+              "brier": 0.115635,
+              "n": 40,
+              "reliability": 0.048463,
+              "resolution": 0.177203,
+              "uncertainty": 0.244375,
+              "within_bin_residual": 0.0
+            },
+            "resolved_eligible_n": 40,
+            "scored_n": 40,
+            "submitted_n": 40,
+            "tier": "tier1_baseline",
+            "unstable": false
+          },
+          {
+            "abstained_n": 0,
+            "abstention_rate": 0.0,
+            "brier_ci_95_cluster": {
+              "ci_high": 0.17625,
+              "ci_low": 0.116187,
+              "clusters": 40,
+              "mean": 0.143687,
+              "n": 40
+            },
+            "brier_score": 0.143687,
+            "brier_skill_vs_baseline": 0.413822,
+            "by_horizon": {
+              "1": {
+                "brier": 0.143687,
+                "log_loss": 0.472604,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_lifecycle_state": {
+              "independent_chain_native": {
+                "brier": 0.143687,
+                "log_loss": 0.472604,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_stratum": {
+              "high_native": {
+                "brier": 0.1225,
+                "log_loss": 0.430783,
+                "n": 10,
+                "unstable": true
+              },
+              "low_native": {
+                "brier": 0.152917,
+                "log_loss": 0.489327,
+                "n": 18,
+                "unstable": true
+              },
+              "mid_native": {
+                "brier": 0.1475,
+                "log_loss": 0.48237,
+                "n": 12,
+                "unstable": true
+              }
+            },
+            "by_target": {
+              "quote_reserve_drop_50": {
+                "brier": 0.143687,
+                "log_loss": 0.472604,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "censored_n": 0,
+            "clipped_log_loss": 0.472604,
+            "coverage_on_resolved": 1.0,
+            "economics": {
+              "cost_per_forecast_usd": 0.0,
+              "cost_per_resolved_forecast_usd": 0.0,
+              "incremental_brier_skill_per_usd": null,
+              "mean_latency_ms": 0.002,
+              "p95_latency_ms": 0.003,
+              "total_cost_usd": 0.0
+            },
+            "is_trained": false,
+            "log_loss_skill_vs_baseline": 0.308426,
+            "model_id": "tier1_persistence",
+            "model_revision": "persistence/v1.0",
+            "murphy_decomposition": {
+              "bins": [
+                {
+                  "bin": "[0.0,0.1)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.1,0.2)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.2,0.3)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.3,0.4)",
+                  "ci": {
+                    "ci_high": 0.26796,
+                    "ci_low": 0.02418,
+                    "k": 2,
+                    "n": 23,
+                    "rate": 0.086957
+                  },
+                  "empirical_rate": 0.086957,
+                  "mean_predicted": 0.35,
+                  "n": 23
+                },
+                {
+                  "bin": "[0.4,0.5)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.5,0.6)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.6,0.7)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.7,0.8)",
+                  "ci": {
+                    "ci_high": 0.96712,
+                    "ci_low": 0.656636,
+                    "k": 15,
+                    "n": 17,
+                    "rate": 0.882353
+                  },
+                  "empirical_rate": 0.882353,
+                  "mean_predicted": 0.7,
+                  "n": 17
+                },
+                {
+                  "bin": "[0.8,0.9)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.9,1.0)",
+                  "n": 0
+                }
+              ],
+              "brier": 0.143687,
+              "n": 40,
+              "reliability": 0.053918,
+              "resolution": 0.154605,
+              "uncertainty": 0.244375,
+              "within_bin_residual": 0.0
+            },
+            "resolved_eligible_n": 40,
+            "scored_n": 40,
+            "submitted_n": 40,
+            "tier": "tier1_baseline",
+            "unstable": false
+          },
+          {
+            "abstained_n": 0,
+            "abstention_rate": 0.0,
+            "brier_ci_95_cluster": {
+              "ci_high": 0.203702,
+              "ci_low": 0.180666,
+              "clusters": 40,
+              "mean": 0.191238,
+              "n": 40
+            },
+            "brier_score": 0.191238,
+            "brier_skill_vs_baseline": 0.219835,
+            "by_horizon": {
+              "1": {
+                "brier": 0.191238,
+                "log_loss": 0.574432,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_lifecycle_state": {
+              "independent_chain_native": {
+                "brier": 0.191238,
+                "log_loss": 0.574432,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_stratum": {
+              "high_native": {
+                "brier": 0.17518,
+                "log_loss": 0.541906,
+                "n": 10,
+                "unstable": true
+              },
+              "low_native": {
+                "brier": 0.198893,
+                "log_loss": 0.589798,
+                "n": 18,
+                "unstable": true
+              },
+              "mid_native": {
+                "brier": 0.193137,
+                "log_loss": 0.578488,
+                "n": 12,
+                "unstable": true
+              }
+            },
+            "by_target": {
+              "quote_reserve_drop_50": {
+                "brier": 0.191238,
+                "log_loss": 0.574432,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "censored_n": 0,
+            "clipped_log_loss": 0.574432,
+            "coverage_on_resolved": 1.0,
+            "economics": {
+              "cost_per_forecast_usd": 0.0,
+              "cost_per_resolved_forecast_usd": 0.0,
+              "incremental_brier_skill_per_usd": null,
+              "mean_latency_ms": 0.002,
+              "p95_latency_ms": 0.003,
+              "total_cost_usd": 0.0
+            },
+            "is_trained": false,
+            "log_loss_skill_vs_baseline": 0.159418,
+            "model_id": "tier2_ewma_trend",
+            "model_revision": "ewma-trend/v1.0",
+            "murphy_decomposition": {
+              "bins": [
+                {
+                  "bin": "[0.0,0.1)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.1,0.2)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.2,0.3)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.3,0.4)",
+                  "ci": {
+                    "ci_high": 0.489891,
+                    "ci_low": 0.0,
+                    "k": 0,
+                    "n": 4,
+                    "rate": 0.0
+                  },
+                  "empirical_rate": 0.0,
+                  "mean_predicted": 0.388629,
+                  "n": 4
+                },
+                {
+                  "bin": "[0.4,0.5)",
+                  "ci": {
+                    "ci_high": 0.257573,
+                    "ci_low": 0.009875,
+                    "k": 1,
+                    "n": 18,
+                    "rate": 0.055556
+                  },
+                  "empirical_rate": 0.055556,
+                  "mean_predicted": 0.431753,
+                  "n": 18
+                },
+                {
+                  "bin": "[0.5,0.6)",
+                  "ci": {
+                    "ci_high": 0.956742,
+                    "ci_low": 0.577654,
+                    "k": 11,
+                    "n": 13,
+                    "rate": 0.846154
+                  },
+                  "empirical_rate": 0.846154,
+                  "mean_predicted": 0.551459,
+                  "n": 13
+                },
+                {
+                  "bin": "[0.6,0.7)",
+                  "ci": {
+                    "ci_high": 1.0,
+                    "ci_low": 0.565518,
+                    "k": 5,
+                    "n": 5,
+                    "rate": 1.0
+                  },
+                  "empirical_rate": 1.0,
+                  "mean_predicted": 0.605377,
+                  "n": 5
+                },
+                {
+                  "bin": "[0.7,0.8)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.8,0.9)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.9,1.0)",
+                  "n": 0
+                }
+              ],
+              "brier": 0.191238,
+              "n": 40,
+              "reliability": 0.12648,
+              "resolution": 0.178456,
+              "uncertainty": 0.244375,
+              "within_bin_residual": -0.001161
+            },
+            "resolved_eligible_n": 40,
+            "scored_n": 40,
+            "submitted_n": 40,
+            "tier": "tier2_statistical",
+            "unstable": false
+          },
+          {
+            "abstained_n": 0,
+            "abstention_rate": 0.0,
+            "brier_ci_95_cluster": {
+              "ci_high": 0.25941,
+              "ci_low": 0.228458,
+              "clusters": 40,
+              "mean": 0.245125,
+              "n": 40
+            },
+            "brier_score": 0.245125,
+            "brier_skill_vs_baseline": 0.0,
+            "by_horizon": {
+              "1": {
+                "brier": 0.245125,
+                "log_loss": 0.683374,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_lifecycle_state": {
+              "independent_chain_native": {
+                "brier": 0.245125,
+                "log_loss": 0.683374,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_stratum": {
+              "high_native": {
+                "brier": 0.204649,
+                "log_loss": 0.602175,
+                "n": 10,
+                "unstable": true
+              },
+              "low_native": {
+                "brier": 0.289305,
+                "log_loss": 0.772002,
+                "n": 18,
+                "unstable": true
+              },
+              "mid_native": {
+                "brier": 0.212585,
+                "log_loss": 0.618097,
+                "n": 12,
+                "unstable": true
+              }
+            },
+            "by_target": {
+              "quote_reserve_drop_50": {
+                "brier": 0.245125,
+                "log_loss": 0.683374,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "censored_n": 0,
+            "clipped_log_loss": 0.683374,
+            "coverage_on_resolved": 1.0,
+            "economics": {
+              "cost_per_forecast_usd": 0.0,
+              "cost_per_resolved_forecast_usd": 0.0,
+              "incremental_brier_skill_per_usd": null,
+              "mean_latency_ms": 0.001,
+              "p95_latency_ms": 0.003,
+              "total_cost_usd": 0.0
+            },
+            "is_trained": true,
+            "log_loss_skill_vs_baseline": 0.0,
+            "model_id": "tier1_unconditional_base_rate",
+            "model_revision": "base-rate/v1.0",
+            "murphy_decomposition": {
+              "bins": [
+                {
+                  "bin": "[0.0,0.1)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.1,0.2)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.2,0.3)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.3,0.4)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.4,0.5)",
+                  "ci": {
+                    "ci_high": 0.578049,
+                    "ci_low": 0.285094,
+                    "k": 17,
+                    "n": 40,
+                    "rate": 0.425
+                  },
+                  "empirical_rate": 0.425,
+                  "mean_predicted": 0.452381,
+                  "n": 40
+                },
+                {
+                  "bin": "[0.5,0.6)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.6,0.7)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.7,0.8)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.8,0.9)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.9,1.0)",
+                  "n": 0
+                }
+              ],
+              "brier": 0.245125,
+              "n": 40,
+              "reliability": 0.00075,
+              "resolution": 0.0,
+              "uncertainty": 0.244375,
+              "within_bin_residual": 0.0
+            },
+            "resolved_eligible_n": 40,
+            "scored_n": 40,
+            "submitted_n": 40,
+            "tier": "tier1_baseline",
+            "unstable": false
+          },
+          {
+            "abstained_n": 0,
+            "abstention_rate": 0.0,
+            "brier_ci_95_cluster": {
+              "ci_high": 0.451848,
+              "ci_low": 0.206213,
+              "clusters": 40,
+              "mean": 0.339105,
+              "n": 40
+            },
+            "brier_score": 0.339105,
+            "brier_skill_vs_baseline": -0.383396,
+            "by_horizon": {
+              "1": {
+                "brier": 0.339105,
+                "log_loss": 0.983205,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_lifecycle_state": {
+              "independent_chain_native": {
+                "brier": 0.339105,
+                "log_loss": 0.983205,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "by_stratum": {
+              "high_native": {
+                "brier": 0.010512,
+                "log_loss": 0.107473,
+                "n": 10,
+                "unstable": true
+              },
+              "low_native": {
+                "brier": 0.700501,
+                "log_loss": 1.953817,
+                "n": 18,
+                "unstable": true
+              },
+              "mid_native": {
+                "brier": 0.070839,
+                "log_loss": 0.257061,
+                "n": 12,
+                "unstable": true
+              }
+            },
+            "by_target": {
+              "quote_reserve_drop_50": {
+                "brier": 0.339105,
+                "log_loss": 0.983205,
+                "n": 40,
+                "unstable": false
+              }
+            },
+            "censored_n": 0,
+            "clipped_log_loss": 0.983205,
+            "coverage_on_resolved": 1.0,
+            "economics": {
+              "cost_per_forecast_usd": 0.0,
+              "cost_per_resolved_forecast_usd": 0.0,
+              "incremental_brier_skill_per_usd": null,
+              "mean_latency_ms": 2.792,
+              "p95_latency_ms": 3.762,
+              "total_cost_usd": 0.0
+            },
+            "is_trained": true,
+            "log_loss_skill_vs_baseline": -0.438751,
+            "model_id": "tier2_survival_hazard",
+            "model_revision": "km-hazard/v1.0",
+            "murphy_decomposition": {
+              "bins": [
+                {
+                  "bin": "[0.0,0.1)",
+                  "ci": {
+                    "ci_high": 0.532305,
+                    "ci_low": 0.088942,
+                    "k": 3,
+                    "n": 12,
+                    "rate": 0.25
+                  },
+                  "empirical_rate": 0.25,
+                  "mean_predicted": 0.083325,
+                  "n": 12
+                },
+                {
+                  "bin": "[0.1,0.2)",
+                  "ci": {
+                    "ci_high": 0.673669,
+                    "ci_low": 0.326331,
+                    "k": 14,
+                    "n": 28,
+                    "rate": 0.5
+                  },
+                  "empirical_rate": 0.5,
+                  "mean_predicted": 0.114943,
+                  "n": 28
+                },
+                {
+                  "bin": "[0.2,0.3)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.3,0.4)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.4,0.5)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.5,0.6)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.6,0.7)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.7,0.8)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.8,0.9)",
+                  "n": 0
+                },
+                {
+                  "bin": "[0.9,1.0)",
+                  "n": 0
+                }
+              ],
+              "brier": 0.339105,
+              "n": 40,
+              "reliability": 0.112122,
+              "resolution": 0.013125,
+              "uncertainty": 0.244375,
+              "within_bin_residual": -0.004267
+            },
+            "resolved_eligible_n": 40,
+            "scored_n": 40,
+            "submitted_n": 40,
+            "tier": "tier2_statistical",
+            "unstable": false
+          }
+        ],
+        "primary_metric": "brier_score_and_clipped_log_loss",
+        "reference_baseline": "tier1_unconditional_base_rate"
+      },
+      "limitations": [
+        "SYNTHETIC DEMONSTRATION BENCHMARK \u2014 demonstrates Murphy Brier decomposition, cluster-level bootstrap CIs, and matched-case comparisons on 40 synthetic mint clusters."
+      ],
+      "min_sample_size": 20,
+      "model_registry": [
+        {
+          "category_label": "Naive Baseline",
+          "description": "Projects current native reserve drawdown or swap activity persistence directly onto the horizon.",
+          "is_trained": false,
+          "model_id": "tier1_persistence",
+          "model_revision": "persistence/v1.0",
+          "production_active": true,
+          "runtime": "Cloudflare Worker + Python",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Naive Rule Baseline",
+          "description": "Predefined threshold heuristic combining quote reserve tier, drawdown, and log-horizon scaling.",
+          "is_trained": false,
+          "model_id": "tier1_liquidity_activity_rules",
+          "model_revision": "rules/v1.0",
+          "production_active": true,
+          "runtime": "Cloudflare Worker + Python",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Fitted Baseline",
+          "description": "Laplace-smoothed historical event base rate per (target, horizon). Primary skill-score reference.",
+          "is_trained": true,
+          "model_id": "tier1_unconditional_base_rate",
+          "model_revision": "base-rate/v1.0",
+          "production_active": true,
+          "runtime": "Python (requires >=20 resolved independent outcomes)",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Fitted Baseline",
+          "description": "Empirical Bayes base rate stratified by reserve tier shrunk toward the global prior.",
+          "is_trained": true,
+          "model_id": "tier1_stratified_base_rate",
+          "model_revision": "stratified-base-rate/v1.0",
+          "production_active": true,
+          "runtime": "Python (requires >=20 resolved independent outcomes)",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Statistical (Zero-Shot)",
+          "description": "Exponentially weighted log-ratio reserve momentum mapped via logistic link.",
+          "is_trained": false,
+          "model_id": "tier2_ewma_trend",
+          "model_revision": "ewma-trend/v1.0",
+          "production_active": true,
+          "runtime": "Cloudflare Worker + Python",
+          "tier": "tier2_statistical"
+        },
+        {
+          "category_label": "Fitted Statistical",
+          "description": "L2-regularized binary logistic regression over standardized point-in-time features.",
+          "is_trained": true,
+          "model_id": "tier2_logistic_regression",
+          "model_revision": "logreg-l2/v1.0",
+          "production_active": true,
+          "runtime": "Python (gated until sufficient independent history)",
+          "tier": "tier2_statistical"
+        },
+        {
+          "category_label": "Fitted Survival",
+          "description": "Age-conditioned Kaplan-Meier hazard 1 - S(a+H)/S(a) with empty-risk-set abstention.",
+          "is_trained": true,
+          "model_id": "tier2_survival_hazard",
+          "model_revision": "km-hazard/v1.0",
+          "production_active": true,
+          "runtime": "Python (gated until sufficient independent history)",
+          "tier": "tier2_statistical"
+        },
+        {
+          "category_label": "AI Agent (Zero-Shot)",
+          "description": "OpenAI, Gemini, Anthropic, and DeepSeek adapters consuming frozen EvidencePackets with pre-request cost reservation.",
+          "is_trained": false,
+          "model_id": "tier3_ai_agents",
+          "model_revision": "multi-provider/pos-prompt/v1.0",
+          "production_active": false,
+          "runtime": "Disabled (DR_AI_BUDGET_USD_DAY=0; awaiting explicit budget)",
+          "tier": "tier3_ai"
+        }
+      ],
+      "presentation_mode": "synthetic_demo"
+    },
+    "receipt_book": {
+      "commitments": [
+        {
+          "challenge_id": "150faf9a029b7f09296f16c1009036a7",
+          "commitment_digest": "05fa57450bd56c6c93d141b843c7df5688e94e2c1d49d9d2891fbd171c0feabc",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "left",
+              "sibling_hex": "d5b0baac86335e0a811d1c1873db6d18649ad9d44cdf8876224fbda86b956dd3"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "7b7650f8a2c3415f412fcf033e9a9fa2e0cec24dca52a358535a1517e06ba594"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "4288c7a28b967c0859065784018bd3dd68c2c5ed6321c62ca3f9ed1778d592a7"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "5c953d8de535f1e5053a300aed6f242256d035df5c1cfdf3a1424f87ce31fba7"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "adac45a453ec8eb3b215f1a3a93cbd564da048eeec4b4218063c0e05316b13f6"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "9e43ef85f22ce9bb080a6e3a9e956a043f7d6b50dc35194d2e08cf49a912833e"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "af3e4a29cd0fca2d7fab591a792b8dfa828020f75b15a95a32106793c2da9913"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "3cff4d54d1fe50f7b15a65d90beaa6f982422e407273468016d5dd3e92876552"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "901dc35077d991052e4de5243d4cb6e81657daa9f8ecdf550372d8a6a5efc802"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier1_liquidity_activity_rules",
+          "model_revision": "rules/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "1e178b41f323b1c35baab4b4390a7b3818e51cba99df7b7ff4cc19ae27a96786",
+          "origin_utc": 1796155260,
+          "outcome": 0,
+          "probability_ppm": 226757,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_negative",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 1,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier1_baseline",
+          "tx_signature": null
+        },
+        {
+          "challenge_id": "150faf9a029b7f09296f16c1009036a7",
+          "commitment_digest": "a239fd9b205f31aa38d5b18c5c075b22c5b05c15fa3774557ffbb5265f1f7cdc",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "right",
+              "sibling_hex": "fdab59e304dee3c78582edd8ecbbe18a58ca43e72effa1ba82d0a553e5614a73"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "1f4098642e4b871b5a024ba59b1ecb3215bdfd4cc5044f2563218d287f67c31c"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "775109ac7d61380d272171efa8000217b308f229cf6071225f2527d619112e9d"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "ed5d8a39e5405361c96bcb3cf4bee5217e73215c9681851ecc6572cf0e0bd25e"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "00f4cba7f88856285ef045e58e46ad744e3df963c5996dc9c1eeaaa1c0640e3f"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "a4cb0e2fc412312928afc4db5c09f14243431e0be8a6c59ba7826f0266976b9e"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "db526d3d7136107ace3df884722654433f502d7b8148ef1340c8d2c3e3fb915a"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "ba25e91eff4702ecde41ad2d50e2e77dfdc9ec0ea8ee5ed2a386d668df6d58cd"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "901dc35077d991052e4de5243d4cb6e81657daa9f8ecdf550372d8a6a5efc802"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier1_persistence",
+          "model_revision": "persistence/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "642e2ab56b76df34904999885b86d1bdf90bd8e95ef4e3ab81384111a5200cee",
+          "origin_utc": 1796155260,
+          "outcome": 0,
+          "probability_ppm": 350000,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_negative",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 1,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier1_baseline",
+          "tx_signature": null
+        },
+        {
+          "challenge_id": "150faf9a029b7f09296f16c1009036a7",
+          "commitment_digest": "d776355408e4b5b61dfe220774a09a5c7b89d3f2d074684748bd71c31584a15d",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "left",
+              "sibling_hex": "3428fb125e07fcb46366ed4d38f7a68a9aad40b2b6c613e9f8afd431622cf182"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "8e7608816847dfc5fa35d29e84373734ec55a347414d2629f3e6de57bbbe751c"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "b5a83a7cadc3145a842e0d3bd9b202be60acad2878d95316651f3d092d6d9e3f"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "e5f085e5ce38de7581423df30085e5856d16859943302f290f3562ded61c6148"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "6a9ade285b548c5e3a90b61aaf6a9ed43c14fcb58abd09bc8a132befdd51c6c4"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "cda8e51b78976bdfe1dabbd0d60e36b7799737dea6d11e5e4f1466e2bc36f050"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "cbddd97f76756175851745bbb1641c35a95b2e94832ba04a01ef0f186e60d96c"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "ba25e91eff4702ecde41ad2d50e2e77dfdc9ec0ea8ee5ed2a386d668df6d58cd"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "901dc35077d991052e4de5243d4cb6e81657daa9f8ecdf550372d8a6a5efc802"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier1_stratified_base_rate",
+          "model_revision": "stratified-base-rate/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "dfa36b965d68265c330849a94fc52e2b980442e7c823b424610fc71422792c2a",
+          "origin_utc": 1796155260,
+          "outcome": 0,
+          "probability_ppm": 90476,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_negative",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 1,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier1_baseline",
+          "tx_signature": null
+        },
+        {
+          "challenge_id": "150faf9a029b7f09296f16c1009036a7",
+          "commitment_digest": "f809058f06ff7fd60d60e04e4f666830c3a50b329678037a228a37546f0bc0b2",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "right",
+              "sibling_hex": "f8174ab6f8d72f3c138871eae25ec7fad52835a6ea45073e53892e06e66b5fb8"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "2e43dc9721c04b275f20d68e53ecb8460f1f228973a6c61062cd42a7fdce803d"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "4de50d19158971e1ddafe1a3228fbd5729e729e6aac65a58158b61b3304f7ec1"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "64aa94f929ad2172a52bc19fe96a4f9c6ed8fedebf9f51b052d66398ea5c1b7d"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "a11db983f29fa24aa75bdeda2d53e1abceee9a7549d2b5b91402c30edfdcfed9"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "983a5ea2c956b8864dc3d31e801aa886fd9ea2e7607fdf0f7f0875d03ec6d96d"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "02240e496a24e5c523ccb8c73a17c8f417941f4691b9b9b376318c8ccc280381"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "9a05c35a37bf69883f5fe0a33fe5172a12878c5ea35f99e26082aa63deb28ee4"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "a2b8671834f74f592db82d606e2e7e71a40a8793480b75f963164898baa4e3f5"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier1_unconditional_base_rate",
+          "model_revision": "base-rate/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "10729ec3448636823d929ad72816dbe9ed0f675d3891a420a61334e1f5a885a1",
+          "origin_utc": 1796155260,
+          "outcome": 0,
+          "probability_ppm": 452381,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_negative",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 1,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier1_baseline",
+          "tx_signature": null
+        },
+        {
+          "challenge_id": "150faf9a029b7f09296f16c1009036a7",
+          "commitment_digest": "57578e1874342a9c75d06c526d7870ecf2900e93fc9a23d1f45094b1164bafb5",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "right",
+              "sibling_hex": "c9f7c68061cc14b92063019d700440fdd8bbdea27de94ed9d6b0b3456d4de484"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "65277bd7da79131bb78cbc689b8a483bca89fa0eb192a8bde5825de23463a8c2"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "6d9dcf8fd673ecd313115ecf5a23c013d93a0a1111259fe7fe45ceba10b8d980"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "267416700085f1845e58409a733815dd4111b4055cfdeea5df5ee0c0926467f9"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "914df35df00711aaa9158e687cf5b5e222ea8a6b637ff84225fef6ca0275e9c8"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "b32fc4cf4a2f7685c36827e960156b672d95695523e7548b558ab844485e5e91"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "fb82872c88642a380d4cb81b8eeea3a269d220ca6b6c7291742c33ab87892716"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "3cff4d54d1fe50f7b15a65d90beaa6f982422e407273468016d5dd3e92876552"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "901dc35077d991052e4de5243d4cb6e81657daa9f8ecdf550372d8a6a5efc802"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier2_ewma_trend",
+          "model_revision": "ewma-trend/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "c739d0a0ea6306420a86b0cb0f50c50f6c988128f8627d4501898d2a57eefe90",
+          "origin_utc": 1796155260,
+          "outcome": 0,
+          "probability_ppm": 439810,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_negative",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 1,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier2_statistical",
+          "tx_signature": null
+        },
+        {
+          "challenge_id": "150faf9a029b7f09296f16c1009036a7",
+          "commitment_digest": "0f3924ed695b65e89b70d109a3e0cd80c5549d5f3c2b6fd0903dc2ad02ed787c",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "right",
+              "sibling_hex": "541a3d8151f23db70ac02dcdea68ab1383420d43c96dcdebd2d9cba83ea95293"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "d0377e604315211460798e7c6622046b83fccbf60ac3cf2efaa230b2d9c41207"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "6032142d95f4754c18b71bfe22203a5576e9a8e00cfc434a256b2573496b0124"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "ac58e1c6701614e6831e75e1f673741ca79f64508d958a1c6218ced3e8bef1e9"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "bed6d6bc2dbc5571eeb929db1daf5f04e06f149b6aed20b0e7929cda1353b1f8"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "9e43ef85f22ce9bb080a6e3a9e956a043f7d6b50dc35194d2e08cf49a912833e"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "af3e4a29cd0fca2d7fab591a792b8dfa828020f75b15a95a32106793c2da9913"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "3cff4d54d1fe50f7b15a65d90beaa6f982422e407273468016d5dd3e92876552"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "901dc35077d991052e4de5243d4cb6e81657daa9f8ecdf550372d8a6a5efc802"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier2_logistic_regression",
+          "model_revision": "logreg-l2/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "3bd13e46f6c4f30586ee78030306c136565823e578da28e4dc4fcebfb625f049",
+          "origin_utc": 1796155260,
+          "outcome": 0,
+          "probability_ppm": 22451,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_negative",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 1,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier2_statistical",
+          "tx_signature": null
+        },
+        {
+          "challenge_id": "150faf9a029b7f09296f16c1009036a7",
+          "commitment_digest": "d86798685bec4440dde89346c19ad9aef0273b00dd71e975808b62a3d7cffd2a",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "left",
+              "sibling_hex": "c1a0f2b772c1983a148e4074be790d0b27acebd1bdc302c4371d4695ec545f68"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "49b6f8ba175b12289d255e4e120baa9d85b665d745db2a48229310a23ea35f36"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "b5a83a7cadc3145a842e0d3bd9b202be60acad2878d95316651f3d092d6d9e3f"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "e5f085e5ce38de7581423df30085e5856d16859943302f290f3562ded61c6148"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "6a9ade285b548c5e3a90b61aaf6a9ed43c14fcb58abd09bc8a132befdd51c6c4"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "cda8e51b78976bdfe1dabbd0d60e36b7799737dea6d11e5e4f1466e2bc36f050"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "cbddd97f76756175851745bbb1641c35a95b2e94832ba04a01ef0f186e60d96c"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "ba25e91eff4702ecde41ad2d50e2e77dfdc9ec0ea8ee5ed2a386d668df6d58cd"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "901dc35077d991052e4de5243d4cb6e81657daa9f8ecdf550372d8a6a5efc802"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier2_survival_hazard",
+          "model_revision": "km-hazard/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "effc31a4495822a429d1123fdcb95dcc4c30fa48aa9e328018af4d0945104071",
+          "origin_utc": 1796155260,
+          "outcome": 0,
+          "probability_ppm": 103897,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_negative",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 1,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier2_statistical",
+          "tx_signature": null
+        },
+        {
+          "challenge_id": "152f8165e6816cf11c13c8876f616672",
+          "commitment_digest": "8b844353d306ac823173d1c406475857d543efdf663048503252e413f0bf6ecb",
+          "deadline_utc": 1796155259,
+          "decision_utc": 1796155215,
+          "finality_status": "synthetic_offline_verified",
+          "horizon_hours": 1,
+          "memo_payload": "DR1|syn-indep-20261201-1h|280|3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422|1796155259",
+          "memo_program_id": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "merkle_leaf_count": 280,
+          "merkle_proof": [
+            {
+              "position": "right",
+              "sibling_hex": "6b7464d56ce528ca7e3cdfbd57495cdbbab9b35e7dd2cff3a4a98a3971ae4bd3"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "af0818838d87836132d07f50ff750eec5497a38356a866c1a33efb0d10aff625"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "0f2cec368b7b7bc030e9d8afc5d13e6299b99537bfef8068636f105deeb01713"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "6cf36a8ba87e1041c7d3e0447b799beb3e240cf494784301a097773a81a9a7bb"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "30a7d084f86f9b9019ebc743fb4afbae566a29f6f76f54b9cfcfc312af0cb2f6"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "5fa8ff6759823c292fdbad5aa5968986fa02115c9500604b4e5869ac5e2e3a62"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "db526d3d7136107ace3df884722654433f502d7b8148ef1340c8d2c3e3fb915a"
+            },
+            {
+              "position": "left",
+              "sibling_hex": "ba25e91eff4702ecde41ad2d50e2e77dfdc9ec0ea8ee5ed2a386d668df6d58cd"
+            },
+            {
+              "position": "right",
+              "sibling_hex": "901dc35077d991052e4de5243d4cb6e81657daa9f8ecdf550372d8a6a5efc802"
+            }
+          ],
+          "merkle_root": "3f973ac5b05939fa9baacd7acec8bd2b40ec77adb5bc7333cabd5839b88b1422",
+          "model_id": "tier1_liquidity_activity_rules",
+          "model_revision": "rules/v1.0",
+          "network": "solana-devnet (synthetic demo fixture)",
+          "nonce": "341e1424cf139fd0b3f83ac639e2ffd0fc9eceb2988d373797be47754ba61c28",
+          "origin_utc": 1796155260,
+          "outcome": 1,
+          "probability_ppm": 922248,
+          "protocol_version": "forecast/1",
+          "resolution_status": "resolved_positive",
+          "round_id": "syn-indep-20261201-1h",
+          "sequence": 2,
+          "target": "quote_reserve_drop_50",
+          "tier": "tier1_baseline",
+          "tx_signature": null
+        }
+      ],
+      "does_not_prove": [
+        "The truthfulness or completeness of upstream market or RPC observations.",
+        "That outcome resolution code was unbiased (must be audited independently via open source code).",
+        "That a model did not selectively abstain outside the round (checked via matched-case coverage)."
+      ],
+      "evidence_classification": "original_research",
+      "network_status": {
+        "attestation_cluster": "solana-devnet (synthetic demo fixture)",
+        "devnet_signer_pubkey": "6opBRnfeinTk5aeTErx59XPjNqZgof4pAtErQmUSTB48",
+        "mainnet_anchored": false,
+        "note": "Synthetic demonstration receipts below are cryptographically valid forecast/1 SHA-256 commitments and 0x00/0x01 Merkle inclusion proofs you can verify or tamper-test locally in your browser."
+      },
+      "presentation_mode": "synthetic_demo",
+      "proves": [
+        "The exact canonical forecast envelope (model revision, probability or abstention, target, horizon, sequence, decision timestamp, and 256-bit salt) existed unchanged prior to commitment.",
+        "Merkle inclusion proofs verify that each leaf belonged to the exact round root anchored in the compact SPL Memo v2 payload."
+      ]
+    }
+  },
+  "presentation_mode": "synthetic_demo",
+  "provenance_tier": "original_research",
+  "publication_authorization": {
+    "approved": true,
+    "grant_reference": null,
+    "scope": "synthetic_demonstration_fixture"
+  },
+  "schema_version": "public-bundle/v1.0",
+  "source_tiers": [
+    "original_research"
+  ],
+  "synthetic": true,
+  "system_health": {
+    "forecast_service": {
+      "ai_inference_enabled": false,
+      "cadence_minutes": 15,
+      "coverage_ratio": 1.0,
+      "discovery_skipped_backpressure": false,
+      "independent_pools": 40,
+      "independent_snapshots": 200,
+      "last_independent_snapshot_utc": "2026-12-01T23:00:00Z",
+      "licensed_forecasting_enabled": false,
+      "provenance_tier": "synthetic_demonstration",
+      "status": "synthetic_demo"
+    },
+    "ingest_service": {
+      "cadence_minutes": 15,
+      "credit_headroom_pct": 81.5,
+      "discovery_slots": 96,
+      "gap_rows": 0,
+      "last_observation_utc": "2026-12-01T23:00:00Z",
+      "retention_policy": "Synthetic 24h demonstration cohort",
+      "snapshot_rows": 11520,
+      "status": "synthetic_demo"
+    }
+  }
+}

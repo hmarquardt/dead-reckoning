@@ -1154,7 +1154,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build sanitized public bundles for dead-reckoning-web."
     )
-    parser.add_argument("--out", default="web/public/data", help="Output directory")
+    parser.add_argument("--out", default="web/public/bundles", help="Output directory")
     parser.add_argument(
         "--fetch-live",
         action="store_true",

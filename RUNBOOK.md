@@ -18,6 +18,16 @@ Dead Reckoning runs **two physically isolated private Cloudflare Workers**, both
    - **Protected status endpoints:** `GET https://<private-forecast-worker>.workers.dev/health` and `/diagnostics` (`Authorization: Bearer <DR_FORECAST_TOKEN>`)
    - **Safety switches (`forecast-worker/wrangler.jsonc`):** `DR_KILL_SWITCH="0"` (set `"1"` and deploy to halt immediately), `DR_ALLOW_LICENSED_FORECASTING="0"`, `DR_AI_BUDGET_USD_DAY="0"`, `DR_MAX_RPC_CALLS_PER_TICK="12"`, `DR_MAX_POOLS_TRACKED="20"`, `DR_MAX_CHALLENGES_PER_ROUND="10"`.
 
+3. **Public Observatory Worker (`web/` — NOT deployed publicly yet):**
+   - **Worker:** `dead-reckoning-web` (`web/`, static assets + fail-closed publication validator)
+   - **Isolation:** Zero CoinGecko secrets, zero AI secrets, zero D1/R2 bindings.
+   - **Local preview & bundle refresh:**
+     ```sh
+     uv run --locked python -m observatory.publish --out web/public/bundles --fetch-live
+     (cd web && npm run typecheck && npm test && npm run dev)
+     ```
+   - **Public deployment (ONLY after explicit release authorization):** Bind `deadreckoning.elasticbanana.com` route in `web/wrangler.jsonc` and run `(cd web && npx --no-install wrangler deploy)`.
+
 ## Configuration variables
 
 Both local Python (`.env`) and Cloudflare (`worker/wrangler.jsonc` `vars` + Wrangler secrets) share identical semantics:

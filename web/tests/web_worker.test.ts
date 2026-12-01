@@ -40,7 +40,7 @@ function makeMockAssets(overrides?: Record<string, string>): Fetcher {
 }
 
 test("validatePublicArtifact fails closed on credentials, restricted data, and mixed sources", () => {
-  const validLive = JSON.parse(readFileSync(join(PUBLIC_DIR, "data", "live-bundle.json"), "utf-8"));
+  const validLive = JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", "live-bundle.json"), "utf-8"));
   assert.equal(validatePublicArtifact(validLive).presentation_mode, "live_authorized");
 
   // 1. Forbidden secret/credential key nested anywhere -> reject
@@ -85,8 +85,8 @@ test("dead-reckoning-web serves validated APIs, RSS, sitemap, robots, OG SVG & b
   const demoJson = (await rDemo.json()) as Record<string, unknown>;
   assert.equal(demoJson.presentation_mode, "synthetic_demo");
 
-  // Direct /data/*.json fetch blocked (403) so nothing bypasses fail-closed validation
-  const rDirect = await handleWebRequest(new Request("https://preview.local/data/live-bundle.json"), env);
+  // Direct /bundles/*.json fetch blocked (403) so nothing bypasses fail-closed validation
+  const rDirect = await handleWebRequest(new Request("https://preview.local/bundles/live-bundle.json"), env);
   assert.equal(rDirect.status, 403);
 
   // Health, RSS, Sitemap, Robots, OG SVG
@@ -113,7 +113,7 @@ test("dead-reckoning-web serves validated APIs, RSS, sitemap, robots, OG SVG & b
 
   // Corrupted artifact fails closed with HTTP 503
   const badEnv: WebEnv = {
-    ASSETS: makeMockAssets({ "/data/live-bundle.json": JSON.stringify({ api_key: "oops" }) }),
+    ASSETS: makeMockAssets({ "/bundles/live-bundle.json": JSON.stringify({ api_key: "oops" }) }),
   };
   const rFail = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), badEnv);
   assert.equal(rFail.status, 503);
@@ -122,7 +122,7 @@ test("dead-reckoning-web serves validated APIs, RSS, sitemap, robots, OG SVG & b
 });
 
 test("client-side Web Crypto receipt verifier passes authentic demo receipts and catches +1 ppm tamper", async () => {
-  const demo = JSON.parse(readFileSync(join(PUBLIC_DIR, "data", "demo-bundle.json"), "utf-8"));
+  const demo = JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", "demo-bundle.json"), "utf-8"));
   const commits = demo.panels.receipt_book.commitments as Record<string, unknown>[];
   assert.ok(commits.length >= 1);
 

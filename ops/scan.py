@@ -43,7 +43,15 @@ def findings(path, blob):
         )
     ):
         yield "private artifact path"
-    if b"\x00" in blob:
+    is_reviewed_screenshot = (
+        len(p.parts) == 3
+        and p.parts[0] == "docs"
+        and p.parts[1] == "screenshots"
+        and p.suffix.lower() == ".png"
+        and blob.startswith(b"\x89PNG\r\n\x1a\n")
+        and len(blob) <= 512 * 1024
+    )
+    if b"\x00" in blob and not is_reviewed_screenshot:
         yield "binary blob requires review"
     for name, pattern in RULES.items():
         if re.search(pattern, blob):

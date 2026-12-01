@@ -1,50 +1,56 @@
-# Instrument architecture · decision record v2.0 (Phase 2)
+# Instrument architecture · decision record v3.0 (Phase 3)
 
-Dead Reckoning enforces strict physical and credential isolation between **licensed CoinGecko ingestion** (`dead-reckoning-ingest`), **independent Solana evidence & autonomous Proof of Signal forecasting** (`dead-reckoning-forecast`), the **local Python research workbench** (`observatory/`), and the **future public presentation layer** (`https://deadreckoning.elasticbanana.com`, not yet deployed).
+Dead Reckoning enforces strict physical, database, and credential isolation across **three independent Cloudflare Workers** plus the **local Python research workbench** (`observatory/`):
 
 ```mermaid
 flowchart LR
-  subgraph Licensed["Licensed Ingestion Boundary (24h TTL)"]
+  subgraph Licensed["1. Licensed Ingestion Boundary (24h TTL)"]
     CG[CoinGecko REST Pro] --> WI[Worker: dead-reckoning-ingest]
     WI --> D1I[(D1: dead-reckoning-ingest)]
     WI --> HI[Protected /health & /diagnostics]
     D1I -. gated off .-> R2[(Private R2)]
   end
 
-  subgraph Independent["Independent Onchain & Forecast Boundary (Zero CoinGecko)"]
-    SOL[Solana Mainnet RPC: PumpSwap AMM] --> WF[Worker: dead-reckoning-forecast]
+  subgraph Independent["2. Independent Onchain & Forecast Boundary"]
+    SOL[Solana Mainnet RPC: PublicNode + fallback] --> WF[Worker: dead-reckoning-forecast]
     WF --> D1F[(D1: dead-reckoning-forecast)]
     WF --> HF[Protected /health & /diagnostics]
     D1F --> MK[Merkle Root & Memo v2 Staging]
   end
 
-  subgraph Local["Local Python Workbench (observatory/)"]
-    ENG[models.py + competition.py + evaluation.py]
-    ATT[attestation.py + ops/solana_memo.mjs]
-    DR[daily_reckoning.py + distill.py]
-    PILOT[solana_pilot.py -> .private/independent.sqlite]
+  subgraph Publish["Fail-Closed Publication Boundary (public-bundle/v1.0)"]
+    PUB[observatory/publish.py + web/src/publication.ts]
   end
 
+  subgraph Web["3. Public Observatory Worker (Zero Private Bindings)"]
+    WW[Worker: dead-reckoning-web] --> AST[Static Assets + Vanilla ES Modules]
+    WW --> API["/api/snapshot, /api/receipts, /api/editions, /rss.xml, /og/card.svg"]
+  end
+
+  HI -. sanitized operational aggregates .-> PUB
+  HF -. independent PumpSwap evidence .-> PUB
+  PUB --> AST
   MK -. Devnet Memo v2 .-> DEV[Solana Devnet Finalized Receipt]
-  ATT -. offline sign & RPC verify .-> DEV
-  ENG -. review & licensing clearance .-> PUB[Future Public Worker: deadreckoning.elasticbanana.com]
 ```
 
-## Layer ownership and isolation boundaries
+## Three-Worker Isolation Matrix
 
-| Layer | Modules / Resources | Ownership and boundaries |
-|---|---|---|
-| Licensed ingestion (private) | `worker/` (`dead-reckoning-ingest`), D1 `<d1-ingest-database-id>` (`ENAM`) | Authoritative 15-minute CoinGecko REST ingestion (`*/15 * * * *`), 6h raw / 24h normalized TTL, atomic `db.batch()`, monotonic `collector_lease` fencing, `DR_STRATUM_QUOTA=2`, `DR_MAX_MONITORED_POOLS=100`, protected `/health` & `/diagnostics` (`DR_STATUS_TOKEN`). Never touched by forecasting or AI code. |
-| Independent forecasting Worker (private) | `forecast-worker/` (`dead-reckoning-forecast`), D1 `<d1-forecast-database-id>` (`ENAM`) | Strictly isolated Worker (`*/15 * * * *`, `31.39 KiB` / `9.32 KiB` gzip, `1 ms` startup) with **zero CoinGecko bindings or secrets**. Collects finalized PumpSwap AMM observations (`<=12` RPC calls/tick, `<=20` pools), runs hourly prospective forecast rounds (Tier 1 & Tier 2 zero-shot models), stages domain-separated Merkle roots & Memo v2 payloads, and resolves matured challenges idempotently. Controlled by `DR_KILL_SWITCH`, `DR_ALLOW_LICENSED_FORECASTING=0`, `DR_AI_BUDGET_USD_DAY=0`, atomic `forecast_lease`, and `Bearer DR_FORECAST_TOKEN`. |
-| Proof of Signal engine (Python) | `observatory/models.py`, `observatory/competition.py`, `observatory/evaluation.py` | 3-tier forecasters (Tier 1 Baselines, Tier 2 Logistic Regression / EWMA / KM Survival, Tier 3 OpenAI / Gemini / Anthropic / DeepSeek adapters), frozen `EvidencePacket` competition store, fail-closed licensing governance (`check_training_governance`, `check_ai_transfer_governance`), Murphy Brier decomposition, cluster-level bootstrap CIs, and matched-case leaderboards. |
-| Cryptographic attestation | `observatory/attestation.py`, `ops/solana_memo.mjs` | Canonical `forecast/1` salted digests, `0x00`/`0x01` domain-separated Merkle trees & inclusion proofs, compact SPL Memo v2 payload (`DR1\|...`), zero-dependency Node 26 Ed25519 Solana wire-tx builder + local verifier, Devnet-only submitter (hard-blocking mainnet), and finalized RPC precedence verifier ([ATTESTATION_PROTOCOL.md](ATTESTATION_PROTOCOL.md)). |
-| Independent Solana pilot (local) | `observatory/solana_pilot.py`, `.private/independent.sqlite` | Direct Solana Mainnet PumpSwap AMM discovery (outer + inner CPI instructions), verified 301-byte Anchor `Pool` decoding, batched native vault reserve snapshots, and isolated SQLite ledger ([INDEPENDENT_EVIDENCE.md](INDEPENDENT_EVIDENCE.md)). |
-| Market ecology & distillation | `observatory/identity.py`, `sampling.py`, `lifecycle.py`, `analytics.py`, `features.py`, `distill.py`, `daily_reckoning.py`, `governance.py` | 8-level population hierarchy, `lifecycle/v1.1`, Kaplan–Meier survival, `features/v1.0`, streaming online distillation (`research-artifact/v1.0`), and gated *The Daily Reckoning* Markdown + JSON package generator. |
-| Public presentation (deferred) | Separate Worker bound to `https://deadreckoning.elasticbanana.com` | Read-only allowlisted aggregates (`>=10` mint suppression floor), Proof of Signal leaderboard, receipt verifier, and authorized *The Daily Reckoning* editions. Not deployed in Phase 2. |
+| Worker | D1 / R2 Bindings | Secrets / Credentials | Exposure |
+| --- | --- | --- | --- |
+| `dead-reckoning-ingest` (`worker/`) | D1 `dead-reckoning-ingest` (`b3c4965e...`, `ENAM`), R2 gated off | `COINGECKO_API_KEY`, `DR_STATUS_TOKEN` | Private (`*/15 * * * *`, Bearer-protected `/health` & `/diagnostics`) |
+| `dead-reckoning-forecast` (`forecast-worker/`) | D1 `dead-reckoning-forecast` (`63805ae4...`, `ENAM`) — **zero CoinGecko bindings** | `DR_FORECAST_TOKEN` — **zero CoinGecko or AI secrets** | Private (`*/15 * * * *`, Bearer-protected `/health` & `/diagnostics`) |
+| `dead-reckoning-web` (`web/`) | **NONE** (`ASSETS` static binding only) | **NONE** (zero CoinGecko, AI, or operator tokens) | Prepared for `https://deadreckoning.elasticbanana.com` (not yet deployed publicly pending Phase 3 review) |
 
-## Cross-language parity & test architecture
+## Key Phase 3 Architectural Additions
 
-- **Three automated offline test suites (71 tests total, zero live network calls):**
-  - `pytest`: **53 tests** (`tests/test_station.py`, `tests/test_phase1.py`, `tests/test_distill.py`, `tests/test_phase2.py`).
-  - `worker/` (`dead-reckoning-ingest`): **11 TypeScript tests** on `node:sqlite` + `tsc --noEmit`, including shared `tests/parity_fixtures.json`.
-  - `forecast-worker/` (`dead-reckoning-forecast`): **7 TypeScript tests** on `node:sqlite` + `tsc --noEmit`, covering Anchor Pool decoding, inner CPI classification, Merkle commitments, kill switch, lease concurrency, positive/negative/censored/idempotent resolution, and Bearer HTTP auth.
+- **Fail-closed publication boundary ([PUBLICATION_PROTOCOL.md](PUBLICATION_PROTOCOL.md)):** `observatory/publish.py` and `web/src/publication.ts` enforce identical schema, provenance, secret-key, mixed-source, and licensing validation. Direct reads of `/data/*.json` are blocked with `HTTP 403`; invalid/corrupted artifacts return `HTTP 503` (`temporarily_unavailable`).
+- **RPC failover, backpressure & fairness (`forecast-worker/src/pumpswap.ts`):** Uses `https://solana-rpc.publicnode.com` primary + `https://api.mainnet-beta.solana.com` fallback with `maxSupportedTransactionVersion: 1`, reserves 2 RPC calls upfront for snapshotting tracked pools before discovery (`discovery_skipped_backpressure`), orders snapshots fairly via round-robin (`indep_coverage_log`), and guarantees bit-for-bit forecast parity with Python (`observatory/models.py`).
+- **Public Observatory Frontend (`web/public/`, [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)):** Vanilla ES modules + semantic HTML5 + modern CSS (dark/light themes) implementing Observatory, Lifecycle Atlas, Proof of Signal, Receipt Book (with independent client-side Web Crypto SHA-256 verification), The Daily Reckoning (with RSS 2.0 & canonical URLs), and Under the Hood.
+
+## Automated Verification Footprint (80 Offline Tests + Dual-Engine Browser E2E)
+
+- **Python (`pytest`):** 57 tests (`test_station.py`, `test_phase1.py`, `test_distill.py`, `test_phase2.py`, `test_phase3.py`).
+- **Ingest Worker (`worker/`):** 11 TypeScript tests on `node:sqlite` + `tsc --noEmit`.
+- **Forecast Worker (`forecast-worker/`):** 9 TypeScript tests on `node:sqlite` + `tsc --noEmit`.
+- **Public Web Worker (`web/`):** 3 TypeScript tests (fail-closed boundary, API/RSS/sitemap/OG/security headers, Web Crypto receipt verifier) + `tsc --noEmit`.
+- **Browser E2E (`wrangler dev` + Playwright):** Verified in both **Chromium** and **WebKit (Safari engine)** across desktop (`1440×900`) and mobile (`390×844`) with 0 console/page errors and 0 px horizontal overflow.

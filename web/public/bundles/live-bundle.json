@@ -1,0 +1,326 @@
+{
+  "artifact_id": "live-public-2026-12-01T23",
+  "evidence_classification": "operational_metadata",
+  "feature_version": "features/v1.0",
+  "generated_at_utc": "2026-12-01T23:34:46.767983+00:00",
+  "lifecycle_rule_version": "lifecycle/v1.1",
+  "methodology_version": "observatory/v2.0",
+  "mixed_source_contributed": false,
+  "panels": {
+    "daily_reckoning": {
+      "editions": [],
+      "evidence_classification": "original_research",
+      "licensing_notice": "Live CoinGecko-attributed editions of The Daily Reckoning remain gated pending written confirmation of CoinGecko's published research-report exception (Question #7). Switch to Synthetic Demonstration Mode to inspect the full publication format and RSS feed.",
+      "presentation_mode": "licensing_restricted"
+    },
+    "lifecycle_atlas": {
+      "age_conditioned": [],
+      "discovery_bias": {
+        "avg_discovery_lag_s": 67.2,
+        "dex_concentration": [
+          {
+            "avg_discovery_lag_s": 70.2,
+            "dex": "pump-fun",
+            "discovered_count": 281,
+            "monitored_count": 6
+          },
+          {
+            "avg_discovery_lag_s": 55.4,
+            "dex": "pumpswap",
+            "discovered_count": 23,
+            "monitored_count": 1
+          },
+          {
+            "avg_discovery_lag_s": 34.1,
+            "dex": "stonkfun",
+            "discovered_count": 19,
+            "monitored_count": 0
+          },
+          {
+            "avg_discovery_lag_s": 90.6,
+            "dex": "meteora-dbc",
+            "discovered_count": 19,
+            "monitored_count": 0
+          },
+          {
+            "avg_discovery_lag_s": 47.5,
+            "dex": "meteora-damm-v2",
+            "discovered_count": 16,
+            "monitored_count": 1
+          },
+          {
+            "avg_discovery_lag_s": 34.4,
+            "dex": "raydium-launchlab",
+            "discovered_count": 1,
+            "monitored_count": 0
+          },
+          {
+            "avg_discovery_lag_s": 29.7,
+            "dex": "raydium",
+            "discovered_count": 1,
+            "monitored_count": 0
+          }
+        ],
+        "missingness_gaps": 0
+      },
+      "evidence_classification": "original_research",
+      "limitations": [
+        "No fabricated or synthetic curves are substituted into Live Mode.",
+        "Use the mode toggle in the top banner to inspect Synthetic Demonstration Mode validated against textbook Kaplan-Meier fixtures."
+      ],
+      "presentation_mode": "licensing_restricted",
+      "reason": "Live cohort survival curves, lifecycle transition matrices, and liquidity distress charts over licensed CoinGecko observations are suppressed until written retention and derivative publication authorization is received AND monitored cohorts satisfy minimum sample thresholds (n >= 10 per stratum).",
+      "sample_size": {
+        "monitored_pools": 8
+      },
+      "stratum_comparison": [],
+      "survival_curves": [],
+      "transition_matrix": null
+    },
+    "observatory": {
+      "discovery_frame": {
+        "avg_discovery_lag_s": 67.2,
+        "dex_concentration": [
+          {
+            "avg_discovery_lag_s": 70.2,
+            "dex": "pump-fun",
+            "discovered_count": 281,
+            "monitored_count": 6
+          },
+          {
+            "avg_discovery_lag_s": 55.4,
+            "dex": "pumpswap",
+            "discovered_count": 23,
+            "monitored_count": 1
+          },
+          {
+            "avg_discovery_lag_s": 34.1,
+            "dex": "stonkfun",
+            "discovered_count": 19,
+            "monitored_count": 0
+          },
+          {
+            "avg_discovery_lag_s": 90.6,
+            "dex": "meteora-dbc",
+            "discovered_count": 19,
+            "monitored_count": 0
+          },
+          {
+            "avg_discovery_lag_s": 47.5,
+            "dex": "meteora-damm-v2",
+            "discovered_count": 16,
+            "monitored_count": 1
+          },
+          {
+            "avg_discovery_lag_s": 34.4,
+            "dex": "raydium-launchlab",
+            "discovered_count": 1,
+            "monitored_count": 0
+          },
+          {
+            "avg_discovery_lag_s": 29.7,
+            "dex": "raydium",
+            "discovered_count": 1,
+            "monitored_count": 0
+          }
+        ],
+        "discovered_pools": 360,
+        "distinct_base_mints": 352,
+        "distinct_quote_mints": 28,
+        "representativeness": "unidentifiable_without_chain_native_frame"
+      },
+      "evidence_classification": "operational_metadata",
+      "independent_onchain": {
+        "forecasts_issued": 0,
+        "merkle_commitments": 0,
+        "protocol": "PumpSwap AMM (Solana Mainnet finalized RPC)",
+        "resolutions_settled": 0,
+        "rounds_issued": 0,
+        "snapshots": 0,
+        "tracked_pools": 0
+      },
+      "lifecycle_distribution": {
+        "presentation_mode": "licensing_restricted",
+        "reason": "CoinGecko-derived lifecycle prevalence and USD liquidity aggregates remain gated pending written licensing clarification (Questions #1-#7). Switch to Synthetic Demonstration Mode to inspect the full interactive analytical view."
+      },
+      "limitations": [
+        "Discovery frames capture bounded 15-minute launchpad turnover slices (pump-fun accounts for ~77% of discoveries) and must not be extrapolated to all Solana tokens.",
+        "CoinGecko market ecology derivatives remain withheld from public release pending written licensing clearance."
+      ],
+      "monitored_cohort": {
+        "gap_rows": 0,
+        "selected_distinct_mints": 8,
+        "selected_pools": 8,
+        "snapshot_rows": 112,
+        "target_panel_cap": 100
+      },
+      "observation_period": {
+        "latest_utc": "2026-12-01T23:30:54.339Z",
+        "slots_covered": 17
+      },
+      "presentation_mode": "live_authorized"
+    },
+    "proof_of_signal": {
+      "active_model_counts": [],
+      "activity": {
+        "abstentions": 0,
+        "censored": 0,
+        "challenges": 0,
+        "commitments_staged": 0,
+        "forecasts_submitted": 0,
+        "pending": 0,
+        "resolved_negative": 0,
+        "resolved_positive": 0,
+        "rounds": 0
+      },
+      "collecting_evidence_message": "Collecting prospective independent PumpSwap evidence: 0/20 resolved non-censored outcomes required before publishing model rankings.",
+      "evidence_classification": "independently_sourced_evidence",
+      "leaderboard": null,
+      "limitations": [
+        "Models are never ranked before satisfying minimum resolved sample size (n >= 20) and matched-case overlap (>= 80%).",
+        "Tier 3 AI inference remains paused (DR_AI_BUDGET_USD_DAY = $0) until explicit budget authorization."
+      ],
+      "min_sample_size": 20,
+      "model_registry": [
+        {
+          "category_label": "Naive Baseline",
+          "description": "Projects current native reserve drawdown or swap activity persistence directly onto the horizon.",
+          "is_trained": false,
+          "model_id": "tier1_persistence",
+          "model_revision": "persistence/v1.0",
+          "production_active": true,
+          "runtime": "Cloudflare Worker + Python",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Naive Rule Baseline",
+          "description": "Predefined threshold heuristic combining quote reserve tier, drawdown, and log-horizon scaling.",
+          "is_trained": false,
+          "model_id": "tier1_liquidity_activity_rules",
+          "model_revision": "rules/v1.0",
+          "production_active": true,
+          "runtime": "Cloudflare Worker + Python",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Fitted Baseline",
+          "description": "Laplace-smoothed historical event base rate per (target, horizon). Primary skill-score reference.",
+          "is_trained": true,
+          "model_id": "tier1_unconditional_base_rate",
+          "model_revision": "base-rate/v1.0",
+          "production_active": false,
+          "runtime": "Python (requires >=20 resolved independent outcomes)",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Fitted Baseline",
+          "description": "Empirical Bayes base rate stratified by reserve tier shrunk toward the global prior.",
+          "is_trained": true,
+          "model_id": "tier1_stratified_base_rate",
+          "model_revision": "stratified-base-rate/v1.0",
+          "production_active": false,
+          "runtime": "Python (requires >=20 resolved independent outcomes)",
+          "tier": "tier1_baseline"
+        },
+        {
+          "category_label": "Statistical (Zero-Shot)",
+          "description": "Exponentially weighted log-ratio reserve momentum mapped via logistic link.",
+          "is_trained": false,
+          "model_id": "tier2_ewma_trend",
+          "model_revision": "ewma-trend/v1.0",
+          "production_active": true,
+          "runtime": "Cloudflare Worker + Python",
+          "tier": "tier2_statistical"
+        },
+        {
+          "category_label": "Fitted Statistical",
+          "description": "L2-regularized binary logistic regression over standardized point-in-time features.",
+          "is_trained": true,
+          "model_id": "tier2_logistic_regression",
+          "model_revision": "logreg-l2/v1.0",
+          "production_active": false,
+          "runtime": "Python (gated until sufficient independent history)",
+          "tier": "tier2_statistical"
+        },
+        {
+          "category_label": "Fitted Survival",
+          "description": "Age-conditioned Kaplan-Meier hazard 1 - S(a+H)/S(a) with empty-risk-set abstention.",
+          "is_trained": true,
+          "model_id": "tier2_survival_hazard",
+          "model_revision": "km-hazard/v1.0",
+          "production_active": false,
+          "runtime": "Python (gated until sufficient independent history)",
+          "tier": "tier2_statistical"
+        },
+        {
+          "category_label": "AI Agent (Zero-Shot)",
+          "description": "OpenAI, Gemini, Anthropic, and DeepSeek adapters consuming frozen EvidencePackets with pre-request cost reservation.",
+          "is_trained": false,
+          "model_id": "tier3_ai_agents",
+          "model_revision": "multi-provider/pos-prompt/v1.0",
+          "production_active": false,
+          "runtime": "Disabled (DR_AI_BUDGET_USD_DAY=0; awaiting explicit budget)",
+          "tier": "tier3_ai"
+        }
+      ],
+      "presentation_mode": "insufficient_evidence"
+    },
+    "receipt_book": {
+      "commitments": [],
+      "does_not_prove": [
+        "The accuracy or completeness of upstream market or RPC observations.",
+        "The fairness of downstream resolution logic (audited independently via versioned open source code).",
+        "That a model did not selectively abstain across rounds (audited via matched-case leaderboard overlap)."
+      ],
+      "evidence_classification": "original_research",
+      "network_status": {
+        "attestation_cluster": "solana-devnet",
+        "devnet_signer_pubkey": "6opBRnfeinTk5aeTErx59XPjNqZgof4pAtErQmUSTB48",
+        "mainnet_anchored": false,
+        "note": "Autonomous Cloudflare rounds stage domain-separated Merkle roots and compact SPL Memo v2 payloads immediately; live Devnet broadcast awaits free test SOL funding via https://faucet.solana.com (public RPC airdrop closed)."
+      },
+      "presentation_mode": "insufficient_evidence",
+      "proves": [
+        "The exact canonical forecast envelope (model revision, probability or abstention, target, horizon, sequence, decision timestamp, and 256-bit salt) existed unchanged prior to the commitment timestamp.",
+        "No committed forecast inside a round was edited, deleted, or cherry-picked after origin_utc."
+      ]
+    }
+  },
+  "presentation_mode": "live_authorized",
+  "provenance_tier": "independently_sourced_evidence",
+  "publication_authorization": {
+    "approved": true,
+    "coingecko_licensing_status": "clarification_pending_written_response",
+    "grant_reference": null,
+    "scope": "public_operational_and_independent_evidence"
+  },
+  "schema_version": "public-bundle/v1.0",
+  "source_tiers": [
+    "operational_metadata",
+    "independently_sourced_evidence"
+  ],
+  "system_health": {
+    "forecast_service": {
+      "ai_inference_enabled": false,
+      "cadence_minutes": 15,
+      "coverage_ratio": null,
+      "discovery_skipped_backpressure": false,
+      "independent_pools": 0,
+      "independent_snapshots": 0,
+      "last_independent_snapshot_utc": null,
+      "licensed_forecasting_enabled": false,
+      "provenance_tier": "independently_sourced_evidence",
+      "status": "initializing"
+    },
+    "ingest_service": {
+      "cadence_minutes": 15,
+      "credit_headroom_pct": 85.9,
+      "discovery_slots": 17,
+      "gap_rows": 0,
+      "last_observation_utc": "2026-12-01T23:30:54.339Z",
+      "retention_policy": "6h raw / 24h normalized working cache",
+      "snapshot_rows": 112,
+      "status": "operational"
+    }
+  }
+}

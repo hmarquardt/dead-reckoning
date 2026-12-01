@@ -50,7 +50,8 @@ Live measured footprint after 9 slots (`200` pools, `248` observations, `328 kB`
 
 | External cost surface | Phase 2 configuration | Hard cap / safeguard | Projected spend |
 |---|---|---|---|
-| **Solana Mainnet RPC** (`api.mainnet-beta.solana.com`) | Direct PumpSwap AMM collector (`dead-reckoning-forecast`) | `DR_MAX_RPC_CALLS_PER_TICK="12"` (`<= 1,152` calls/day), `DR_MAX_POOLS_TRACKED="20"` | **$0.00 / mo** |
+| **Solana Mainnet RPC** (`solana-rpc.publicnode.com` + `api.mainnet-beta.solana.com` fallback) | Direct PumpSwap AMM collector (`dead-reckoning-forecast`) with snapshot-first reservation & backpressure | `DR_MAX_RPC_CALLS_PER_TICK="12"` (`<= 1,152` calls/day), `DR_MAX_POOLS_TRACKED="20"` (`2` batched snapshot calls reserved upfront) | **$0.00 / mo** |
+| **Public Observatory Worker (`dead-reckoning-web`)** | Static assets + edge publication validator (`web/`, zero D1/R2 queries) | Included in Workers Paid `10M` req/mo; static assets billed at `$0` | **$0.00 / mo** |
 | **Solana Devnet Attestation** (`api.devnet.solana.com`) | Offline signed Memo v2 + Devnet-only submission (`ops/solana_memo.mjs`) | Mainnet hard-blocked (`PermissionError`); zero mainnet SOL fees | **$0.00 / mo** |
 | **Tier 1 & Tier 2 Forecasters** | Deterministic baselines, EWMA, logistic regression, KM survival | In-process CPU only | **$0.00 / mo** |
 | **Tier 3 AI Agent Inference** (OpenAI, Gemini, Anthropic, DeepSeek) | Provider-agnostic adapters implemented & offline-tested | `DR_AI_BUDGET_USD_DAY="0"` in production; `daily_budget_usd` cap in Python converts over-budget calls to `daily_inference_budget_exhausted` abstentions | **$0.00 / mo** (until budget approved) |

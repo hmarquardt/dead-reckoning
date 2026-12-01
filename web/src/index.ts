@@ -55,7 +55,7 @@ async function loadValidatedBundle(
   mode: "live" | "demo",
   origin: string,
 ): Promise<{ ok: true; bundle: PublicBundle } | { ok: false; error: string }> {
-  const assetPath = mode === "demo" ? "/data/demo-bundle.json" : "/data/live-bundle.json";
+  const assetPath = mode === "demo" ? "/bundles/demo-bundle.json" : "/bundles/live-bundle.json";
   const res = await env.ASSETS.fetch(new Request(`${origin}${assetPath}`, { method: "GET" }));
   if (!res.ok) {
     return { ok: false, error: `asset_unavailable_${res.status}` };
@@ -327,8 +327,8 @@ ${entries}
     return withHeaders(txt, 200, "text/plain; charset=utf-8", "public, max-age=3600");
   }
 
-  // Block direct unvalidated fetches of /data/*.json so every data read goes through /api/*
-  if (url.pathname.startsWith("/data/")) {
+  // Block direct unvalidated fetches of /bundles/*.json so every data read goes through /api/*
+  if (url.pathname.startsWith("/bundles/") || url.pathname.startsWith("/data/")) {
     return withHeaders(
       JSON.stringify({ error: "use_validated_api_endpoint" }),
       403,
