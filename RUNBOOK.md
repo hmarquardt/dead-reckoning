@@ -1,67 +1,177 @@
-# Operating the private station
+# Operating Dead Reckoning (Cloudflare Production + Local Workbench)
 
-## First start
+## Production architecture overview
 
-Use an encrypted local filesystem, macOS or Linux, and uv. From the repository root run `uv sync --locked`. To create a private configuration file **only if absent**, use `(umask 077; set -C; cat .env.example > .env)`. Edit it locally. The timer reads the file on each invocation. Keep credentials out of command arguments, shell transcripts, Git and browser code.
+Authoritative 15-minute REST ingestion runs autonomously on Cloudflare:
+- **Worker:** `dead-reckoning-ingest` (`worker/`, TypeScript/V8, Cron Trigger `*/15 * * * *` UTC)
+- **Database:** Cloudflare D1 `dead-reckoning-ingest` (`<d1-ingest-database-id>`, region `ENAM`)
+- **Secrets (Wrangler encrypted):** `COINGECKO_API_KEY`, `DR_STATUS_TOKEN` (local copy stored mode `0600` in `.private/worker-status.token`)
+- **Protected health endpoint:** `GET https://<private-ingest-worker>.workers.dev/health` (requires `Authorization: Bearer <DR_STATUS_TOKEN>`; returns `401` + `X-Robots-Tag: noindex, nofollow` otherwise; never attached to `deadreckoning.elasticbanana.com`)
+- **Local macOS `launchd` (`com.elasticbanana.dead-reckoning`):** Retained disabled on disk as a fenced rollback standby.
 
-```sh
-git config --local core.hooksPath .githooks
-uv run --locked pytest -q
-uv run --locked python -m observatory tick
-uv run --locked python -m observatory status
-```
+## Configuration variables
 
-On macOS run `uv run --locked python ops/local_agent.py install`. launchd checks once per minute and at load. One tick claims the current quarter-hour and skips completed work. Inspect it with `launchctl print "gui/$(id -u)/com.elasticbanana.dead-reckoning"`. A successful periodic job normally shows an exited process between invocations. Stop and remove its timer with `uv run --locked python ops/local_agent.py stop`. The installed local agent requires the user login session. Record any downtime when transferring to a durable host.
+Both local Python (`.env`) and Cloudflare (`worker/wrangler.jsonc` `vars` + Wrangler secrets) share identical semantics:
 
 | Variable | Default and effect |
 |---|---|
-| DR_PROVIDER | auto selects a valid promotional Pro credential, then a configured Demo credential, then keyless. Explicit pro/demo requires that credential. Public mode sends no key. At promotion expiry the scheduled path stops without a successor key. |
-| COINGECKO_API_KEY / COINGECKO_DEMO_API_KEY | Optional, separate host-specific headers. Configure only the key needed. |
-| DR_DAILY_CREDITS / DR_MONTHLY_CREDITS | 1,200 per UTC day and 30,000 in any rolling 31 days. Zero pauses new reservations. Demo additionally clamps to 300/8,000. A shared ledger conservatively counts all providers and attempts. |
-| DR_PER_MINUTE | 10 in the trailing 60 seconds, configurable 1–30. Lower to 4 for a stand-alone keyless experiment. |
-| DR_RAW_HOURS | 6, bounded 0–24. Zero disables saving new raw REST/stream payloads. |
-| DR_DATA_HOURS | 24 for normalized rows, cohort registry, checkpoints, audit summaries and private exports. Increase only within approved research rights. |
-| DR_WS_SECONDS | 6 per channel, 0–10. Zero disables routine streams. Up to one successful sample per channel per six-hour block. Short failures have bounded, jittered retries; confirmation without data is recorded. |
+| `DR_PROVIDER` | `auto` selects Pro before `2027-01-01T00:00:00Z`, then Demo if configured, else `public`. Explicit `pro`/`demo` requires that credential. Post-expiry scheduled ticks stop without a successor key. |
+| `COINGECKO_API_KEY` / `COINGECKO_DEMO_API_KEY` | Host-specific header credentials (`x-cg-pro-api-key` -> `pro-api.coingecko.com`, `x-cg-demo-api-key` -> `api.coingecko.com`). Stored in `.env` (local) and Wrangler secrets (Cloudflare). |
+| `DR_STATUS_TOKEN` | 256-bit Bearer token protecting Cloudflare's read-only `/health` endpoint (Wrangler secret; local copy in `.private/worker-status.token`). |
+| `DR_DAILY_CREDITS` / `DR_MONTHLY_CREDITS` | `1200` per UTC day and `30000` per rolling 31 days. Zero pauses new reservations. Demo additionally clamps to `300`/`8000`. |
+| `DR_PER_MINUTE` | `10` in the trailing 60 seconds (`1–30`). |
+| `DR_RAW_HOURS` | `6` (`0–24`). Zero disables saving new raw REST/stream payloads. |
+| `DR_DATA_HOURS` | `24` for normalized observations, pools, checkpoints, and gaps. Do not increase past 24h without written CoinGecko archive permission. |
+| `DR_COLLECTOR_ID` | `cloudflare-worker` in Worker config; matched against `collector_lease.owner`. |
+| `DR_R2_ARCHIVE_ENABLED` | `0` (disabled/gated pending CoinGecko archive license confirmation). |
+| `DR_WS_SECONDS` | Local-only (`6`s, `0–10`); Cloudflare production runs REST-only (`ws_coverage_mode: "out_of_band_sampled_only"`). |
 
-Initial local setup verified FileVault and mode 600 for the project key file. The local Time Machine exclusion is set on both `.env` and `.private/`. On a new Mac apply `tmutil addexclusion .private .env` and check with `tmutil isexcluded .private .env`. Review independent backup applications separately. Exclusions only govern future backups.
+## Production monitoring (Cloudflare)
 
-## Health, credits and recovery
-
-`status` prints UTC last observation and snapshot times, staleness after 30 minutes, enrollment and observation counts, missing/invalid counts, stream count, recent requests and conservative reservations. Logs in `.private/service.log` and `.private/errors.log` belong to the timer. Successful requests log route labels, status and request ID. Store health includes HTTP date/age when returned on newer requests. Treat receipt time as availability and check for cached responses when interpreting changes. A repeated price alone does not prove an outage.
-
-Use these read-only SQL summaries locally. No market values or addresses are printed.
+Query the protected read-only `/health` endpoint (reads token from `.private/worker-status.token` without printing it):
 
 ```sh
-sqlite3 -header .private/station.sqlite "SELECT datetime(slot,'unixepoch') AS utc_slot,provider,source,count(*) AS rows FROM observations GROUP BY slot,provider,source ORDER BY slot;"
-sqlite3 -header .private/station.sqlite "SELECT reason,count(*) AS gaps FROM gaps GROUP BY reason;"
-sqlite3 -header .private/station.sqlite "SELECT provider,status,count(*) AS attempts,sum(credits) AS reserved FROM requests GROUP BY provider,status;"
+uv run --locked python -c '
+import httpx
+from pathlib import Path
+tok = Path(".private/worker-status.token").read_text().strip()
+r = httpx.get("https://<private-ingest-worker>.workers.dev/health",
+              headers={"Authorization": f"Bearer {tok}"}, timeout=15)
+print(r.status_code); print(r.text)
+'
 ```
 
-- **Crash or duplicate runner.** Run `tick` again. Completed task IDs and observation keys survive restarts. The scheduler retries a busy lock on its next invocation. A pending request reservation can represent an attempt interrupted before a response. Keep it in the ledger.
-- **429, transport or server errors.** The collector uses bounded exponential backoff with jitter, observes Retry-After and persists a 429 cooldown. If throttling persists, reduce cadence/load or lower the rate setting. Do not clear the ledger to restart. A 401 or 403 requires checking the key, host and permission for the specific endpoint.
-- **Budget exhausted or quota meter unavailable.** Collection pauses. Verify the account dashboard privately, inspect the 24h and rolling totals, and wait for capacity. Hourly account checks protect headroom. Other applications can change global usage between checks.
-- **Missing market data.** Partial multi-pool results create pool-specific gaps. Invalid rows are counted. An empty market window is marked explicitly. A missed scheduled range is recorded on recovery without inserting invented observations. Investigate elevated omission rates and keep subjects in the risk set until properly censored.
-- **Smoke and replay.** Run `tick`, capture status, then run it again within the same slot. Completed REST requests and normalized rows should stay constant. After the next quarter-hour, inspect counts by slot and verify that at least one previously selected pool received another snapshot. An hourly meter check or independently scheduled WS sample may add ledger entries. Synthetic tests also terminate a writer inside a transaction and reopen the same database.
-- **Audit.** `DR_PROVIDER=pro uv run --locked python -m observatory audit` and `DR_PROVIDER=pro uv run --locked python -m observatory controls` refresh `.private/audit-*.json`. These use the same caps, take several minutes and are manual. A quiet socket can confirm entitlement and still provide zero events during a short test. The live report distinguishes both states.
-- **Export.** `uv run --locked python -m observatory export` regenerates private UTC-day Parquet partitions with DuckDB. Failed partial exports are cleaned by the next maintenance tick. Keep exports inside the managed directory. Private joins may have missing metadata after registry expiry.
+Inspect live logs, D1 storage/query metrics, and safe aggregate SQL in Cloudflare D1:
 
-## Durable handoff
+```sh
+# Live Worker execution logs (Ctrl+C to exit)
+(cd worker && npx --no-install wrangler tail dead-reckoning-ingest)
 
-On an approved existing encrypted Linux host, sync the source and run `uv sync --locked`. Stop the old timer and any manual audit. Close every writer and checkpoint SQLite with `sqlite3 .private/station.sqlite 'PRAGMA wal_checkpoint(TRUNCATE)'`. Move the private station directory and credential through a separately approved encrypted channel with restricted permissions. Keep the original stopped until the new station passes integrity and replay checks. Never start a fresh empty ledger for a running subscription during cutover.
+# D1 database size, rows read/written (24h), region
+(cd worker && npx --no-install wrangler d1 info dead-reckoning-ingest)
 
-Run the same absolute `.venv/bin/python -m observatory tick` with the repository as its working directory in a systemd oneshot service. Use a persistent timer with `OnCalendar=*-*-* *:*:00`, a dedicated user, `UMask=0077`, an encrypted local volume and automatic clock synchronization. Verify a real second window, then handle the retired copy under the deletion policy. Cloudflare would require a scheduler/storage port. No remote credentials were used for deployment.
+# Safe aggregate SQL checks (no market values or addresses)
+(cd worker && npx --no-install wrangler d1 execute dead-reckoning-ingest --remote --command \
+  "SELECT datetime(slot,'unixepoch') AS utc_slot,task,provider,rows_ok,invalid,missing FROM checkpoints ORDER BY slot DESC,task LIMIT 15;")
+(cd worker && npx --no-install wrangler d1 execute dead-reckoning-ingest --remote --command \
+  "SELECT reason,count(*) AS gaps FROM gaps GROUP BY reason;")
+(cd worker && npx --no-install wrangler d1 execute dead-reckoning-ingest --remote --command \
+  "SELECT datetime(at,'unixepoch') AS utc_at,provider,local_reserved_31d,local_consumed_200,local_uncertain,vendor_total_monthly,vendor_remaining_monthly,delta_reserved_vs_vendor FROM credit_reconciliation ORDER BY id DESC LIMIT 5;")
+```
+
+Monitor these health indicators:
+- `stale` / `snapshot_stale` must be `false` (alerts if >30 minutes since last observation/snapshot).
+- `lease.owner` must be `"cloudflare-worker"` and `expires_at` should match the last completed run (not stuck >120s in the future).
+- `gaps_by_reason` and `volumes.rejected_rows` / `volumes.omitted_pools` should stay at 0; investigate any `missed_slots`, `omitted_from_batch`, or `provider_cooldown`.
+- `credits.reserved_31d`, `credits.consumed_200_31d`, `credits.uncertain_31d`, and `credits.latest_reconciliation` track local budget ceilings vs CoinGecko's delayed `/key` meter.
+
+## Deploying Worker updates and rotating secrets
+
+```sh
+# 1. Run full offline test suites (TypeScript + Python + cross-language parity)
+(cd worker && npm run typecheck && npm test)
+uv run --locked pytest -v
+uvx --offline ruff check .
+python3 ops/scan.py --history
+
+# 2. Apply any new D1 migrations before deploying Worker code
+(cd worker && npx --no-install wrangler d1 migrations apply dead-reckoning-ingest --remote)
+
+# 3. Deploy ingestion Worker
+(cd worker && npx --no-install wrangler deploy)
+
+# 4. Rotate secrets (never pass secret values as CLI arguments; read via stdin)
+(cd worker && npx --no-install wrangler secret put COINGECKO_API_KEY)
+(cd worker && npx --no-install wrangler secret put DR_STATUS_TOKEN)
+```
+
+## Controlled cutover and state verification
+
+The durable `collector_lease` table guarantees a single authoritative collector at any UTC slot:
+
+```sh
+# 1. Fence local SQLite immediately so local launchd cannot touch future slots
+uv run --locked python -m observatory.migrate set-local-lease \
+  --owner cloudflare-worker --active-from-slot <NEXT_SLOT_EPOCH> --fencing-token <N>
+
+# 2. Export deterministic SQLite state to private SQL dump
+uv run --locked python -m observatory.migrate export-sql \
+  --out .private/d1-migration.sql \
+  --owner cloudflare-worker --active-from-slot <NEXT_SLOT_EPOCH> --fencing-token <N>
+
+# 3. Import into remote D1 and verify exact counts, identity hashes, content hashes, and checkpoints
+(cd worker && npx --no-install wrangler d1 execute dead-reckoning-ingest --remote --yes --file ../.private/d1-migration.sql)
+uv run --locked python -m observatory.migrate verify-d1 --db dead-reckoning-ingest
+
+# 4. After 3 consecutive verified Cloudflare windows, disable local launchd WITHOUT deleting its plist
+uv run --locked python ops/local_agent.py disable
+```
+
+## Rollback and recovery (Cloudflare -> Local MacBook)
+
+If Cloudflare ingestion experiences an unrecoverable issue and authority must return to the local MacBook without duplicating observations or concealing gaps:
+
+1. **Fence off Cloudflare D1 immediately** (increment `fencing_token`, transfer `owner` to `local-mac`):
+   ```sh
+   (cd worker && npx --no-install wrangler d1 execute dead-reckoning-ingest --remote --command \
+     "UPDATE collector_lease SET owner='local-mac', fencing_token=fencing_token+1, active_from_slot=0, updated_at=unixepoch() WHERE id=1;")
+   ```
+2. **Export authoritative D1 state** to a private local SQL file before re-enabling local ingestion:
+   ```sh
+   (cd worker && npx --no-install wrangler d1 export dead-reckoning-ingest --remote --output ../.private/d1-rollback.sql)
+   ```
+3. **Backup local SQLite and restore reconciled state** into `.private/station.sqlite` (preserving all Cloudflare-collected slots, checkpoints, gaps, and credit reservations without duplication):
+   ```sh
+   cp .private/station.sqlite .private/station.sqlite.pre-rollback
+   rm -f .private/station.sqlite .private/station.sqlite-wal .private/station.sqlite-shm
+   sqlite3 .private/station.sqlite < .private/d1-rollback.sql
+   uv run --locked python -m observatory.migrate set-local-lease --owner local-mac --active-from-slot 0
+   uv run --locked python -m observatory status
+   ```
+4. **Re-enable the retained local `launchd` service** and confirm the next slot completes cleanly:
+   ```sh
+   uv run --locked python ops/local_agent.py enable
+   launchctl print "gui/$(id -u)/com.elasticbanana.dead-reckoning"
+   tail -n 20 .private/service.log
+   ```
+
+Any slots missed during an outage stay explicitly recorded as `missed_slots` in `gaps` — never backfill or fabricate missing real-time windows.
+
+## Local research workbench
+
+Local Python + DuckDB tooling remains intact for analysis, synthetic testing, and bounded manual audits:
+
+```sh
+uv sync --locked
+uv run --locked pytest -v
+uv run --locked python -m observatory status
+uv run --locked python -m observatory export
+```
+
+Local `launchd` service commands (plist lives at `~/Library/LaunchAgents/com.elasticbanana.dead-reckoning.plist`):
+- `uv run --locked python ops/local_agent.py disable` — unloads and disables without deleting plist (production default).
+- `uv run --locked python ops/local_agent.py enable` — re-enables retained plist for rollback.
+- `uv run --locked python ops/local_agent.py install` — installs/bootstraps on a fresh macOS host.
+- `uv run --locked python ops/local_agent.py stop` — unloads and deletes plist permanently.
 
 ## Retention, expiry and deletion
 
-Ticks prune expired data on the running host, truncate the WAL and retire whole Parquet partitions conservatively from their earliest possible timestamp. Working cache expiration applies on the next maintenance pass. An offline machine must run maintenance immediately on return. Database requests retain provider, route, time, status and reserved units for 32 days so restarts or purges cannot reset budgets.
+Both Cloudflare D1 and local SQLite prune expired data on every tick (`DR_RAW_HOURS=6`, `DR_DATA_HOURS=24`) while retaining the `requests` and `credit_reconciliation` budget ledgers for 32 days and `collector_lease` indefinitely.
 
-At 2027-01-01 00:00 UTC the first tick erases the mixed-source licensed working set and private audit/export copies, then begins a fresh epoch. Without a Demo key the station stays offline. If CoinGecko revokes access sooner, stop the timer and any audit, then run the following **only for an intended deletion**.
+At `2027-01-01T00:00:00Z`, the first tick executes `expire_promotion` / `expirePromotionD1`, erasing mixed-source observations, pools, raw blobs, response metadata, stream events, checkpoints, gaps, and health once, then halting unless a successor Demo key is configured.
 
-```sh
-uv run --locked python -m observatory purge --confirm-delete-observations
-uv run --locked python -m observatory status
-```
+If CoinGecko revokes access or requests full deletion:
+1. Fence off both collectors (`local_agent.py disable`, delete or update Cloudflare Cron Trigger).
+2. Local purge (preserves 32-day budget ledger):
+   ```sh
+   uv run --locked python -m observatory purge --confirm-delete-observations
+   rm -f .private/d1-migration.sql .private/d1-rollback.sql
+   ```
+3. Cloudflare purge (required to clear D1 Time Travel recovery snapshots):
+   ```sh
+   (cd worker && npx --no-install wrangler secret delete COINGECKO_API_KEY)
+   (cd worker && npx --no-install wrangler d1 delete dead-reckoning-ingest)
+   ```
+4. Remove `.env` credentials, verify zero retained rows, and audit independent backups separately.
 
-Verify zero pools, observations, streams and checkpoints. Check the private Parquet directory, audit JSON, any separately authorized backups, filesystem snapshots and retired hosts. The budget ledger remains. For full account termination remove the local credential from its source and handle any copies and certification obligations with the operator. File deletion or SQLite compaction alone cannot certify erasure from independent backups.
-
-Before any release run `python3 ops/scan.py --history` and inspect `git status --short --ignored`. The pre-commit hook scans staged blobs. History mode scans every reachable commit tree and the index without echoing matched secrets. Binary files require separate review before a future public submission.
+Before any public release, run `python3 ops/scan.py --history` and inspect `git status --short --ignored`.
