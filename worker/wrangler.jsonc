@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dead-reckoning-ingest",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dead-reckoning-ingest",
+      "database_id": "<d1-ingest-database-id>",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "DR_PROVIDER": "auto",
+    "DR_DAILY_CREDITS": "1200",
+    "DR_MONTHLY_CREDITS": "30000",
+    "DR_PER_MINUTE": "10",
+    "DR_RAW_HOURS": "6",
+    "DR_DATA_HOURS": "24",
+    "DR_COLLECTOR_ID": "cloudflare-worker",
+    "DR_R2_ARCHIVE_ENABLED": "0"
+  }
+}

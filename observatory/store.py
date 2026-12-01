@@ -66,9 +66,121 @@ def connect(path=None):
     CREATE TABLE IF NOT EXISTS stream (
         fingerprint TEXT PRIMARY KEY, channel TEXT, pool TEXT, event_at REAL, received REAL,
         schema_version INTEGER, request INTEGER, payload TEXT);
+    CREATE TABLE IF NOT EXISTS collector_lease (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        owner TEXT NOT NULL,
+        fencing_token INTEGER NOT NULL,
+        leased_at REAL NOT NULL,
+        expires_at REAL NOT NULL,
+        active_from_slot INTEGER NOT NULL,
+        updated_at REAL NOT NULL);
+    CREATE TABLE IF NOT EXISTS credit_reconciliation (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at REAL NOT NULL,
+        provider TEXT NOT NULL,
+        local_reserved_31d INTEGER NOT NULL,
+        local_consumed_200 INTEGER NOT NULL,
+        local_uncertain INTEGER NOT NULL,
+        vendor_total_monthly INTEGER,
+        vendor_key_monthly INTEGER,
+        vendor_remaining_monthly INTEGER,
+        delta_reserved_vs_vendor INTEGER,
+        note TEXT);
+    CREATE INDEX IF NOT EXISTS credit_reconciliation_at ON credit_reconciliation(at);
     PRAGMA user_version=1;
     """)
     return db
+
+
+def lease_allows(db, owner, slot):
+    """Check whether this collector owns the fencing lease for the given slot.
+
+    An uninitialized lease table permits 'local-mac' for backwards compatibility;
+    once a lease row exists, only the named owner at or after active_from_slot may collect.
+    """
+    row = db.execute(
+        "SELECT owner, fencing_token, active_from_slot FROM collector_lease WHERE id=1"
+    ).fetchone()
+    if row is None:
+        return owner == "local-mac", None
+    return (row["owner"] == owner and slot >= row["active_from_slot"]), dict(row)
+
+
+def set_lease(db, owner, active_from_slot, now=None, fencing_token=None, ttl=0):
+    now = time.time() if now is None else now
+    with db:
+        cur = db.execute(
+            "SELECT fencing_token FROM collector_lease WHERE id=1"
+        ).fetchone()
+        token = (
+            fencing_token
+            if fencing_token is not None
+            else ((cur["fencing_token"] + 1) if cur else 1)
+        )
+        db.execute(
+            """
+            INSERT INTO collector_lease
+                (id, owner, fencing_token, leased_at, expires_at, active_from_slot, updated_at)
+            VALUES (1, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                owner=excluded.owner,
+                fencing_token=excluded.fencing_token,
+                leased_at=excluded.leased_at,
+                expires_at=excluded.expires_at,
+                active_from_slot=excluded.active_from_slot,
+                updated_at=excluded.updated_at
+            """,
+            (owner, token, now, now + ttl, active_from_slot, now),
+        )
+    return token
+
+
+def record_credit_reconciliation(
+    db,
+    now,
+    provider,
+    vendor_total=None,
+    vendor_key=None,
+    vendor_remaining=None,
+    note="headroom_check",
+):
+    cutoff = now - 31 * 86400
+    row = db.execute(
+        """
+        SELECT
+            coalesce(sum(credits), 0) AS reserved_31d,
+            coalesce(sum(CASE WHEN status='200' THEN credits ELSE 0 END), 0) AS consumed_200,
+            coalesce(sum(CASE WHEN status IN ('reserved','transport','expired_before_send') THEN credits ELSE 0 END), 0) AS uncertain
+        FROM requests WHERE at>? AND provider=?
+        """,
+        (cutoff, provider),
+    ).fetchone()
+    reserved = row["reserved_31d"]
+    consumed = row["consumed_200"]
+    uncertain = row["uncertain"]
+    delta = (reserved - vendor_total) if vendor_total is not None else None
+    with db:
+        db.execute(
+            """
+            INSERT INTO credit_reconciliation
+                (at, provider, local_reserved_31d, local_consumed_200, local_uncertain,
+                 vendor_total_monthly, vendor_key_monthly, vendor_remaining_monthly,
+                 delta_reserved_vs_vendor, note)
+            VALUES (?,?,?,?,?,?,?,?,?,?)
+            """,
+            (
+                now,
+                provider,
+                reserved,
+                consumed,
+                uncertain,
+                vendor_total,
+                vendor_key,
+                vendor_remaining,
+                delta,
+                note,
+            ),
+        )
 
 
 class Budget(Exception):
@@ -127,6 +239,7 @@ def prune(db, now):
             ("checkpoints", "received", cut),
             ("gaps", "slot", cut),
             ("requests", "at", now - 32 * 86400),
+            ("credit_reconciliation", "at", now - 32 * 86400),
         ]:
             db.execute(f"DELETE FROM {table} WHERE {column} < ?", (limit,))
     db.execute("pragma wal_checkpoint(truncate)")

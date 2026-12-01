@@ -6,7 +6,14 @@ from email.utils import parsedate_to_datetime
 
 import httpx
 
-from .store import Budget, Pacing, log, reserve, setting
+from .store import (
+    Budget,
+    Pacing,
+    log,
+    record_credit_reconciliation,
+    reserve,
+    setting,
+)
 
 EXPIRY = datetime(2027, 1, 1, tzinfo=UTC).timestamp()
 PRO = "https://pro-api.coingecko.com/api/v3"
@@ -83,6 +90,17 @@ class API:
                     "INSERT OR REPLACE INTO health VALUES('account_remaining',?,?)",
                     (received, remaining),
                 )
+            total = body.get("current_total_monthly_calls")
+            key_total = body.get("api_key_current_total_monthly_calls")
+            record_credit_reconciliation(
+                self.db,
+                received,
+                self.provider,
+                int(total) if type(total) in (int, float) else None,
+                int(key_total) if type(key_total) in (int, float) else None,
+                int(remaining),
+                "hourly_headroom_check",
+            )
             entry = received, remaining
         daily_limit = setting("DAILY_CREDITS", 1200, 0, 1000000)
         if entry[1] < max(1200, daily_limit * 2):

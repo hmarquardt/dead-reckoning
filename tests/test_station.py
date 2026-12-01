@@ -391,3 +391,87 @@ def test_depth_controls_backward_pagination_and_pnl(tmp_path, monkeypatch):
         {"page": 1, "status": 200, "items": 1},
         {"page": 2, "status": 200, "items": 1},
     ]
+
+
+def test_cross_language_parity_fixtures():
+    import json
+    from pathlib import Path
+
+    from observatory.ingest import rank
+
+    fixture = json.loads(
+        (Path(__file__).parent / "parity_fixtures.json").read_text(encoding="utf-8")
+    )
+    for key, expected_hex in fixture["rank_vectors"].items():
+        assert rank(key).hex() == expected_hex
+    for item in fixture["lotteries"]:
+        block = item["block"]
+        assert int.from_bytes(rank(str(block))[:4], "big") % 16 == item["offset"]
+        assert (
+            2 + int.from_bytes(rank(f"page/{block}")[:4], "big") % 9
+            == item["supplemental_page"]
+        )
+    for entry in fixture["valid_pools"]:
+        ident, strat, met = parse(entry["row"], fixture["now"])
+        exp = entry["expected"]
+        assert ident == (
+            exp["identity"]["pool"],
+            exp["identity"]["base"],
+            exp["identity"]["quote"],
+            exp["identity"]["dex"],
+            exp["identity"]["created"],
+        )
+        assert strat == exp["stratum"]
+        assert met == (
+            exp["metrics"]["liquidity"],
+            exp["metrics"]["price"],
+            exp["metrics"]["volume_h1"],
+            exp["metrics"]["buys_h1"],
+            exp["metrics"]["sells_h1"],
+        )
+    for bad in fixture["invalid_pools"]:
+        with pytest.raises((KeyError, TypeError, ValueError, AttributeError)):
+            parse(bad, fixture["now"])
+    sw = fixture["stratum_winner"]
+    assert min(sw["members"], key=lambda p: rank(f"{sw['slot']}/{p}")) == sw["winner"]
+    bt = fixture["batch_task"]
+    assert "batch-" + rank(",".join(bt["pools"])).hex()[:16] == bt["task"]
+
+
+def test_lease_fencing_and_migration_roundtrip(db, tmp_path):
+    from observatory import migrate
+
+    # Uninitialized lease allows local-mac, denies cloudflare-worker.
+    assert store.lease_allows(db, "local-mac", SLOT)[0] is True
+    assert store.lease_allows(db, "cloudflare-worker", SLOT)[0] is False
+
+    frame(db)
+    store.reserve(db, "discovery", "pro", 1, NOW)
+    store.record_credit_reconciliation(db, NOW, "pro", 10, 10, 499990, "test")
+
+    # Transfer lease to cloudflare-worker at next slot.
+    tok = store.set_lease(db, "cloudflare-worker", SLOT + 900, now=NOW)
+    assert tok == 1
+    assert store.lease_allows(db, "local-mac", SLOT)[0] is False
+    assert store.lease_allows(db, "cloudflare-worker", SLOT)[0] is False
+    assert store.lease_allows(db, "cloudflare-worker", SLOT + 900)[0] is True
+
+    # Export SQL and replay into a fresh SQLite DB using D1 migration schema.
+    sql_path = tmp_path / "export.sql"
+    migrate.export_d1_sql(db, sql_path, "cloudflare-worker", SLOT + 900, 2, now=NOW)
+
+    import sqlite3
+
+    target = sqlite3.connect(tmp_path / "target.sqlite")
+    target.executescript(
+        (store.ROOT / "worker/migrations/0001_init.sql").read_text(encoding="utf-8")
+    )
+    target.executescript(sql_path.read_text(encoding="utf-8"))
+    target.row_factory = sqlite3.Row
+    try:
+        mismatches = migrate.compare_summaries(
+            migrate.summarize_sqlite(db), migrate.summarize_sqlite(target)
+        )
+        assert mismatches == []
+    finally:
+        target.close()

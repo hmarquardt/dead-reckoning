@@ -1,0 +1,333 @@
+/**
+ * Dead Reckoning Private Ingestion Worker.
+ *
+ * - Scheduled Cron Trigger (every 15 minutes UTC): enforces durable ownership lease,
+ *   retention pruning, promotional expiry, headroom/credit reconciliation, stratified
+ *   discovery, supplemental lottery page, batched snapshots, and gap recording.
+ * - Protected read-only health endpoint (GET /health): requires Bearer DR_STATUS_TOKEN.
+ *   Never serves raw licensed market payloads or public endpoints.
+ */
+
+import { type ApiEnv, type FetchLike, WorkerAPI } from "./api.ts";
+import {
+  EXPIRY,
+  NET,
+  SLOT,
+  batchTaskKey,
+  blockLottery,
+  slotFor,
+  timingSafeEqualStrings,
+  utcIso,
+} from "./core.ts";
+import {
+  BudgetError,
+  FetchError,
+  type Limits,
+  acquireLease,
+  expirePromotionD1,
+  getHealthReport,
+  ingestBatch,
+  pruneD1,
+  recordGap,
+  releaseLease,
+} from "./db.ts";
+
+export interface Env extends ApiEnv {
+  DB: D1Database;
+  DR_DAILY_CREDITS?: string;
+  DR_MONTHLY_CREDITS?: string;
+  DR_PER_MINUTE?: string;
+  DR_RAW_HOURS?: string;
+  DR_DATA_HOURS?: string;
+  DR_COLLECTOR_ID?: string;
+  DR_R2_ARCHIVE_ENABLED?: string;
+  DR_STATUS_TOKEN?: string;
+}
+
+function logEvent(event: string, fields: Record<string, unknown> = {}): void {
+  console.log(
+    JSON.stringify({ at: utcIso(Date.now() / 1000), event, ...fields }),
+  );
+}
+
+function intSetting(
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+  name: string,
+): number {
+  const n = raw === undefined || raw.trim() === "" ? fallback : Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new RangeError(`Invalid ${name}`);
+  }
+  return n;
+}
+
+export function parseLimits(env: Env): Limits {
+  return {
+    dailyCredits: intSetting(
+      env.DR_DAILY_CREDITS,
+      1200,
+      0,
+      1_000_000,
+      "DR_DAILY_CREDITS",
+    ),
+    monthlyCredits: intSetting(
+      env.DR_MONTHLY_CREDITS,
+      30_000,
+      0,
+      1_000_000,
+      "DR_MONTHLY_CREDITS",
+    ),
+    perMinute: intSetting(env.DR_PER_MINUTE, 10, 1, 30, "DR_PER_MINUTE"),
+    rawHours: intSetting(env.DR_RAW_HOURS, 6, 0, 24, "DR_RAW_HOURS"),
+    dataHours: intSetting(env.DR_DATA_HOURS, 24, 1, 24 * 365, "DR_DATA_HOURS"),
+  };
+}
+
+export interface TickResult {
+  ran: boolean;
+  healthy: boolean;
+  slot: number;
+  reason?: string;
+}
+
+export async function runTick(
+  env: Env,
+  deps?: {
+    fetchImpl?: FetchLike;
+    nowFn?: () => number;
+    sleepFn?: (ms: number) => Promise<void>;
+    randFn?: () => number;
+  },
+): Promise<TickResult> {
+  const nowFn = deps?.nowFn ?? (() => Date.now() / 1000);
+  const now = nowFn();
+  const slot = slotFor(now);
+  const collectorId = (env.DR_COLLECTOR_ID ?? "cloudflare-worker").trim();
+  const limits = parseLimits(env);
+
+  const lease = await acquireLease(env.DB, collectorId, slot, now, 120);
+  if (!lease.ok) {
+    logEvent("lease_skipped", {
+      collector: collectorId,
+      slot,
+      reason: lease.reason,
+      current_owner: lease.lease?.owner ?? null,
+      active_from_slot: lease.lease?.active_from_slot ?? null,
+    });
+    return { ran: false, healthy: true, slot, reason: lease.reason };
+  }
+
+  try {
+    if (now >= EXPIRY) {
+      await expirePromotionD1(env.DB, now);
+    }
+    await pruneD1(env.DB, now, limits.rawHours, limits.dataHours);
+
+    const api = new WorkerAPI(env.DB, env, limits, deps);
+    if (api.provider === "public" && now >= EXPIRY) {
+      logEvent("offline", { reason: "premium_window_closed", slot });
+      return { ran: true, healthy: true, slot, reason: "premium_window_closed" };
+    }
+
+    if (api.provider === "pro") {
+      await api.checkHeadroom();
+    }
+
+    const lastHealth = await env.DB
+      .prepare("SELECT max(value) AS last_slot FROM health WHERE name = 'discovery'")
+      .first<{ last_slot: number | null }>();
+    if (
+      lastHealth?.last_slot !== null &&
+      lastHealth?.last_slot !== undefined &&
+      slot - lastHealth.last_slot > SLOT
+    ) {
+      await recordGap(
+        env.DB,
+        lastHealth.last_slot + SLOT,
+        "station",
+        "missed_slots",
+        slot - SLOT,
+      );
+    }
+
+    const completedRes = await env.DB
+      .prepare("SELECT task FROM checkpoints WHERE slot = ?1")
+      .bind(slot)
+      .all<{ task: string }>();
+    const completed = new Set(completedRes.results.map((r) => r.task));
+
+    let healthy = true;
+
+    const collect = async (
+      task: string,
+      path: string,
+      expected: Set<string> | null = null,
+      params?: Record<string, string | number>,
+    ): Promise<void> => {
+      if (completed.has(task)) {
+        return;
+      }
+      try {
+        const route = expected === null ? "discovery" : "snapshot";
+        const result = await api.fetch(route, path, params);
+        const summary = await ingestBatch(
+          env.DB,
+          slot,
+          task,
+          api.provider,
+          result.requestId,
+          result.received,
+          result.body,
+          expected,
+          limits.rawHours,
+        );
+        completed.add(task);
+        logEvent("checkpoint", {
+          task,
+          slot,
+          rows: summary.rowsOk,
+          invalid: summary.invalid,
+          missing: summary.missing,
+          enrolled: summary.enrolled,
+          selected: summary.selected,
+        });
+      } catch (err) {
+        if (err instanceof FetchError || err instanceof BudgetError) {
+          healthy = false;
+          await recordGap(env.DB, slot, task, err.message);
+          logEvent("gap", { task, slot, reason: err.message });
+          return;
+        }
+        throw err;
+      }
+    };
+
+    await collect("discovery", NET + "/new_pools");
+
+    const lottery = await blockLottery(slot);
+    if (api.provider === "pro" && lottery.isLotterySlot) {
+      await collect(
+        `discovery-page-${lottery.supplementalPage}`,
+        NET + "/new_pools",
+        null,
+        { page: lottery.supplementalPage },
+      );
+    }
+
+    const selectedRes = await env.DB
+      .prepare(
+        `SELECT pool FROM pools
+         WHERE selected = 1 AND first_seen >= ?1 AND frame <= ?2
+         ORDER BY pool`,
+      )
+      .bind(slot - 96 * 3600, slot)
+      .all<{ pool: string }>();
+    const pools = selectedRes.results.map((r) => r.pool);
+
+    for (let i = 0; i < pools.length; i += 20) {
+      const batch = pools.slice(i, i + 20);
+      const task = await batchTaskKey(batch);
+      await collect(
+        task,
+        NET + "/pools/multi/" + batch.join(","),
+        new Set(batch),
+      );
+    }
+
+    return { ran: true, healthy, slot };
+  } catch (err) {
+    if (err instanceof BudgetError || err instanceof FetchError) {
+      logEvent("collection_paused", { slot, reason: err.message });
+      return { ran: true, healthy: false, slot, reason: err.message };
+    }
+    throw err;
+  } finally {
+    await releaseLease(env.DB, collectorId, nowFn());
+  }
+}
+
+export async function handleFetch(
+  request: Request,
+  env: Env,
+  nowFn: () => number = () => Date.now() / 1000,
+): Promise<Response> {
+  const securityHeaders = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Robots-Tag": "noindex, nofollow",
+    "X-Content-Type-Options": "nosniff",
+  };
+
+  if (request.method !== "GET") {
+    return new Response(JSON.stringify({ error: "method_not_allowed" }), {
+      status: 405,
+      headers: securityHeaders,
+    });
+  }
+
+  const expectedToken = (env.DR_STATUS_TOKEN ?? "").trim();
+  const auth = request.headers.get("Authorization") ?? "";
+  const prefix = "Bearer ";
+  const providedToken = auth.startsWith(prefix) ? auth.slice(prefix.length) : "";
+
+  if (
+    expectedToken.length < 16 ||
+    providedToken.length === 0 ||
+    !(await timingSafeEqualStrings(providedToken, expectedToken))
+  ) {
+    return new Response(JSON.stringify({ error: "unauthorized" }), {
+      status: 401,
+      headers: securityHeaders,
+    });
+  }
+
+  const url = new URL(request.url);
+  if (url.pathname !== "/health") {
+    return new Response(JSON.stringify({ error: "not_found" }), {
+      status: 404,
+      headers: securityHeaders,
+    });
+  }
+
+  const limits = parseLimits(env);
+  const collectorId = (env.DR_COLLECTOR_ID ?? "cloudflare-worker").trim();
+  const r2Enabled = (env.DR_R2_ARCHIVE_ENABLED ?? "0").trim() === "1";
+  const report = await getHealthReport(
+    env.DB,
+    nowFn(),
+    collectorId,
+    limits,
+    r2Enabled,
+  );
+  return new Response(JSON.stringify(report, null, 2), {
+    status: 200,
+    headers: securityHeaders,
+  });
+}
+
+export default {
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
+    const result = await runTick(env);
+    logEvent("scheduled_complete", {
+      ran: result.ran,
+      healthy: result.healthy,
+      slot: result.slot,
+      reason: result.reason ?? null,
+    });
+  },
+
+  async fetch(
+    request: Request,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<Response> {
+    return handleFetch(request, env);
+  },
+};

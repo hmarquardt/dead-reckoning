@@ -27,6 +27,7 @@ PRIVATE = {
     "exports",
     ".venv",
     ".wrangler",
+    "node_modules",
 }
 
 
@@ -34,8 +35,8 @@ def findings(path, blob):
     p = PurePath(path)
     if (
         PRIVATE.intersection(p.parts)
-        or p.name.startswith(".env")
-        and p.name != ".env.example"
+        or (p.name.startswith(".env") and p.name != ".env.example")
+        or p.name.startswith(".dev.vars")
         or re.search(
             r"\.(?:sqlite|db|duckdb)(?:-|$)|\.(?:parquet|log|pem|key|gz|csv|jsonl|ndjson|arrow|plist|partial)$",
             p.name,

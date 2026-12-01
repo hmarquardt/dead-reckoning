@@ -1,0 +1,846 @@
+{
+  "now": 1800000000,
+  "slot": 1800000000,
+  "rank_vectors": {
+    "124733": "bb1953129c2b32ec79f60d182a65a5e8deb94817ae509a07bcce6daabeb031b1",
+    "page/124733": "9c54d4ea220f028fd4ef0d660a7ceec1b783bb250348b34ba81c3c6b7f986229",
+    "1800000000/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA": "6ebc6a11cbeb07c959400ece5b7304dd7a17c381efe807a57b796043f381871f",
+    "1800000000/FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF": "efacfaced17494248471a4427d847812e3102e758e1f22e7041f83b93558dfa1"
+  },
+  "lotteries": [
+    {
+      "block": 124732,
+      "lottery_slot": 1796150700,
+      "offset": 11,
+      "supplemental_page": 2
+    },
+    {
+      "block": 124733,
+      "lottery_slot": 1796157000,
+      "offset": 2,
+      "supplemental_page": 10
+    },
+    {
+      "block": 124734,
+      "lottery_slot": 1796169600,
+      "offset": 0,
+      "supplemental_page": 4
+    },
+    {
+      "block": 124735,
+      "lottery_slot": 1796188500,
+      "offset": 5,
+      "supplemental_page": 2
+    },
+    {
+      "block": 124736,
+      "lottery_slot": 1796204700,
+      "offset": 7,
+      "supplemental_page": 7
+    },
+    {
+      "block": 124737,
+      "lottery_slot": 1796213700,
+      "offset": 1,
+      "supplemental_page": 10
+    },
+    {
+      "block": 124738,
+      "lottery_slot": 1796238000,
+      "offset": 12,
+      "supplemental_page": 2
+    },
+    {
+      "block": 124739,
+      "lottery_slot": 1796247900,
+      "offset": 7,
+      "supplemental_page": 7
+    }
+  ],
+  "valid_pools": [
+    {
+      "row": {
+        "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "type": "pool",
+        "attributes": {
+          "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "pool_created_at": null,
+          "reserve_in_usd": null,
+          "base_token_price_usd": null,
+          "transactions": {
+            "h1": {
+              "buys": null,
+              "sells": null
+            }
+          },
+          "volume_usd": {
+            "h1": null
+          }
+        },
+        "relationships": {
+          "base_token": {
+            "data": {
+              "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            }
+          },
+          "quote_token": {
+            "data": {
+              "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+            }
+          },
+          "dex": {
+            "data": {
+              "id": "pump-fun"
+            }
+          }
+        }
+      },
+      "expected": {
+        "identity": {
+          "pool": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "base": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "quote": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "dex": "pump-fun",
+          "created": null
+        },
+        "stratum": "unknown",
+        "metrics": {
+          "liquidity": null,
+          "price": null,
+          "volume_h1": null,
+          "buys_h1": null,
+          "sells_h1": null
+        }
+      }
+    },
+    {
+      "row": {
+        "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "type": "pool",
+        "attributes": {
+          "address": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "pool_created_at": "2026-01-01T00:00:00Z",
+          "reserve_in_usd": "0",
+          "base_token_price_usd": "0",
+          "transactions": {
+            "h1": {
+              "buys": 0,
+              "sells": 0
+            }
+          },
+          "volume_usd": {
+            "h1": "0"
+          }
+        },
+        "relationships": {
+          "base_token": {
+            "data": {
+              "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            }
+          },
+          "quote_token": {
+            "data": {
+              "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+            }
+          },
+          "dex": {
+            "data": {
+              "id": "pump-fun"
+            }
+          }
+        }
+      },
+      "expected": {
+        "identity": {
+          "pool": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "base": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "quote": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "dex": "pump-fun",
+          "created": 1767225600.0
+        },
+        "stratum": "low",
+        "metrics": {
+          "liquidity": 0.0,
+          "price": 0.0,
+          "volume_h1": 0.0,
+          "buys_h1": 0,
+          "sells_h1": 0
+        }
+      }
+    },
+    {
+      "row": {
+        "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+        "type": "pool",
+        "attributes": {
+          "address": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "pool_created_at": "2026-01-01T00:00:00Z",
+          "reserve_in_usd": "999.99",
+          "base_token_price_usd": "0.5",
+          "transactions": {
+            "h1": {
+              "buys": 3,
+              "sells": 2
+            }
+          },
+          "volume_usd": {
+            "h1": "12.5"
+          }
+        },
+        "relationships": {
+          "base_token": {
+            "data": {
+              "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            }
+          },
+          "quote_token": {
+            "data": {
+              "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+            }
+          },
+          "dex": {
+            "data": {
+              "id": "pump-fun"
+            }
+          }
+        }
+      },
+      "expected": {
+        "identity": {
+          "pool": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "base": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "quote": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "dex": "pump-fun",
+          "created": 1767225600.0
+        },
+        "stratum": "low",
+        "metrics": {
+          "liquidity": 999.99,
+          "price": 0.5,
+          "volume_h1": 12.5,
+          "buys_h1": 3,
+          "sells_h1": 2
+        }
+      }
+    },
+    {
+      "row": {
+        "id": "solana_DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+        "type": "pool",
+        "attributes": {
+          "address": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+          "pool_created_at": "2026-01-01T00:00:00Z",
+          "reserve_in_usd": "1000",
+          "base_token_price_usd": "1.25",
+          "transactions": {
+            "h1": {
+              "buys": 10,
+              "sells": 7
+            }
+          },
+          "volume_usd": {
+            "h1": "400"
+          }
+        },
+        "relationships": {
+          "base_token": {
+            "data": {
+              "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            }
+          },
+          "quote_token": {
+            "data": {
+              "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+            }
+          },
+          "dex": {
+            "data": {
+              "id": "pump-fun"
+            }
+          }
+        }
+      },
+      "expected": {
+        "identity": {
+          "pool": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+          "base": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "quote": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "dex": "pump-fun",
+          "created": 1767225600.0
+        },
+        "stratum": "mid",
+        "metrics": {
+          "liquidity": 1000.0,
+          "price": 1.25,
+          "volume_h1": 400.0,
+          "buys_h1": 10,
+          "sells_h1": 7
+        }
+      }
+    },
+    {
+      "row": {
+        "id": "solana_EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+        "type": "pool",
+        "attributes": {
+          "address": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+          "pool_created_at": "2026-01-01T00:00:00Z",
+          "reserve_in_usd": "9999.999",
+          "base_token_price_usd": "2.5",
+          "transactions": {
+            "h1": {
+              "buys": 1,
+              "sells": 0
+            }
+          },
+          "volume_usd": {
+            "h1": "1234.56"
+          }
+        },
+        "relationships": {
+          "base_token": {
+            "data": {
+              "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            }
+          },
+          "quote_token": {
+            "data": {
+              "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+            }
+          },
+          "dex": {
+            "data": {
+              "id": "pump-fun"
+            }
+          }
+        }
+      },
+      "expected": {
+        "identity": {
+          "pool": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+          "base": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "quote": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "dex": "pump-fun",
+          "created": 1767225600.0
+        },
+        "stratum": "mid",
+        "metrics": {
+          "liquidity": 9999.999,
+          "price": 2.5,
+          "volume_h1": 1234.56,
+          "buys_h1": 1,
+          "sells_h1": 0
+        }
+      }
+    },
+    {
+      "row": {
+        "id": "solana_FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+        "type": "pool",
+        "attributes": {
+          "address": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+          "pool_created_at": "2026-12-01T19:00:00+00:00",
+          "reserve_in_usd": "10000",
+          "base_token_price_usd": "100.0",
+          "transactions": {
+            "h1": {
+              "buys": 50,
+              "sells": 45
+            }
+          },
+          "volume_usd": {
+            "h1": "50000"
+          }
+        },
+        "relationships": {
+          "base_token": {
+            "data": {
+              "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+            }
+          },
+          "quote_token": {
+            "data": {
+              "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+            }
+          },
+          "dex": {
+            "data": {
+              "id": "pump-fun"
+            }
+          }
+        }
+      },
+      "expected": {
+        "identity": {
+          "pool": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+          "base": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+          "quote": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+          "dex": "pump-fun",
+          "created": 1796151600.0
+        },
+        "stratum": "high",
+        "metrics": {
+          "liquidity": 10000.0,
+          "price": 100.0,
+          "volume_h1": 50000.0,
+          "buys_h1": 50,
+          "sells_h1": 45
+        }
+      }
+    }
+  ],
+  "invalid_pools": [
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "-1",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "NaN",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "inf",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": {},
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": true,
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00",
+        "reserve_in_usd": "100",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2029-01-01T00:00:00Z",
+        "reserve_in_usd": "100",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "100",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": -1,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "100",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": true
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "eth_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "pool",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "100",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    },
+    {
+      "id": "solana_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "type": "token",
+      "attributes": {
+        "address": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "pool_created_at": "2026-01-01T00:00:00Z",
+        "reserve_in_usd": "100",
+        "base_token_price_usd": "0.00125",
+        "transactions": {
+          "h1": {
+            "buys": 0,
+            "sells": 1
+          }
+        },
+        "volume_usd": {
+          "h1": null
+        }
+      },
+      "relationships": {
+        "base_token": {
+          "data": {
+            "id": "solana_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+          }
+        },
+        "quote_token": {
+          "data": {
+            "id": "solana_CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+          }
+        },
+        "dex": {
+          "data": {
+            "id": "pump-fun"
+          }
+        }
+      }
+    }
+  ],
+  "stratum_winner": {
+    "slot": 1800000000,
+    "members": [
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+      "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+      "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+      "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+      "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    ],
+    "winner": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+  },
+  "batch_task": {
+    "pools": [
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+      "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"
+    ],
+    "task": "batch-24aad7407963b432"
+  }
+}

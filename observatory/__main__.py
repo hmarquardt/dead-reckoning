@@ -6,7 +6,17 @@ from dotenv import load_dotenv
 
 from .api import API, EXPIRY, FetchError
 from .ingest import tick
-from .store import PRIVATE, ROOT, Budget, connect, log, prune, utc
+from .store import (
+    PRIVATE,
+    ROOT,
+    SLOT,
+    Budget,
+    connect,
+    lease_allows,
+    log,
+    prune,
+    utc,
+)
 
 
 def main():
@@ -44,6 +54,22 @@ def main():
             "SELECT coalesce(sum(credits),0) FROM requests WHERE at>?",
             (time.time() - 31 * 86400,),
         ).fetchone()[0]
+        counts["consumed_200_31d"] = db.execute(
+            "SELECT coalesce(sum(credits),0) FROM requests WHERE at>? AND status='200'",
+            (time.time() - 31 * 86400,),
+        ).fetchone()[0]
+        counts["stream_reserved_31d"] = db.execute(
+            "SELECT coalesce(sum(credits),0) FROM requests WHERE at>? AND status='data'",
+            (time.time() - 31 * 86400,),
+        ).fetchone()[0]
+        counts["uncertain_31d"] = db.execute(
+            "SELECT coalesce(sum(credits),0) FROM requests WHERE at>? AND status IN ('reserved','transport','expired_before_send')",
+            (time.time() - 31 * 86400,),
+        ).fetchone()[0]
+        lease_row = db.execute(
+            "SELECT owner,fencing_token,active_from_slot FROM collector_lease WHERE id=1"
+        ).fetchone()
+        counts["lease"] = dict(lease_row) if lease_row else None
         counts["requests_24h"] = [
             dict(r)
             for r in db.execute(
@@ -99,6 +125,17 @@ def main():
 
                 controls(api)
             else:
+                slot = int(time.time()) // SLOT * SLOT
+                allowed, lease = lease_allows(db, "local-mac", slot)
+                if not allowed:
+                    log(
+                        "lease_fenced",
+                        collector="local-mac",
+                        slot=slot,
+                        owner=lease["owner"] if lease else None,
+                        active_from_slot=lease["active_from_slot"] if lease else None,
+                    )
+                    return
                 if api.provider == "public" and time.time() >= EXPIRY:
                     log("offline", reason="premium_window_closed")
                     return
