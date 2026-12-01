@@ -1,0 +1,410 @@
+import assert from "node:assert/strict";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  commitmentDigest,
+  merkleRootHex,
+  resolveMaturedIndependentChallenges,
+} from "../src/forecast_engine.ts";
+import {
+  type ForecastEnv,
+  handleForecastFetch,
+  runForecastTick,
+} from "../src/index.ts";
+import {
+  PUMPSWAP_PROGRAM_ID,
+  base58Encode,
+  classifyPumpSwapTx,
+  decodePumpSwapPool,
+} from "../src/pumpswap.ts";
+import { createTestD1 } from "./sqlite_d1.ts";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SCHEMA = join(HERE, "..", "migrations", "0001_forecast_init.sql");
+
+function makePoolAccountBase64(opts: {
+  lpSupply?: bigint;
+  quoteIsSol?: boolean;
+}): string {
+  const buf = new Uint8Array(301);
+  // Discriminator f19a6d0411b16dbc
+  const disc = [0xf1, 0x9a, 0x6d, 0x04, 0x11, 0xb1, 0x6d, 0xbc];
+  buf.set(disc, 0);
+  buf[8] = 254;
+  const view = new DataView(buf.buffer);
+  view.setUint16(9, 1, true);
+  // Distinct 32-byte pubkeys for creator, baseMint, quoteMint, lpMint, baseVault, quoteVault
+  buf.fill(0x11, 11, 43);
+  buf.fill(0x22, 43, 75);
+  if (opts.quoteIsSol) {
+    // So11111111111111111111111111111111111111112
+    const wsol = Buffer.from(
+      "069b8857feab8184fb687f634618c035dac439dc1aeb3b5598a0f00000000001",
+      "hex",
+    );
+    buf.set(wsol, 75);
+  } else {
+    buf.fill(0x33, 75, 107);
+  }
+  buf.fill(0x44, 107, 139);
+  buf.fill(0x55, 139, 171);
+  buf.fill(0x66, 171, 203);
+  view.setBigUint64(203, opts.lpSupply ?? 987654321n, true);
+  return Buffer.from(buf).toString("base64");
+}
+
+function makeMockRpcFetch(state: { quoteAmount: number; lpSupply: bigint; swaps: boolean }) {
+  const poolAddr = base58Encode(new Uint8Array(32).fill(0x77));
+  const signerAddr = base58Encode(new Uint8Array(32).fill(0x88));
+
+  const fetchImpl = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as {
+      id: number;
+      method: string;
+      params: unknown[];
+    };
+    const { method, params, id } = body;
+    let result: unknown = null;
+
+    if (method === "getSignaturesForAddress") {
+      result = state.swaps ? [{ signature: "sig1", err: null, slot: 1000 }] : [];
+    } else if (method === "getTransaction") {
+      result = {
+        slot: 1000,
+        blockTime: 1800000000,
+        meta: {
+          err: null,
+          logMessages: ["Program log: Instruction: Buy"],
+          innerInstructions: [
+            {
+              index: 0,
+              instructions: [{ programId: PUMPSWAP_PROGRAM_ID, accounts: [poolAddr] }],
+            },
+          ],
+        },
+        transaction: {
+          message: {
+            accountKeys: [{ pubkey: signerAddr, signer: true }],
+            instructions: [],
+          },
+        },
+      };
+    } else if (method === "getMultipleAccounts") {
+      const addrs = params[0] as string[];
+      const opts = params[1] as { encoding?: string };
+      if (opts.encoding === "base64") {
+        const b64 = makePoolAccountBase64({ lpSupply: state.lpSupply, quoteIsSol: true });
+        result = {
+          context: { slot: 1001 },
+          value: addrs.map(() => ({
+            owner: PUMPSWAP_PROGRAM_ID,
+            data: [b64, "base64"],
+          })),
+        };
+      } else {
+        // jsonParsed: either mints (1 addr per pool) or vaults (2 addrs per pool)
+        result = {
+          context: { slot: 1002 },
+          value: addrs.map((_, idx) => ({
+            data: {
+              parsed: {
+                info:
+                  addrs.length === 1
+                    ? {
+                        decimals: 6,
+                        supply: "1000000000000",
+                        mintAuthority: null,
+                        freezeAuthority: null,
+                      }
+                    : {
+                        tokenAmount: {
+                          uiAmount: idx % 2 === 0 ? 500000 : state.quoteAmount,
+                        },
+                      },
+              },
+            },
+          })),
+        };
+      }
+    }
+
+    return new Response(JSON.stringify({ jsonrpc: "2.0", id, result }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  return { fetchImpl, poolAddr };
+}
+
+test("decodePumpSwapPool decodes Anchor layout and rejects bad discriminator", () => {
+  const b64 = makePoolAccountBase64({ lpSupply: 424242n, quoteIsSol: true });
+  const decoded = decodePumpSwapPool("PoolTest11111111111111111111111111111111111", b64);
+  assert.equal(decoded.poolBump, 254);
+  assert.equal(decoded.index, 1);
+  assert.equal(decoded.quoteMint, "So11111111111111111111111111111111111111112");
+  assert.equal(decoded.quoteAssetClass, "native_wrapped_sol");
+  assert.equal(decoded.lpSupply, 424242);
+
+  const bad = Buffer.alloc(301, 0).toString("base64");
+  assert.throws(() => decodePumpSwapPool("PoolTest", bad), /Unexpected PumpSwap discriminator/);
+});
+
+test("classifyPumpSwapTx handles inner aggregator CPI instructions and skips failed txs", () => {
+  const ok = classifyPumpSwapTx({
+    slot: 55,
+    blockTime: 1700000000,
+    meta: {
+      err: null,
+      logMessages: ["Program log: Instruction: Sell"],
+      innerInstructions: [
+        { index: 0, instructions: [{ programId: PUMPSWAP_PROGRAM_ID, accounts: ["PoolInner1"] }] },
+      ],
+    },
+    transaction: {
+      message: {
+        accountKeys: [{ pubkey: "Signer1", signer: true }],
+        instructions: [{ programId: "JupiterAgg", accounts: ["Other"] }],
+      },
+    },
+  });
+  assert.deepEqual(ok, {
+    pool: "PoolInner1",
+    kind: "sell",
+    slot: 55,
+    blockTime: 1700000000,
+    signer: "Signer1",
+  });
+
+  const failed = classifyPumpSwapTx({
+    slot: 55,
+    meta: { err: { InstructionError: [0, "Custom"] } },
+  });
+  assert.equal(failed, null);
+});
+
+test("commitmentDigest and merkleRootHex are deterministic 64-hex digests", async () => {
+  const d1 = await commitmentDigest({
+    challenge_id: "c1",
+    decision_utc: 1800000000,
+    horizon_hours: 1,
+    model: "persistence/v1.0",
+    nonce: "aa".repeat(32),
+    origin_utc: 1800000060,
+    probability_ppm: 500000,
+    sequence: 1,
+    target: "quote_reserve_drop_50",
+  });
+  const d2 = await commitmentDigest({
+    challenge_id: "c2",
+    decision_utc: 1800000000,
+    horizon_hours: 1,
+    model: "rules/v1.0",
+    nonce: "bb".repeat(32),
+    origin_utc: 1800000060,
+    probability_ppm: 250000,
+    sequence: 2,
+    target: "quote_reserve_drop_50",
+  });
+  assert.equal(d1.length, 64);
+  const rootA = await merkleRootHex([d1, d2]);
+  const rootB = await merkleRootHex([d2, d1, d1]);
+  assert.equal(rootA, rootB);
+  assert.equal(rootA.length, 64);
+});
+
+test("kill switch halts tick cleanly and atomic lease blocks concurrent writer", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    let rpcCalls = 0;
+    const countingFetch = async () => {
+      rpcCalls += 1;
+      return new Response("{}");
+    };
+    const env: ForecastEnv = {
+      FORECAST_DB: db,
+      DR_KILL_SWITCH: "1",
+    };
+    const halted = await runForecastTick(env, { nowFn: () => 1800000005, fetchImpl: countingFetch });
+    assert.equal(halted.ran, false);
+    assert.equal(halted.reason, "kill_switch_active");
+    assert.equal(rpcCalls, 0);
+
+    // Pre-hold lease and ensure second writer gets writer_busy
+    await db
+      .prepare(
+        "INSERT INTO forecast_lease (id, owner, leased_at, expires_at, updated_at) VALUES (1, 'other', 1800000000, 1800000500, 1800000000)",
+      )
+      .run();
+    const busy = await runForecastTick(
+      { FORECAST_DB: db, DR_KILL_SWITCH: "0" },
+      { nowFn: () => 1800000010, fetchImpl: countingFetch },
+    );
+    assert.equal(busy.ran, false);
+    assert.equal(busy.reason, "writer_busy");
+    assert.equal(rpcCalls, 0);
+  } finally {
+    adapter.close();
+  }
+});
+
+test("full PumpSwap tick -> forecast round -> Merkle batch -> idempotent resolution", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const rpcState = { quoteAmount: 100, lpSupply: 1000n, swaps: true };
+    const { fetchImpl } = makeMockRpcFetch(rpcState);
+    const env: ForecastEnv = {
+      FORECAST_DB: db,
+      DR_KILL_SWITCH: "0",
+      DR_MAX_RPC_CALLS_PER_TICK: "12",
+      DR_MAX_POOLS_TRACKED: "20",
+      DR_MAX_CHALLENGES_PER_ROUND: "10",
+    };
+
+    const t0 = 1800000000; // divisible by 3600
+    const tick0 = await runForecastTick(env, { nowFn: () => t0 + 10, fetchImpl });
+    assert.equal(tick0.ran, true);
+    const round0 = tick0.forecast_round as { challenges: number; forecasts: number; merkleRoot: string };
+    assert.equal(round0.challenges, 2);
+    assert.equal(round0.forecasts, 6); // 2 targets x 3 independent models
+    assert.equal(round0.merkleRoot.length, 64);
+
+    // Next 4 15-minute slots: quote drops below 50% (to 40) on slot 2, swaps continue
+    rpcState.quoteAmount = 90;
+    await runForecastTick(env, { nowFn: () => t0 + 900 + 10, fetchImpl });
+    rpcState.quoteAmount = 40;
+    await runForecastTick(env, { nowFn: () => t0 + 1800 + 10, fetchImpl });
+    rpcState.quoteAmount = 35;
+    await runForecastTick(env, { nowFn: () => t0 + 2700 + 10, fetchImpl });
+    rpcState.quoteAmount = 30;
+    await runForecastTick(env, { nowFn: () => t0 + 3600 + 10, fetchImpl });
+
+    // Matured past origin_utc + 3600 + 1200 -> resolve!
+    const res1 = await resolveMaturedIndependentChallenges(db, t0 + 5400);
+    assert.equal(res1.settled, 2);
+
+    // Idempotent re-run produces 0 duplicate settlements
+    const res2 = await resolveMaturedIndependentChallenges(db, t0 + 5405);
+    assert.equal(res2.settled, 0);
+
+    const rows = await db
+      .prepare(
+        `SELECT c.target, r.status, r.outcome
+         FROM forecast_resolutions r
+         JOIN forecast_challenges c ON c.challenge_id = r.challenge_id
+         ORDER BY c.target`,
+      )
+      .all<{ target: string; status: string; outcome: number }>();
+    assert.deepEqual(rows.results, [
+      { target: "quote_reserve_drop_50", status: "resolved_positive", outcome: 1 },
+      { target: "swap_activity_persists", status: "resolved_positive", outcome: 1 },
+    ]);
+  } finally {
+    adapter.close();
+  }
+});
+
+test("resolution distinguishes resolved_negative and censored_incomplete_coverage", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const rpcState = { quoteAmount: 100, lpSupply: 1000n, swaps: true };
+    const { fetchImpl } = makeMockRpcFetch(rpcState);
+    const env: ForecastEnv = {
+      FORECAST_DB: db,
+      DR_KILL_SWITCH: "0",
+    };
+
+    // Round 1: full 4-slot coverage with stable quoteAmount=100 and zero swaps after origin
+    const t0 = 1800000000;
+    await runForecastTick(env, { nowFn: () => t0 + 10, fetchImpl });
+    rpcState.swaps = false;
+    for (const dt of [900, 1800, 2700, 3600]) {
+      await runForecastTick(env, { nowFn: () => t0 + dt + 10, fetchImpl });
+    }
+    const rNeg = await resolveMaturedIndependentChallenges(db, t0 + 5400);
+    assert.equal(rNeg.settled, 2);
+    const negRows = await db
+      .prepare(
+        `SELECT c.target, r.status, r.outcome
+         FROM forecast_resolutions r
+         JOIN forecast_challenges c ON c.challenge_id = r.challenge_id
+         WHERE c.round_id = ?1
+         ORDER BY c.target`,
+      )
+      .bind(`indep-${t0}-1h`)
+      .all<{ target: string; status: string; outcome: number | null }>();
+    assert.deepEqual(negRows.results, [
+      { target: "quote_reserve_drop_50", status: "resolved_negative", outcome: 0 },
+      { target: "swap_activity_persists", status: "resolved_negative", outcome: 0 },
+    ]);
+
+    // Round 2 at t0+3600 already exists (created on the 5th tick above) with ZERO subsequent slots -> censored!
+    const rCens = await resolveMaturedIndependentChallenges(db, t0 + 3600 + 5400);
+    assert.equal(rCens.settled, 2);
+    const censRows = await db
+      .prepare(
+        `SELECT c.target, r.status, r.outcome
+         FROM forecast_resolutions r
+         JOIN forecast_challenges c ON c.challenge_id = r.challenge_id
+         WHERE c.round_id = ?1
+         ORDER BY c.target`,
+      )
+      .bind(`indep-${t0 + 3600}-1h`)
+      .all<{ target: string; status: string; outcome: number | null }>();
+    assert.deepEqual(censRows.results, [
+      { target: "quote_reserve_drop_50", status: "censored_incomplete_coverage", outcome: null },
+      { target: "swap_activity_persists", status: "censored_incomplete_coverage", outcome: null },
+    ]);
+  } finally {
+    adapter.close();
+  }
+});
+
+test("HTTP /health and /diagnostics enforce Bearer auth and method guards", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const token = "a".repeat(32);
+    const env: ForecastEnv = {
+      FORECAST_DB: db,
+      DR_FORECAST_TOKEN: token,
+      DR_ALLOW_LICENSED_FORECASTING: "0",
+      DR_AI_BUDGET_USD_DAY: "0",
+    };
+
+    const rPost = await handleForecastFetch(
+      new Request("https://example.workers.dev/health", { method: "POST" }),
+      env,
+    );
+    assert.equal(rPost.status, 405);
+
+    const rUnauth = await handleForecastFetch(
+      new Request("https://example.workers.dev/health"),
+      env,
+    );
+    assert.equal(rUnauth.status, 401);
+
+    const rNotFound = await handleForecastFetch(
+      new Request("https://example.workers.dev/other", {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      env,
+    );
+    assert.equal(rNotFound.status, 404);
+
+    const rOk = await handleForecastFetch(
+      new Request("https://example.workers.dev/diagnostics", {
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+      env,
+      () => 1800000000,
+    );
+    assert.equal(rOk.status, 200);
+    const body = (await rOk.json()) as Record<string, unknown>;
+    assert.equal(body.service, "dead-reckoning-forecast");
+    assert.equal(body.provenance_tier, "independently_sourced_evidence");
+    assert.equal((body.controls as Record<string, unknown>).allow_licensed_forecasting, false);
+  } finally {
+    adapter.close();
+  }
+});

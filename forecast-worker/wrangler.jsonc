@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "dead-reckoning-forecast",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "FORECAST_DB",
+      "database_name": "dead-reckoning-forecast",
+      "database_id": "<d1-forecast-database-id>",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "SOLANA_RPC_URL": "https://api.mainnet-beta.solana.com",
+    "DR_KILL_SWITCH": "0",
+    "DR_ALLOW_LICENSED_FORECASTING": "0",
+    "DR_MAX_RPC_CALLS_PER_TICK": "12",
+    "DR_MAX_POOLS_TRACKED": "20",
+    "DR_MAX_CHALLENGES_PER_ROUND": "10",
+    "DR_AI_BUDGET_USD_DAY": "0"
+  }
+}

@@ -21,7 +21,7 @@ from .store import SLOT
 
 DOMAIN = b"dead-reckoning/forecast/v1\x00"
 HORIZONS = (1, 6, 24, 72)
-TARGETS = {
+MARKET_TARGETS = {
     "distress",
     "active",
     "revival",
@@ -29,6 +29,64 @@ TARGETS = {
     "inactivity_persists",
     "participation_up",
     "participation_down",
+}
+INDEPENDENT_TARGETS = {
+    "quote_reserve_drop_50",
+    "swap_activity_persists",
+    "lp_supply_change",
+}
+TARGETS = MARKET_TARGETS | INDEPENDENT_TARGETS
+TARGET_METADATA: dict[str, dict[str, str]] = {
+    "liquidity_drop_50": {
+        "priority": "primary",
+        "evidence_class": "licensed_observations",
+        "note": "Primary orthogonal liquidity shock target (1h/6h resolvable under 24h cache).",
+    },
+    "distress": {
+        "priority": "primary",
+        "evidence_class": "licensed_observations",
+        "note": "Primary lifecycle distress transition target (1h/6h resolvable under 24h cache).",
+    },
+    "inactivity_persists": {
+        "priority": "primary",
+        "evidence_class": "licensed_observations",
+        "note": "Primary trading-inactivity persistence target (1h/6h resolvable under 24h cache).",
+    },
+    "participation_up": {
+        "priority": "primary",
+        "evidence_class": "licensed_observations",
+        "note": "Material positive h1 transaction surge target.",
+    },
+    "participation_down": {
+        "priority": "primary",
+        "evidence_class": "licensed_observations",
+        "note": "Material h1 transaction contraction target (requires baseline tx_h1 >= 4).",
+    },
+    "revival": {
+        "priority": "conditional",
+        "evidence_class": "licensed_observations",
+        "note": "Informative only once cohorts mature past >=6h continuous dormancy.",
+    },
+    "active": {
+        "priority": "redundant_overlap",
+        "evidence_class": "licensed_observations",
+        "note": "Retained for Phase 0 compatibility; overlaps heavily with NOT distress AND NOT inactivity_persists.",
+    },
+    "quote_reserve_drop_50": {
+        "priority": "primary",
+        "evidence_class": "independently_sourced_evidence",
+        "note": "Chain-native native-quote vault reserve drop <50% (PumpSwap direct RPC; no USD oracle required).",
+    },
+    "swap_activity_persists": {
+        "priority": "primary",
+        "evidence_class": "independently_sourced_evidence",
+        "note": "Chain-native finalized PumpSwap swap activity persistence.",
+    },
+    "lp_supply_change": {
+        "priority": "primary",
+        "evidence_class": "independently_sourced_evidence",
+        "note": "Chain-native PumpSwap LP token supply change (deposit/withdrawal indicator).",
+    },
 }
 RECEIPT_TOLERANCE_SECONDS = 1200  # 20-minute tolerance at origin and horizon
 
@@ -85,20 +143,30 @@ class ForecastResolution:
 
 
 def retention_resolvability(
-    horizon_hours: int, retention_hours: int = 24
+    horizon_hours: int,
+    retention_hours: int = 24,
+    feature_lookback_hours: int = 1,
+    settlement_margin_hours: int = 1,
 ) -> tuple[bool, str]:
-    """Check whether a horizon can be resolved reliably under currently permitted retention."""
-    # Require >= 2h margin for origin freshness + settlement tolerance
-    if horizon_hours + 2 <= retention_hours:
-        return True, f"Resolvable within {retention_hours}h retention window."
-    if horizon_hours <= retention_hours:
+    """Strictly verify whether a horizon can be resolved under active retention.
+
+    Accounting for feature lookback, origin freshness (20m), cutoff (2m), horizon settlement
+    tolerance (20m), and cron jitter (up to 15m), valid resolution requires at least
+    horizon_hours + feature_lookback_hours + settlement_margin_hours <= retention_hours.
+    Under 24h retention, ONLY 1h and 6h horizons are resolvable; BOTH 24h and 72h are unavailable.
+    """
+    required_hours = horizon_hours + feature_lookback_hours + settlement_margin_hours
+    if required_hours <= retention_hours:
         return (
             True,
-            f"Borderline under {retention_hours}h retention; settle immediately upon horizon maturity.",
+            f"{horizon_hours}h horizon resolvable ({required_hours}h total required <= {retention_hours}h retention).",
         )
     return (
         False,
-        f"{horizon_hours}h horizon exceeds permitted {retention_hours}h working-cache retention; requires written archive permission.",
+        (
+            f"{horizon_hours}h horizon requires >={required_hours}h (incl. feature lookback, "
+            f"settlement tolerance, and cron delay) which exceeds permitted {retention_hours}h retention."
+        ),
     )
 
 

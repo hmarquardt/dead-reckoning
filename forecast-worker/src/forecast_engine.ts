@@ -1,0 +1,478 @@
+/**
+ * Autonomous Proof of Signal forecasting, canonical commitment, Merkle batching,
+ * and idempotent resolution for independent Solana PumpSwap observations.
+ */
+
+import { PROVENANCE_INDEPENDENT, SLOT, bytesToHex } from "./pumpswap.ts";
+
+const FORECAST_DOMAIN = "dead-reckoning/forecast/v1\0";
+const LEAF_DOMAIN = "\x00dead-reckoning/merkle-leaf/v1\0";
+const NODE_DOMAIN = "\x01dead-reckoning/merkle-node/v1\0";
+export const FEATURE_VERSION = "features/v1.0";
+export const PROMPT_VERSION = "pos-prompt/v1.0";
+
+export async function sha256(input: string | Uint8Array): Promise<Uint8Array> {
+  const bytes =
+    typeof input === "string" ? new TextEncoder().encode(input) : input;
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+
+export async function sha256Hex(input: string | Uint8Array): Promise<string> {
+  return bytesToHex(await sha256(input));
+}
+
+function concatBytes(...arrays: Uint8Array[]): Uint8Array {
+  const total = arrays.reduce((acc, a) => acc + a.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const a of arrays) {
+    out.set(a, offset);
+    offset += a.length;
+  }
+  return out;
+}
+
+function randomHex(numBytes: number): string {
+  const buf = new Uint8Array(numBytes);
+  crypto.getRandomValues(buf);
+  return bytesToHex(buf);
+}
+
+export async function commitmentDigest(params: {
+  challenge_id: string;
+  decision_utc: number;
+  horizon_hours: number;
+  model: string;
+  nonce: string;
+  origin_utc: number;
+  probability_ppm: number | null;
+  sequence: number;
+  target: string;
+}): Promise<string> {
+  // Alphabetical keys matching Python json.dumps(..., sort_keys=True, separators=(",",":"))
+  const envelope = {
+    challenge_id: params.challenge_id,
+    decision_utc: params.decision_utc,
+    horizon_hours: params.horizon_hours,
+    model: params.model,
+    nonce: params.nonce,
+    origin_utc: params.origin_utc,
+    probability_ppm: params.probability_ppm,
+    schema: "forecast/1",
+    sequence: params.sequence,
+    target: params.target,
+  };
+  const payload = FORECAST_DOMAIN + JSON.stringify(envelope);
+  return sha256Hex(payload);
+}
+
+export async function merkleRootHex(digests: string[]): Promise<string> {
+  const ordered = [...new Set(digests.map((d) => d.toLowerCase()))].sort();
+  const leafPrefix = new TextEncoder().encode(LEAF_DOMAIN);
+  const nodePrefix = new TextEncoder().encode(NODE_DOMAIN);
+  let level = await Promise.all(
+    ordered.map(async (hex) => {
+      const raw = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) {
+        raw[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      }
+      return sha256(concatBytes(leafPrefix, raw));
+    }),
+  );
+  while (level.length > 1) {
+    const nxt: Uint8Array[] = [];
+    for (let i = 0; i < level.length; i += 2) {
+      const left = level[i];
+      const right = i + 1 < level.length ? level[i + 1] : level[i];
+      nxt.push(await sha256(concatBytes(nodePrefix, left, right)));
+    }
+    level = nxt;
+  }
+  return bytesToHex(level[0]);
+}
+
+function sigmoid(z: number): number {
+  return 1 / (1 + Math.exp(-Math.max(-60, Math.min(60, z))));
+}
+
+function clampPpm(p: number): number {
+  return Math.max(0, Math.min(1_000_000, Math.round(p * 1_000_000)));
+}
+
+interface IndependentModel {
+  model_id: string;
+  model_revision: string;
+  tier: string;
+  is_trained: number;
+  predict(target: string, horizonHours: number, quoteAmt: number, swaps: number, ratio1h: number | null): number;
+}
+
+const INDEPENDENT_MODELS: IndependentModel[] = [
+  {
+    model_id: "tier1_persistence",
+    model_revision: "persistence/v1.0",
+    tier: "tier1_baseline",
+    is_trained: 0,
+    predict(target, _h, _q, swaps, ratio1h) {
+      if (target === "quote_reserve_drop_50") {
+        return ratio1h !== null && ratio1h <= 0.7 ? 700_000 : 250_000;
+      }
+      return swaps > 0 ? 800_000 : 150_000;
+    },
+  },
+  {
+    model_id: "tier1_liquidity_activity_rules",
+    model_revision: "rules/v1.0",
+    tier: "tier1_baseline",
+    is_trained: 0,
+    predict(target, h, q, swaps) {
+      let risk = 0;
+      if (q < 5) risk += 1.0;
+      else if (q >= 100) risk -= 0.8;
+      if (swaps === 0) risk += 0.5;
+      const hadj = 0.25 * Math.log1p(h);
+      if (target === "quote_reserve_drop_50") {
+        return clampPpm(sigmoid(risk + hadj - 0.6));
+      }
+      return clampPpm(sigmoid(-risk - 0.4 + 0.15 * hadj));
+    },
+  },
+  {
+    model_id: "tier2_ewma_trend",
+    model_revision: "ewma-trend/v1.0",
+    tier: "tier2_statistical",
+    is_trained: 0,
+    predict(target, _h, _q, _swaps, ratio1h) {
+      const lr = ratio1h && ratio1h > 0 ? Math.log(Math.max(0.05, ratio1h)) : 0;
+      if (target === "quote_reserve_drop_50") {
+        return clampPpm(sigmoid(-1.5 * lr - 0.3));
+      }
+      return clampPpm(sigmoid(1.5 * lr - 0.3));
+    },
+  },
+];
+
+export async function runIndependentForecastRound(
+  db: D1Database,
+  slot: number,
+  now: number,
+  maxChallenges: number,
+): Promise<{ roundId: string; challenges: number; forecasts: number; merkleRoot: string | null }> {
+  // Run hourly rounds at top-of-hour slots (slot % 3600 === 0) or if zero rounds exist yet
+  const anyRound = await db
+    .prepare("SELECT count(*) AS n FROM forecast_rounds")
+    .first<{ n: number }>();
+  if ((anyRound?.n ?? 0) > 0 && slot % 3600 !== 0) {
+    return { roundId: "", challenges: 0, forecasts: 0, merkleRoot: null };
+  }
+
+  const cutoffUtc = Math.ceil(now);
+  const originUtc = cutoffUtc + 60;
+  const deadlineUtc = originUtc - 1;
+  const decisionUtc = cutoffUtc;
+  const roundId = `indep-${slot}-1h`;
+
+  const existingRound = await db
+    .prepare("SELECT 1 FROM forecast_rounds WHERE round_id = ?1")
+    .bind(roundId)
+    .first();
+  if (existingRound) {
+    return { roundId, challenges: 0, forecasts: 0, merkleRoot: null };
+  }
+
+  const snapsRes = await db
+    .prepare(
+      `SELECT s.*, p.base_mint, p.quote_asset_class
+       FROM indep_snapshots s
+       JOIN indep_pools p ON p.pool = s.pool
+       WHERE s.slot = ?1 AND s.quote_vault_amount IS NOT NULL AND s.quote_vault_amount > 0
+       ORDER BY s.pool LIMIT ?2`,
+    )
+    .bind(slot, maxChallenges)
+    .all<{
+      pool: string;
+      base_mint: string;
+      quote_asset_class: string;
+      quote_vault_amount: number;
+      base_vault_amount: number | null;
+      lp_supply: number | null;
+      swap_count: number;
+      unique_signers: number;
+    }>();
+
+  if (snapsRes.results.length === 0) {
+    return { roundId, challenges: 0, forecasts: 0, merkleRoot: null };
+  }
+
+  const stmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO forecast_rounds
+           (round_id, created_at, origin_utc, horizon_hours, target,
+            provenance_tier, feature_version, prompt_version, status)
+         VALUES (?1,?2,?3,1,'quote_reserve_drop_50',?4,?5,?6,'open')`,
+      )
+      .bind(
+        roundId,
+        now,
+        originUtc,
+        PROVENANCE_INDEPENDENT,
+        FEATURE_VERSION,
+        PROMPT_VERSION,
+      ),
+  ];
+
+  const digests: string[] = [];
+  let seq = 0;
+
+  for (const s of snapsRes.results) {
+    const prevRow = await db
+      .prepare(
+        "SELECT quote_vault_amount FROM indep_snapshots WHERE pool = ?1 AND slot = ?2",
+      )
+      .bind(s.pool, slot - 4 * SLOT)
+      .first<{ quote_vault_amount: number | null }>();
+    const ratio1h =
+      prevRow?.quote_vault_amount && prevRow.quote_vault_amount > 0
+        ? s.quote_vault_amount / prevRow.quote_vault_amount
+        : null;
+    const stratum =
+      s.quote_vault_amount < 10
+        ? "low_native"
+        : s.quote_vault_amount < 100
+          ? "mid_native"
+          : "high_native";
+
+    for (const target of ["quote_reserve_drop_50", "swap_activity_persists"]) {
+      const challengeId = randomHex(16);
+      const evidenceObj = {
+        challenge_id: challengeId,
+        cutoff_utc: cutoffUtc,
+        feature_version: FEATURE_VERSION,
+        features: {
+          quote_vault_amount: s.quote_vault_amount,
+          liquidity_ratio_1h: ratio1h,
+          recent_swaps: s.swap_count,
+          unique_signers: s.unique_signers,
+          quote_asset_class: s.quote_asset_class,
+        },
+        horizon_hours: 1,
+        lifecycle_state: "independent_chain_native",
+        origin_utc: originUtc,
+        provenance_tier: PROVENANCE_INDEPENDENT,
+        schema_version: "evidence/v1.0",
+        stratum,
+        target,
+      };
+      const evidenceJson = JSON.stringify(evidenceObj);
+      const evidenceHash = await sha256Hex(evidenceJson);
+
+      stmts.push(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO forecast_challenges
+               (challenge_id, round_id, subject_id, cluster_id, stratum, lifecycle_state,
+                origin_utc, cutoff_utc, deadline_utc, horizon_hours, target,
+                provenance_tier, evidence_hash, evidence_json, eligible)
+             VALUES (?1,?2,?3,?4,?5,'independent_chain_native',?6,?7,?8,1,?9,?10,?11,?12,1)`,
+          )
+          .bind(
+            challengeId,
+            roundId,
+            s.pool,
+            s.base_mint,
+            stratum,
+            originUtc,
+            cutoffUtc,
+            deadlineUtc,
+            target,
+            PROVENANCE_INDEPENDENT,
+            evidenceHash,
+            evidenceJson,
+          ),
+      );
+
+      for (const m of INDEPENDENT_MODELS) {
+        seq += 1;
+        const prob = m.predict(target, 1, s.quote_vault_amount, s.swap_count, ratio1h);
+        const nonce = randomHex(32);
+        const digest = await commitmentDigest({
+          challenge_id: challengeId,
+          decision_utc: decisionUtc,
+          horizon_hours: 1,
+          model: m.model_revision,
+          nonce,
+          origin_utc: originUtc,
+          probability_ppm: prob,
+          sequence: seq,
+          target,
+        });
+        digests.push(digest);
+        stmts.push(
+          db
+            .prepare(
+              `INSERT OR IGNORE INTO forecast_records
+                 (challenge_id, model_id, model_revision, tier, is_trained,
+                  prompt_version, feature_version, inference_settings_json,
+                  evidence_hash, probability_ppm, abstain_reason, decision_utc,
+                  latency_ms, cost_usd, commitment_digest, nonce_hex, sequence, created_at)
+               VALUES (?1,?2,?3,?4,?5,NULL,?6,'{}',?7,?8,NULL,?9,0.5,0.0,?10,?11,?12,?13)`,
+            )
+            .bind(
+              challengeId,
+              m.model_id,
+              m.model_revision,
+              m.tier,
+              m.is_trained,
+              FEATURE_VERSION,
+              evidenceHash,
+              prob,
+              decisionUtc,
+              digest,
+              nonce,
+              seq,
+              now,
+            ),
+        );
+      }
+    }
+  }
+
+  let root: string | null = null;
+  if (digests.length > 0) {
+    root = await merkleRootHex(digests);
+    const memo = `DR1|${roundId}|${digests.length}|${root}|${deadlineUtc}`;
+    stmts.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO forecast_commitments
+             (round_id, merkle_root, leaf_count, memo_payload, cluster,
+              tx_signature, finalized_slot, block_time, deadline_utc, verified, created_at)
+           VALUES (?1,?2,?3,?4,'local_merkle_staged',NULL,NULL,NULL,?5,0,?6)`,
+        )
+        .bind(roundId, root, digests.length, memo, deadlineUtc, now),
+    );
+  }
+
+  await db.batch(stmts);
+  return {
+    roundId,
+    challenges: snapsRes.results.length * 2,
+    forecasts: digests.length,
+    merkleRoot: root,
+  };
+}
+
+export async function resolveMaturedIndependentChallenges(
+  db: D1Database,
+  now: number,
+): Promise<{ settled: number }> {
+  const pendingRes = await db
+    .prepare(
+      `SELECT c.* FROM forecast_challenges c
+       LEFT JOIN forecast_resolutions r ON r.challenge_id = c.challenge_id
+       WHERE r.challenge_id IS NULL AND (c.origin_utc + c.horizon_hours * 3600 + 1200) <= ?1
+       ORDER BY c.origin_utc LIMIT 40`,
+    )
+    .bind(now)
+    .all<{
+      challenge_id: string;
+      subject_id: string;
+      origin_utc: number;
+      cutoff_utc: number;
+      horizon_hours: number;
+      target: string;
+      provenance_tier: string;
+    }>();
+
+  let settled = 0;
+  for (const ch of pendingRes.results) {
+    const originSnap = await db
+      .prepare(
+        `SELECT * FROM indep_snapshots
+         WHERE pool = ?1 AND received BETWEEN ?2 AND ?3
+         ORDER BY slot DESC LIMIT 1`,
+      )
+      .bind(ch.subject_id, ch.cutoff_utc - 1200, ch.cutoff_utc)
+      .first<{ slot: number; quote_vault_amount: number | null }>();
+
+    const expectedSlots = ch.horizon_hours * 4;
+    let status = "ineligible_at_origin";
+    let outcome: number | null = null;
+    let obsSlots = 0;
+    let explanation = "No valid pre-cutoff finalized snapshot.";
+
+    if (originSnap) {
+      const endSlot = originSnap.slot + ch.horizon_hours * 3600;
+      const winRes = await db
+        .prepare(
+          `SELECT * FROM indep_snapshots
+           WHERE pool = ?1 AND slot > ?2 AND slot <= ?3
+           ORDER BY slot ASC`,
+        )
+        .bind(ch.subject_id, originSnap.slot, endSlot)
+        .all<{ quote_vault_amount: number | null; swap_count: number; slot: number }>();
+      const win = winRes.results;
+      obsSlots = win.length;
+      const fullCov = obsSlots >= expectedSlots;
+
+      if (ch.target === "quote_reserve_drop_50") {
+        const q0 = originSnap.quote_vault_amount;
+        if (q0 && q0 > 0) {
+          const hit = win.find(
+            (w) => w.quote_vault_amount !== null && w.quote_vault_amount < 0.5 * q0,
+          );
+          if (hit) {
+            status = "resolved_positive";
+            outcome = 1;
+            explanation = `Native quote reserve fell below 50% of ${q0} at slot ${hit.slot}.`;
+          } else if (!fullCov) {
+            status = "censored_incomplete_coverage";
+            outcome = null;
+            explanation = `Incomplete coverage (${obsSlots}/${expectedSlots} slots).`;
+          } else {
+            status = "resolved_negative";
+            outcome = 0;
+            explanation = `Native quote reserve stayed >=50% across all ${expectedSlots} covered slots.`;
+          }
+        }
+      } else if (ch.target === "swap_activity_persists") {
+        const totalSwaps = win.reduce((acc, w) => acc + (w.swap_count ?? 0), 0);
+        if (totalSwaps > 0) {
+          status = "resolved_positive";
+          outcome = 1;
+          explanation = `Observed ${totalSwaps} finalized PumpSwap swap(s).`;
+        } else if (!fullCov) {
+          status = "censored_incomplete_coverage";
+          outcome = null;
+          explanation = `Incomplete coverage (${obsSlots}/${expectedSlots} slots).`;
+        } else {
+          status = "resolved_negative";
+          outcome = 0;
+          explanation = `Zero finalized swaps across all ${expectedSlots} covered slots.`;
+        }
+      }
+    }
+
+    const res = await db
+      .prepare(
+        `INSERT OR IGNORE INTO forecast_resolutions
+           (challenge_id, status, outcome, resolved_at, observed_slots,
+            expected_slots, explanation, provenance_tier)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)`,
+      )
+      .bind(
+        ch.challenge_id,
+        status,
+        outcome,
+        now,
+        obsSlots,
+        expectedSlots,
+        explanation,
+        ch.provenance_tier,
+      )
+      .run();
+    if (res.meta?.changes === 1) settled += 1;
+  }
+  return { settled };
+}
