@@ -64,7 +64,7 @@ def ingest(db, slot, task, provider, result, expected=None):
     rows = body.get("data")
     if not isinstance(rows,list):
         raise FetchError("missing_data_array")
-    source = "discovery" if expected is None else "snapshot"
+    source = task if expected is None else "snapshot"
     parsed, invalid = {}, 0
     for row in rows:
         try:
@@ -84,7 +84,7 @@ def ingest(db, slot, task, provider, result, expected=None):
                        (request, received, zlib.compress(json.dumps(body).encode())))
         groups = defaultdict(list)
         for pool, (identity, stratum, values) in parsed.items():
-            if source == "discovery" and not db.execute("SELECT 1 FROM pools WHERE pool=?", (pool,)).fetchone():
+            if expected is None and not db.execute("SELECT 1 FROM pools WHERE pool=?", (pool,)).fetchone():
                 groups[stratum].append(identity)
             db.execute("INSERT INTO observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                        (slot,pool,source,provider,received,request,VERSION,*values))
@@ -97,7 +97,7 @@ def ingest(db, slot, task, provider, result, expected=None):
                 db.execute("INSERT INTO pools VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                            (*identity,received,stratum,slot,int(sample and identity[0]==winner),
                             len(members),int(pilot)))
-        if source == "discovery":
+        if task == "discovery":
             db.execute("INSERT OR REPLACE INTO health VALUES('discovery',?,?)",(received,slot))
         missing = set(expected or ()) - parsed.keys()
         for pool in missing:
@@ -120,12 +120,13 @@ def tick(api, now=None):
     completed = {r[0] for r in db.execute("SELECT task FROM checkpoints WHERE slot=?", (slot,))}
     healthy = True
 
-    def collect(task, path, expected=None):
+    def collect(task, path, expected=None, params=None):
         nonlocal healthy
         if task in completed:
             return
         try:
-            result = api.fetch("discovery" if expected is None else "snapshot", path)
+            route = "discovery" if expected is None else "snapshot"
+            result = api.fetch(route, path, params) if params else api.fetch(route, path)
             ingest(db,slot,task,api.provider,result,expected)
         except (FetchError, Budget) as exc:
             healthy = False
@@ -134,6 +135,10 @@ def tick(api, now=None):
             log("gap", task=task, reason=str(exc))
 
     collect("discovery", NET+"/new_pools")
+    block, offset = divmod(slot//SLOT,16)
+    if api.provider == "pro" and offset == int.from_bytes(rank(str(block))[:4],"big") % 16:
+        page = 2 + int.from_bytes(rank(f"page/{block}")[:4],"big") % 9
+        collect(f"discovery-page-{page}",NET+"/new_pools",params={"page":page})
     pools = [r[0] for r in db.execute("""
         SELECT pool FROM pools WHERE selected=1 AND first_seen>=? AND frame<=? ORDER BY pool
     """, (slot-96*3600,slot))]

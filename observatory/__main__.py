@@ -4,15 +4,18 @@ import time
 
 from dotenv import load_dotenv
 
-from .api import API
+from .api import API, EXPIRY, FetchError
 from .ingest import tick
-from .store import PRIVATE, ROOT, connect, log, prune, utc
+from .store import Budget, PRIVATE, ROOT, connect, log, prune, utc
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["tick","status","audit","export"])
+    p.add_argument("command", choices=["tick","status","audit","export","purge"])
+    p.add_argument("--confirm-delete-observations",action="store_true")
     args = p.parse_args()
+    if args.command == "purge" and not args.confirm_delete_observations:
+        p.error("purge requires --confirm-delete-observations")
     load_dotenv(ROOT/".env", interpolate=False)
     db = connect()
     if args.command == "status":
@@ -24,11 +27,19 @@ def main():
                                              (time.time()-31*86400,)).fetchone()[0]
         log("status", last=utc(last) if last else None, stale=not last or time.time()-last>1800, **counts)
         return
-    with (PRIVATE/"writer.lock").open("a") as lock:
+    lockfile = "audit.lock" if args.command == "audit" else "writer.lock"
+    with (PRIVATE/lockfile).open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             log("writer_busy")
+            return
+        if args.command == "purge":
+            from .governance import erase_observations
+            with (PRIVATE/"audit.lock").open("a") as audit_lock:
+                fcntl.flock(audit_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                erase_observations(db)
+            log("observations_erased")
             return
         prune(db, time.time())
         if args.command == "export":
@@ -41,12 +52,18 @@ def main():
                 from .audit import audit
                 audit(api)
             else:
+                if api.provider == "public" and time.time() >= EXPIRY:
+                    log("offline",reason="premium_window_closed")
+                    return
                 from .stream import scheduled
                 if api.provider == "pro":
                     api.check_headroom()
                 if not tick(api):
                     raise SystemExit(1)
                 scheduled(api, time.time())
+        except (Budget,FetchError) as exc:
+            log("collection_paused",reason=str(exc))
+            raise SystemExit(1) from None
         finally:
             api.client.close()
 
