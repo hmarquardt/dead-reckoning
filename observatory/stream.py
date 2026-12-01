@@ -26,6 +26,8 @@ def persist(db, request, channel, pool, msg, at):
     event_at = stamp / 1000 if is_trade else stamp
     if not 0 < event_at <= at+60:
         return False
+    if setting("RAW_HOURS",6,0,24) == 0:
+        return True
     payload = json.dumps(msg,sort_keys=True,separators=(",",":"),allow_nan=False)
     fingerprint = hashlib.sha256(payload.encode()).hexdigest()
     with db:
@@ -75,12 +77,12 @@ def listen(api, channel, pool, seconds):
 
 
 def scheduled(api, now):
-    seconds = setting("WS_SECONDS",0,0,10)
+    seconds = setting("WS_SECONDS",6,0,10)
     if not seconds or api.provider != "pro":
         return
     pool = api.db.execute("SELECT pool FROM pools WHERE selected=1 ORDER BY frame DESC,pool LIMIT 1").fetchone()
     if pool:
-        slot = int(now)//SLOT*SLOT
+        slot = int(now)//21600*21600
         for channel in CHANNELS:
             if not api.db.execute("SELECT 1 FROM requests WHERE route=? AND at>=?",(channel,slot)).fetchone():
                 listen(api,channel,pool[0],seconds)

@@ -33,11 +33,14 @@ def retry_delay(value, attempt):
 class API:
     def __init__(self, db):
         self.db = db
+        self.demo_key = os.getenv("COINGECKO_DEMO_API_KEY","").strip()
         self.key = os.getenv("COINGECKO_API_KEY", "").strip()
         mode = os.getenv("DR_PROVIDER", "auto")
-        if mode not in ("auto", "public", "pro") or mode == "pro" and not self.key:
+        if mode not in ("auto", "public", "pro", "demo") or mode == "pro" and not self.key or mode == "demo" and not self.demo_key:
             raise ValueError("Invalid provider or missing Analyst credential")
         self.provider = "pro" if mode != "public" and self.key and time.time() < EXPIRY else "public"
+        if mode == "demo" or (mode == "auto" and self.provider == "public" and self.demo_key):
+            self.provider = "demo"
         self.client = httpx.Client(timeout=15, follow_redirects=False)
 
     def reservation(self, route, credits=1):
@@ -80,6 +83,9 @@ class API:
             if self.provider == "pro":
                 url = PRO + path
                 headers = {"x-cg-pro-api-key": self.key}
+            elif self.provider == "demo":
+                url = "https://api.coingecko.com/api/v3" + path
+                headers = {"x-cg-demo-api-key": self.demo_key}
             else:
                 url = PUBLIC + path.removeprefix("/onchain")
                 headers = {}

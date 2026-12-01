@@ -11,7 +11,7 @@ from .store import Budget, PRIVATE, ROOT, connect, log, prune, utc
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["tick","status","audit","export","purge"])
+    p.add_argument("command", choices=["tick","status","audit","export","purge","controls"])
     p.add_argument("--confirm-delete-observations",action="store_true")
     args = p.parse_args()
     if args.command == "purge" and not args.confirm_delete_observations:
@@ -27,7 +27,7 @@ def main():
                                              (time.time()-31*86400,)).fetchone()[0]
         log("status", last=utc(last) if last else None, stale=not last or time.time()-last>1800, **counts)
         return
-    lockfile = "audit.lock" if args.command == "audit" else "writer.lock"
+    lockfile = "audit.lock" if args.command in ("controls","audit") else "writer.lock"
     with (PRIVATE/lockfile).open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -41,6 +41,11 @@ def main():
                 erase_observations(db)
             log("observations_erased")
             return
+        if args.command == "tick" and time.time() >= EXPIRY:
+            from .governance import expire_promotion
+            with (PRIVATE/"audit.lock").open("a") as audit_lock:
+                fcntl.flock(audit_lock, fcntl.LOCK_EX)
+                expire_promotion(db,time.time())
         prune(db, time.time())
         if args.command == "export":
             from .export import export
@@ -51,6 +56,9 @@ def main():
             if args.command == "audit":
                 from .audit import audit
                 audit(api)
+            elif args.command == "controls":
+                from .audit import controls
+                controls(api)
             else:
                 if api.provider == "public" and time.time() >= EXPIRY:
                     log("offline",reason="premium_window_closed")

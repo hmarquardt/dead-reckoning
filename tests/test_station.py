@@ -238,3 +238,37 @@ def test_nonpilot_sampling(db):
     ingest(db,slot,"discovery","pro",(2,slot+5,{"data":members}))
     assert scalar(db,"select sum(selected) from pools where pilot=0") == 2
     assert scalar(db,"select max(eligible_n) from pools where pilot=0") == 2
+
+
+def test_expiry_once(db,tmp_path,monkeypatch):
+    from observatory import governance
+    monkeypatch.setattr(governance,"PRIVATE",tmp_path)
+    frame(db)
+    governance.expire_promotion(db,transport.EXPIRY-1)
+    assert scalar(db,"select count(*) from observations") == 3
+    governance.expire_promotion(db,transport.EXPIRY)
+    assert scalar(db,"select count(*) from observations") == 0
+    frame(db)
+    governance.expire_promotion(db,transport.EXPIRY+1)
+    assert scalar(db,"select count(*) from observations") == 3
+
+
+def test_expired_promo_routes_to_demo(db,monkeypatch):
+    monkeypatch.setattr(transport.time,"time",lambda:transport.EXPIRY+1)
+    monkeypatch.setenv("COINGECKO_API_KEY","synthetic-pro")
+    monkeypatch.setenv("COINGECKO_DEMO_API_KEY","synthetic-demo")
+    monkeypatch.setenv("DR_PROVIDER","auto")
+    api = transport.API(db)
+    assert api.provider == "demo"
+    calls = []
+
+    def respond(req):
+        calls.append(req)
+        return httpx.Response(200,json={"data":[]})
+
+    api.client.close()
+    api.client = httpx.Client(transport=httpx.MockTransport(respond))
+    api.fetch("r",NET+"/new_pools")
+    assert calls[0].url.host == "api.coingecko.com"
+    assert calls[0].headers["x-cg-demo-api-key"]=="synthetic-demo"
+    assert "x-cg-pro-api-key" not in calls[0].headers

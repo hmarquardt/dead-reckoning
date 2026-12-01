@@ -82,6 +82,8 @@ def reserve(db, route, provider, credits=1, now=None):
     # A rolling 31-day ceiling also covers non-calendar billing resets.
     daily = setting("DAILY_CREDITS", 1200, 0, 1000000)
     monthly = setting("MONTHLY_CREDITS", 30000, 0, 1000000)
+    if provider == "demo":
+        daily,monthly = min(daily,300),min(monthly,8000)
     rpm = setting("PER_MINUTE", 10, 1, 30)
     with db:
         db.execute("begin immediate")

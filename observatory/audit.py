@@ -121,3 +121,27 @@ def audit(api):
     report["finished"] = utc(time.time())
     dest.write_text(json.dumps(report,indent=2))
     log("audit_finished",provider=api.provider,probes=len(probes))
+
+
+def controls(api):
+    """Fixed independent fixtures for depth and failed-project coverage."""
+    if api.provider != "pro":
+        raise SystemExit("Control audit requires the authenticated provider")
+    api.check_headroom()
+    old_pool = NET + "/pools/58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2"
+    cash = NET + "/tokens/CASHVDm2wsJXfhj6VWxb7GiMdoLc17Du7paH4bNr5woT"
+    checks = [
+        ("new_page_11",NET+"/new_pools",{"page":11}),
+        ("megafilter_page_2","/onchain/pools/megafilter",{"networks":"solana","page":2}),
+        ("cashio_metadata",cash+"/info",{}),("cashio_pools",cash+"/pools",{}),
+        ("legacy_2022",old_pool+"/ohlcv/day",{"limit":3,"before_timestamp":1672531199}),
+        ("legacy_2024",old_pool+"/ohlcv/day",{"limit":3,"before_timestamp":1735689599}),
+    ]
+    report = {}
+    for name,path,params in checks:
+        try:
+            _,at,body = api.fetch("control_"+name,path,params,tries=1)
+            report[name] = dict(status=200,received=utc(at),**shape(body))
+        except FetchError as exc:
+            report[name] = dict(status=str(exc))
+    (PRIVATE/"audit-controls.json").write_text(json.dumps(report,indent=2))
