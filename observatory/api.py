@@ -6,7 +6,7 @@ from email.utils import parsedate_to_datetime
 
 import httpx
 
-from .store import Pacing, log, reserve
+from .store import Budget, Pacing, log, reserve, setting
 
 EXPIRY = datetime(2027, 1, 1, tzinfo=UTC).timestamp()
 PRO = "https://pro-api.coingecko.com/api/v3"
@@ -50,6 +50,22 @@ class API:
     def finish(self, request, status):
         with self.db:
             self.db.execute("UPDATE requests SET status=? WHERE id=?", (status,request))
+
+    def check_headroom(self):
+        now = time.time()
+        entry = self.db.execute("SELECT at,value FROM health WHERE name='account_remaining'").fetchone()
+        if not entry or entry[0] < now-3600:
+            _, received, body = self.fetch("usage","/key",tries=1)
+            remaining = body.get("current_remaining_monthly_calls")
+            if type(remaining) not in (int,float) or remaining < 0:
+                raise Budget("Account meter unavailable")
+            with self.db:
+                self.db.execute("INSERT OR REPLACE INTO health VALUES('account_remaining',?,?)",
+                                (received,remaining))
+            entry = received,remaining
+        daily_limit = setting("DAILY_CREDITS",1200,0,1000000)
+        if entry[1] < max(1200,daily_limit*2):
+            raise Budget("Account headroom guard")
 
     def fetch(self, route, path, params=None, tries=3, credits=1):
         if self.provider == "public" and not path.startswith("/onchain/"):

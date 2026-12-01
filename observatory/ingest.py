@@ -86,7 +86,7 @@ def ingest(db, slot, task, provider, result, expected=None):
         for pool, (identity, stratum, values) in parsed.items():
             if source == "discovery" and not db.execute("SELECT 1 FROM pools WHERE pool=?", (pool,)).fetchone():
                 groups[stratum].append(identity)
-            db.execute("INSERT INTO observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            db.execute("INSERT INTO observations VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
                        (slot,pool,source,provider,received,request,VERSION,*values))
         block, offset = divmod(slot//SLOT, 16)
         pilot = not db.execute("SELECT 1 FROM checkpoints WHERE task='discovery' LIMIT 1").fetchone()
@@ -97,6 +97,8 @@ def ingest(db, slot, task, provider, result, expected=None):
                 db.execute("INSERT INTO pools VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                            (*identity,received,stratum,slot,int(sample and identity[0]==winner),
                             len(members),int(pilot)))
+        if source == "discovery":
+            db.execute("INSERT OR REPLACE INTO health VALUES('discovery',?,?)",(received,slot))
         missing = set(expected or ()) - parsed.keys()
         for pool in missing:
             gap(db,slot,pool,"omitted_from_batch")
@@ -111,7 +113,7 @@ def tick(api, now=None):
     db = api.db
     now = time.time() if now is None else now
     slot = int(now)//SLOT*SLOT
-    last = db.execute("SELECT max(slot) FROM checkpoints WHERE task='discovery'").fetchone()[0]
+    last = db.execute("SELECT max(value) FROM health WHERE name='discovery'").fetchone()[0]
     if last is not None and slot-last > SLOT:
         with db:
             gap(db,last+SLOT,"station","missed_slots",slot-SLOT)

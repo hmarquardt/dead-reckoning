@@ -41,6 +41,7 @@ def connect(path=None):
         raise ValueError("Unsupported database version")
     db.executescript("""
     CREATE TABLE IF NOT EXISTS cooldown(until REAL);
+    CREATE TABLE IF NOT EXISTS health (name TEXT PRIMARY KEY, at REAL, value REAL);
     CREATE TABLE IF NOT EXISTS requests (
         id INTEGER PRIMARY KEY, at REAL NOT NULL, provider TEXT, route TEXT, credits INTEGER, status TEXT);
     CREATE INDEX IF NOT EXISTS requests_at ON requests(at);
@@ -109,6 +110,11 @@ def prune(db, now):
             db.execute(f"DELETE FROM {table} WHERE {column} < ?", (limit,))
     db.execute("pragma wal_checkpoint(truncate)")
     # Exports are daily partitions named for their earliest possible timestamp.
+    for tmp in (PRIVATE / "parquet").glob("*.partial"):
+        tmp.unlink()
+    for audit in PRIVATE.glob("audit-*.json"):
+        if audit.stat().st_mtime < cut:
+            audit.unlink()
     for part in (PRIVATE / "parquet").glob("*.parquet"):
         if int(part.stem) < cut:
             part.unlink()

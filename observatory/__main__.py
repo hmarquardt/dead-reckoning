@@ -40,8 +40,13 @@ def main():
             if args.command == "audit":
                 from .audit import audit
                 audit(api)
-            elif not tick(api):
-                raise SystemExit(1)
+            else:
+                from .stream import scheduled
+                if api.provider == "pro":
+                    api.check_headroom()
+                if not tick(api):
+                    raise SystemExit(1)
+                scheduled(api, time.time())
         finally:
             api.client.close()
 
