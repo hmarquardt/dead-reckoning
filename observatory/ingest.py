@@ -122,8 +122,24 @@ def ingest(db, slot, task, provider, result, expected=None):
             "SELECT 1 FROM checkpoints WHERE task='discovery' LIMIT 1"
         ).fetchone()
         sample = pilot or offset == int.from_bytes(rank(str(block))[:4], "big") % 16
-        for stratum, members in groups.items():
-            winner = min(members, key=lambda x: rank(f"{slot}/{x[0]}"))[0]
+        quota = setting("STRATUM_QUOTA", 1, 1, 4)
+        max_monitored = setting("MAX_MONITORED_POOLS", 100, 1, 500)
+        active_selected = (
+            db.execute(
+                "SELECT count(*) FROM pools WHERE selected=1 AND first_seen>=?",
+                (slot - 96 * 3600,),
+            ).fetchone()[0]
+            or 0
+        )
+        remaining_slots = max(0, max_monitored - active_selected)
+        for stratum in sorted(groups):
+            members = groups[stratum]
+            ranked = sorted(members, key=lambda x: rank(f"{slot}/{x[0]}"))
+            winners = set()
+            if sample and remaining_slots > 0:
+                take = min(quota, len(ranked), remaining_slots)
+                winners = {m[0] for m in ranked[:take]}
+                remaining_slots -= len(winners)
             for identity in members:
                 db.execute(
                     "INSERT INTO pools VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -132,7 +148,7 @@ def ingest(db, slot, task, provider, result, expected=None):
                         received,
                         stratum,
                         slot,
-                        int(sample and identity[0] == winner),
+                        int(identity[0] in winners),
                         len(members),
                         int(pilot),
                     ),

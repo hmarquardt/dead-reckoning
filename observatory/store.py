@@ -252,6 +252,9 @@ def prune(db, now):
     for audit in PRIVATE.glob("audit-*.json"):
         if audit.stat().st_mtime < cut:
             audit.unlink()
+    for sql_dump in PRIVATE.glob("*.sql"):
+        if sql_dump.stat().st_mtime < raw_cut:
+            sql_dump.unlink()
     for part in (PRIVATE / "parquet").glob("*.parquet"):
         if int(part.stem) < cut:
             part.unlink()

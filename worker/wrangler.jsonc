@@ -25,6 +25,8 @@
     "DR_PER_MINUTE": "10",
     "DR_RAW_HOURS": "6",
     "DR_DATA_HOURS": "24",
+    "DR_STRATUM_QUOTA": "2",
+    "DR_MAX_MONITORED_POOLS": "100",
     "DR_COLLECTOR_ID": "cloudflare-worker",
     "DR_R2_ARCHIVE_ENABLED": "0"
   }

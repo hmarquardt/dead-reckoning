@@ -430,6 +430,72 @@ describe("Worker D1 ingestion, fencing, budgets, and monitoring", () => {
         (payload.governance as Record<string, unknown>).r2_archive_enabled,
         false,
       );
+
+      // Valid GET /diagnostics -> 200 with aggregate ecology/population diagnostics
+      const rDiagUnauth = await handleFetch(
+        new Request("https://ingest.example/diagnostics"),
+        env,
+        () => NOW,
+      );
+      assert.equal(rDiagUnauth.status, 401);
+
+      const rDiag = await handleFetch(
+        new Request("https://ingest.example/diagnostics", {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+        env,
+        () => NOW,
+      );
+      assert.equal(rDiag.status, 200);
+      const diag = (await rDiag.json()) as Record<string, unknown>;
+      assert.equal(diag.event, "diagnostics");
+      assert.equal(
+        (diag.population as Record<string, unknown>).representativeness,
+        "unidentifiable_without_chain_native_frame",
+      );
+    } finally {
+      adapter.close();
+    }
+  });
+
+  it("enforces deterministic stratum quota and max monitored pools cap matching Python", async () => {
+    const { db, adapter } = createTestD1(SCHEMA);
+    try {
+      const D = "D".repeat(32);
+      const E = "E".repeat(32);
+      const F = "F".repeat(32);
+      const rows = [
+        makePool(A, "500"),
+        makePool(B, "600"),
+        makePool(C, "700"),
+        makePool(D, "20000"),
+        makePool(E, "25000"),
+        makePool(F, "30000"),
+      ];
+      await reserveCredit(db, "discovery", "pro", 1, NOW, parseLimits({ DB: db }));
+      const sum = await ingestBatch(
+        db,
+        SLOT_NOW,
+        "discovery",
+        "pro",
+        1,
+        NOW,
+        { data: rows },
+        null,
+        6,
+        2, // stratumQuota=2
+        3, // maxMonitoredPools=3
+      );
+      assert.equal(sum.enrolled, 6);
+      assert.equal(sum.selected, 3);
+      const highSel = await db
+        .prepare("SELECT sum(selected) AS n FROM pools WHERE stratum = 'high'")
+        .first<{ n: number }>();
+      const lowSel = await db
+        .prepare("SELECT sum(selected) AS n FROM pools WHERE stratum = 'low'")
+        .first<{ n: number }>();
+      assert.equal(highSel?.n, 2);
+      assert.equal(lowSel?.n, 1);
     } finally {
       adapter.close();
     }

@@ -25,6 +25,7 @@ import {
   type Limits,
   acquireLease,
   expirePromotionD1,
+  getDiagnosticsReport,
   getHealthReport,
   ingestBatch,
   pruneD1,
@@ -39,6 +40,8 @@ export interface Env extends ApiEnv {
   DR_PER_MINUTE?: string;
   DR_RAW_HOURS?: string;
   DR_DATA_HOURS?: string;
+  DR_STRATUM_QUOTA?: string;
+  DR_MAX_MONITORED_POOLS?: string;
   DR_COLLECTOR_ID?: string;
   DR_R2_ARCHIVE_ENABLED?: string;
   DR_STATUS_TOKEN?: string;
@@ -83,6 +86,14 @@ export function parseLimits(env: Env): Limits {
     perMinute: intSetting(env.DR_PER_MINUTE, 10, 1, 30, "DR_PER_MINUTE"),
     rawHours: intSetting(env.DR_RAW_HOURS, 6, 0, 24, "DR_RAW_HOURS"),
     dataHours: intSetting(env.DR_DATA_HOURS, 24, 1, 24 * 365, "DR_DATA_HOURS"),
+    stratumQuota: intSetting(env.DR_STRATUM_QUOTA, 1, 1, 4, "DR_STRATUM_QUOTA"),
+    maxMonitoredPools: intSetting(
+      env.DR_MAX_MONITORED_POOLS,
+      100,
+      1,
+      500,
+      "DR_MAX_MONITORED_POOLS",
+    ),
   };
 }
 
@@ -183,6 +194,8 @@ export async function runTick(
           result.body,
           expected,
           limits.rawHours,
+          limits.stratumQuota ?? 1,
+          limits.maxMonitoredPools ?? 100,
         );
         completed.add(task);
         logEvent("checkpoint", {
@@ -285,25 +298,40 @@ export async function handleFetch(
   }
 
   const url = new URL(request.url);
-  if (url.pathname !== "/health") {
-    return new Response(JSON.stringify({ error: "not_found" }), {
-      status: 404,
+  const limits = parseLimits(env);
+  const collectorId = (env.DR_COLLECTOR_ID ?? "cloudflare-worker").trim();
+  const r2Enabled = (env.DR_R2_ARCHIVE_ENABLED ?? "0").trim() === "1";
+
+  if (url.pathname === "/health") {
+    const report = await getHealthReport(
+      env.DB,
+      nowFn(),
+      collectorId,
+      limits,
+      r2Enabled,
+    );
+    return new Response(JSON.stringify(report, null, 2), {
+      status: 200,
       headers: securityHeaders,
     });
   }
 
-  const limits = parseLimits(env);
-  const collectorId = (env.DR_COLLECTOR_ID ?? "cloudflare-worker").trim();
-  const r2Enabled = (env.DR_R2_ARCHIVE_ENABLED ?? "0").trim() === "1";
-  const report = await getHealthReport(
-    env.DB,
-    nowFn(),
-    collectorId,
-    limits,
-    r2Enabled,
-  );
-  return new Response(JSON.stringify(report, null, 2), {
-    status: 200,
+  if (url.pathname === "/diagnostics") {
+    const report = await getDiagnosticsReport(
+      env.DB,
+      nowFn(),
+      collectorId,
+      limits,
+      r2Enabled,
+    );
+    return new Response(JSON.stringify(report, null, 2), {
+      status: 200,
+      headers: securityHeaders,
+    });
+  }
+
+  return new Response(JSON.stringify({ error: "not_found" }), {
+    status: 404,
     headers: securityHeaders,
   });
 }

@@ -249,6 +249,24 @@ export function parsePool(row: unknown, received: number): ParsedPool {
   };
 }
 
+export async function selectStratumWinners(
+  slot: number,
+  members: readonly PoolIdentity[],
+  quota: number,
+): Promise<Set<string>> {
+  if (members.length === 0 || quota <= 0) {
+    return new Set();
+  }
+  const scored = await Promise.all(
+    members.map(async (m) => ({
+      pool: m.pool,
+      rank: await rankHex(`${slot}/${m.pool}`),
+    })),
+  );
+  scored.sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0));
+  return new Set(scored.slice(0, Math.min(quota, scored.length)).map((s) => s.pool));
+}
+
 export async function selectStratumWinner(
   slot: number,
   members: readonly PoolIdentity[],
@@ -256,17 +274,8 @@ export async function selectStratumWinner(
   if (members.length === 0) {
     throw new RangeError("Cannot select winner from empty stratum");
   }
-  let bestPool = members[0].pool;
-  let bestRank = await rankHex(`${slot}/${bestPool}`);
-  for (let i = 1; i < members.length; i++) {
-    const candidate = members[i].pool;
-    const candidateRank = await rankHex(`${slot}/${candidate}`);
-    if (candidateRank < bestRank) {
-      bestPool = candidate;
-      bestRank = candidateRank;
-    }
-  }
-  return bestPool;
+  const winners = await selectStratumWinners(slot, members, 1);
+  return [...winners][0];
 }
 
 export function retryDelay(

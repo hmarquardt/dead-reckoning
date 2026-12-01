@@ -10,7 +10,7 @@ import {
   VERSION,
   blockLottery,
   parsePool,
-  selectStratumWinner,
+  selectStratumWinners,
   utcIso,
   zlibCompress,
 } from "./core.ts";
@@ -44,6 +44,8 @@ export interface Limits {
   perMinute: number;
   rawHours: number;
   dataHours: number;
+  stratumQuota?: number;
+  maxMonitoredPools?: number;
 }
 
 export interface LeaseRow {
@@ -320,6 +322,8 @@ export async function ingestBatch(
   body: Record<string, unknown>,
   expected: Set<string> | null,
   rawHours: number,
+  stratumQuota = 1,
+  maxMonitoredPools = 100,
 ): Promise<IngestSummary> {
   const rows = body.data;
   if (!Array.isArray(rows)) {
@@ -437,10 +441,26 @@ export async function ingestBatch(
 
   let enrolled = 0;
   let selectedCount = 0;
-  for (const [stratum, members] of groups.entries()) {
-    const winner = await selectStratumWinner(slot, members);
+  let remainingSlots = 0;
+  if (sample && groups.size > 0) {
+    const activeRow = await db
+      .prepare(
+        "SELECT count(*) AS n FROM pools WHERE selected = 1 AND first_seen >= ?1",
+      )
+      .bind(slot - 96 * 3600)
+      .first<{ n: number }>();
+    const activeSelected = activeRow?.n ?? 0;
+    remainingSlots = Math.max(0, maxMonitoredPools - activeSelected);
+  }
+
+  for (const stratum of [...groups.keys()].sort()) {
+    const members = groups.get(stratum)!;
+    const take = sample ? Math.min(stratumQuota, members.length, remainingSlots) : 0;
+    const winners =
+      take > 0 ? await selectStratumWinners(slot, members, take) : new Set<string>();
+    remainingSlots -= winners.size;
     for (const identity of members) {
-      const isWinner = sample && identity.pool === winner ? 1 : 0;
+      const isWinner = winners.has(identity.pool) ? 1 : 0;
       enrolled += 1;
       selectedCount += isWinner;
       stmts.push(
@@ -753,6 +773,176 @@ export async function getHealthReport(
       data_hours: limits.dataHours,
       r2_archive_enabled: r2ArchiveEnabled,
       ws_coverage_mode: "out_of_band_sampled_only",
+      stratum_quota: limits.stratumQuota ?? 1,
+      max_monitored_pools: limits.maxMonitoredPools ?? 100,
     },
+  };
+}
+
+const CANONICAL_QUOTES: Record<string, string> = {
+  So11111111111111111111111111111111111111112: "native_wrapped_sol",
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "major_stablecoin",
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "major_stablecoin",
+  USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB: "major_stablecoin",
+  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": "major_stablecoin",
+  J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn: "liquid_staking_sol",
+  mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So: "liquid_staking_sol",
+};
+
+export async function getDiagnosticsReport(
+  db: D1Database,
+  now: number,
+  collectorId: string,
+  limits: Limits,
+  r2ArchiveEnabled: boolean,
+): Promise<Record<string, unknown>> {
+  const [
+    health,
+    popRow,
+    dexRes,
+    stratumRes,
+    quoteRes,
+    latestMonitoredRes,
+    completenessRow,
+  ] = await Promise.all([
+    getHealthReport(db, now, collectorId, limits, r2ArchiveEnabled),
+    db
+      .prepare(
+        `SELECT
+           count(*) AS total_pools,
+           count(DISTINCT base) AS distinct_base_mints,
+           count(DISTINCT quote) AS distinct_quote_mints,
+           coalesce(sum(selected), 0) AS selected_pools,
+           count(DISTINCT CASE WHEN selected = 1 THEN base END) AS selected_distinct_mints,
+           coalesce(sum(CASE WHEN pilot = 1 AND selected = 1 THEN 1 ELSE 0 END), 0) AS pilot_selected,
+           round(avg(CASE WHEN created IS NOT NULL THEN first_seen - created END), 1) AS avg_discovery_lag_s,
+           round(max(CASE WHEN created IS NOT NULL THEN first_seen - created END), 1) AS max_discovery_lag_s
+         FROM pools`,
+      )
+      .first<Record<string, number | null>>(),
+    db
+      .prepare(
+        `SELECT dex, count(*) AS discovered,
+                coalesce(sum(selected), 0) AS selected,
+                count(DISTINCT base) AS distinct_mints,
+                round(avg(CASE WHEN created IS NOT NULL THEN first_seen - created END), 1) AS avg_lag_s
+         FROM pools GROUP BY dex ORDER BY discovered DESC`,
+      )
+      .all(),
+    db
+      .prepare(
+        `SELECT stratum, count(*) AS discovered, coalesce(sum(selected), 0) AS selected
+         FROM pools GROUP BY stratum ORDER BY stratum`,
+      )
+      .all(),
+    db
+      .prepare("SELECT quote, count(*) AS pools FROM pools GROUP BY quote")
+      .all<{ quote: string; pools: number }>(),
+    db
+      .prepare(
+        `SELECT p.stratum, o.liquidity, o.volume_h1, o.buys_h1, o.sells_h1,
+                (SELECT count(DISTINCT slot) FROM observations o2 WHERE o2.pool = p.pool AND o2.source = 'snapshot') AS snapshot_slots
+         FROM pools p
+         LEFT JOIN observations o
+           ON o.pool = p.pool
+          AND o.slot = (SELECT max(slot) FROM observations o3 WHERE o3.pool = p.pool)
+          AND o.source = COALESCE(
+                (SELECT 'snapshot' FROM observations o4 WHERE o4.pool = p.pool AND o4.slot = o.slot AND o4.source = 'snapshot' LIMIT 1),
+                o.source
+              )
+         WHERE p.selected = 1`,
+      )
+      .all<{
+        stratum: string;
+        liquidity: number | null;
+        volume_h1: number | null;
+        buys_h1: number | null;
+        sells_h1: number | null;
+        snapshot_slots: number;
+      }>(),
+    db
+      .prepare(
+        `SELECT
+           (SELECT count(DISTINCT slot) FROM checkpoints WHERE task = 'discovery') AS discovery_slots,
+           (SELECT count(*) FROM observations WHERE source = 'snapshot') AS snapshot_rows,
+           (SELECT count(*) FROM gaps) AS gap_rows`,
+      )
+      .first<Record<string, number>>(),
+  ]);
+
+  const quoteClasses: Record<string, number> = {};
+  for (const r of quoteRes.results) {
+    const cls = CANONICAL_QUOTES[r.quote] ?? "exotic_non_canonical";
+    quoteClasses[cls] = (quoteClasses[cls] ?? 0) + r.pools;
+  }
+
+  // Aggregate monitored panel state snapshot (zero raw addresses or individual prices exposed)
+  const panelSummary = {
+    monitored_total: latestMonitoredRes.results.length,
+    unknown_liquidity: 0,
+    below_100_usd: 0,
+    below_1000_usd: 0,
+    active_ge_1000_with_tx: 0,
+    zero_h1_tx: 0,
+    avg_snapshot_slots: 0,
+  };
+  let totalSnaps = 0;
+  for (const r of latestMonitoredRes.results) {
+    totalSnaps += r.snapshot_slots ?? 0;
+    const tx =
+      r.buys_h1 !== null && r.sells_h1 !== null ? r.buys_h1 + r.sells_h1 : null;
+    if (r.liquidity === null) {
+      panelSummary.unknown_liquidity += 1;
+    } else {
+      if (r.liquidity < 100) panelSummary.below_100_usd += 1;
+      if (r.liquidity < 1000) panelSummary.below_1000_usd += 1;
+      if (r.liquidity >= 1000 && tx !== null && tx > 0) {
+        panelSummary.active_ge_1000_with_tx += 1;
+      }
+    }
+    if (tx === 0) panelSummary.zero_h1_tx += 1;
+  }
+  if (latestMonitoredRes.results.length > 0) {
+    panelSummary.avg_snapshot_slots =
+      Math.round((totalSnaps / latestMonitoredRes.results.length) * 100) / 100;
+  }
+
+  const selectedNow = Number(popRow?.selected_pools ?? 0);
+  const batchesNow = Math.max(1, Math.ceil(selectedNow / 20));
+  const projectedDailyCredits = 96 + 6 + 24 + 96 * batchesNow;
+
+  return {
+    at: utcIso(now),
+    event: "diagnostics",
+    collector: collectorId,
+    health: {
+      stale: health.stale,
+      snapshot_stale: health.snapshot_stale,
+      last_observation: health.last_observation,
+      last_snapshot: health.last_snapshot,
+      lease: health.lease,
+      gaps_by_reason: health.gaps_by_reason,
+    },
+    population: {
+      ...(popRow ?? {}),
+      multi_pool_mint_overhead:
+        Number(popRow?.total_pools ?? 0) -
+        Number(popRow?.distinct_base_mints ?? 0),
+      representativeness: "unidentifiable_without_chain_native_frame",
+      dex_representation: dexRes.results,
+      stratum_distribution: stratumRes.results,
+      quote_asset_classes: quoteClasses,
+    },
+    monitored_panel_aggregate: panelSummary,
+    coverage: completenessRow ?? {},
+    credits_and_capacity: {
+      ...(health.credits as Record<string, unknown>),
+      current_batches_per_slot: batchesNow,
+      projected_daily_credits_current_panel: projectedDailyCredits,
+      projected_31d_credits_current_panel: projectedDailyCredits * 31,
+      stratum_quota: limits.stratumQuota ?? 1,
+      max_monitored_pools: limits.maxMonitoredPools ?? 100,
+    },
+    governance: health.governance,
   };
 }
