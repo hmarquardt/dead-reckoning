@@ -1,5 +1,3 @@
-import json
-import time
 from concurrent.futures import ThreadPoolExecutor
 
 import duckdb
@@ -11,80 +9,95 @@ from observatory import export, store
 from observatory.ingest import NET, ingest, parse, tick
 from observatory.stream import persist
 
-A, B, C = (s*32 for s in "ABC")
+A, B, C = (s * 32 for s in "ABC")
 NOW = 1800000000
-SLOT = NOW//900*900
+SLOT = NOW // 900 * 900
 
 
 def pool(address=A, liquidity="100", volume=None):
     def ref(id_):
-        return {"data":{"id":id_}}
-    return {"id":"solana_"+address,"type":"pool",
-            "attributes":{"address":address,"pool_created_at":"2026-01-01T00:00:00Z",
-                          "reserve_in_usd":liquidity, "transactions":{"h1":{"buys":0,"sells":1}},
-                          "volume_usd":{"h1":volume}},
-            "relationships":{"base_token":ref("solana_"+B),"quote_token":ref("solana_"+C),"dex":ref("dex")}}
+        return {"data": {"id": id_}}
+
+    return {
+        "id": "solana_" + address,
+        "type": "pool",
+        "attributes": {
+            "address": address,
+            "pool_created_at": "2026-01-01T00:00:00Z",
+            "reserve_in_usd": liquidity,
+            "transactions": {"h1": {"buys": 0, "sells": 1}},
+            "volume_usd": {"h1": volume},
+        },
+        "relationships": {
+            "base_token": ref("solana_" + B),
+            "quote_token": ref("solana_" + C),
+            "dex": ref("dex"),
+        },
+    }
 
 
 @pytest.fixture
-def db(tmp_path,monkeypatch):
-    monkeypatch.setattr(store,"PRIVATE",tmp_path)
-    monkeypatch.setattr(export,"PRIVATE",tmp_path)
-    monkeypatch.setenv("DR_PROVIDER","public")
-    monkeypatch.delenv("COINGECKO_API_KEY",raising=False)
-    conn = store.connect(tmp_path/"test.db")
+def db(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "PRIVATE", tmp_path)
+    monkeypatch.setattr(export, "PRIVATE", tmp_path)
+    monkeypatch.setenv("DR_PROVIDER", "public")
+    monkeypatch.delenv("COINGECKO_API_KEY", raising=False)
+    conn = store.connect(tmp_path / "test.db")
     yield conn
     conn.close()
 
 
 def frame(db):
-    rows = [pool(A,"0"),pool(B,"500"),pool(C,None)]
-    ingest(db,SLOT,"discovery","public",(1,NOW,{"data":rows+rows[:1]}))
+    rows = [pool(A, "0"), pool(B, "500"), pool(C, None)]
+    ingest(db, SLOT, "discovery", "public", (1, NOW, {"data": rows + rows[:1]}))
 
 
-def scalar(db,sql):
+def scalar(db, sql):
     return db.execute(sql).fetchone()[0]
 
 
 def test_sampling_and_replay(db):
     frame(db)
     frame(db)
-    assert scalar(db,"select count(*) from observations") == 3
-    assert scalar(db,"select sum(selected) from pools") == 2
-    assert scalar(db,"select eligible_n from pools where stratum='low'") == 2
-    assert scalar(db,"select count(*) from pools where stratum='unknown' and selected=1") == 1
-    assert scalar(db,"select count(*) from observations where volume_h1 is null") == 3
+    assert scalar(db, "select count(*) from observations") == 3
+    assert scalar(db, "select sum(selected) from pools") == 2
+    assert scalar(db, "select eligible_n from pools where stratum='low'") == 2
+    assert (
+        scalar(db, "select count(*) from pools where stratum='unknown' and selected=1")
+        == 1
+    )
+    assert scalar(db, "select count(*) from observations where volume_h1 is null") == 3
 
 
-@pytest.mark.parametrize("bad",[-1,"NaN",float("inf"),{},True])
-def test_bad_schema(db,bad):
-    rows = [pool(),pool(B,bad)]
-    ingest(db,SLOT,"discovery","pro",(1,NOW,{"data":rows}))
-    assert scalar(db,"select invalid from checkpoints") == 1
-    assert scalar(db,"select count(*) from observations") == 1
+@pytest.mark.parametrize("bad", [-1, "NaN", float("inf"), {}, True])
+def test_bad_schema(db, bad):
+    rows = [pool(), pool(B, bad)]
+    ingest(db, SLOT, "discovery", "pro", (1, NOW, {"data": rows}))
+    assert scalar(db, "select invalid from checkpoints") == 1
+    assert scalar(db, "select count(*) from observations") == 1
 
 
 def test_identity_and_created_time():
     p = pool()
-    p["id"] = "eth_"+A
+    p["id"] = "eth_" + A
     with pytest.raises(ValueError):
-        parse(p,NOW)
+        parse(p, NOW)
     p = pool()
     p["attributes"]["pool_created_at"] = "2029-01-01T00:00:00Z"
     with pytest.raises(ValueError):
-        parse(p,NOW)
+        parse(p, NOW)
 
 
 def test_recovery_after_partial_write(db):
     db.execute("""CREATE TRIGGER crash BEFORE INSERT ON checkpoints BEGIN
                   SELECT raise(abort,'simulated crash'); END""")
-    with pytest.raises(Exception,match="simulated crash"):
+    with pytest.raises(Exception, match="simulated crash"):
         frame(db)
-    for table in ("pools","raw","observations","checkpoints"):
-        assert scalar(db,"select count(*) from "+table) == 0
+    for table in ("pools", "raw", "observations", "checkpoints"):
+        assert scalar(db, "select count(*) from " + table) == 0
     db.execute("DROP TRIGGER crash")
     frame(db)
-    assert scalar(db,"select count(*) from observations") == 3
+    assert scalar(db, "select count(*) from observations") == 3
 
 
 def test_restart_skips_success_and_retries_unfinished(db):
@@ -96,49 +109,49 @@ def test_restart_skips_success_and_retries_unfinished(db):
             self.db = db
             self.routes = []
 
-        def fetch(self,route,path):
+        def fetch(self, route, path):
             self.routes.append(route)
-            if route=="snapshot" and self.fail:
+            if route == "snapshot" and self.fail:
                 raise transport.FetchError(503)
-            return len(self.routes),NOW,{"data":[pool()]}
+            return len(self.routes), NOW, {"data": [pool()]}
 
     api = Mock()
-    assert not tick(api,NOW)
+    assert not tick(api, NOW)
     api.fail = False
-    assert tick(api,NOW)
-    assert tick(api,NOW)
-    assert api.routes == ["discovery","snapshot","snapshot"]
-    assert scalar(db,"select count(*) from observations") == 2
-    tick(api,NOW+2700)
-    assert scalar(db,"select count(*) from gaps where reason='missed_slots'") == 1
+    assert tick(api, NOW)
+    assert tick(api, NOW)
+    assert api.routes == ["discovery", "snapshot", "snapshot"]
+    assert scalar(db, "select count(*) from observations") == 2
+    tick(api, NOW + 2700)
+    assert scalar(db, "select count(*) from gaps where reason='missed_slots'") == 1
 
 
 def test_missing_is_gap(db):
     frame(db)
-    ingest(db,SLOT,"batch","pro",(2,NOW,{"data":[]}),{A})
-    assert scalar(db,"select missing from checkpoints where task='batch'") == 1
-    assert scalar(db,"select count(*) from observations where source='snapshot'") == 0
+    ingest(db, SLOT, "batch", "pro", (2, NOW, {"data": []}), {A})
+    assert scalar(db, "select missing from checkpoints where task='batch'") == 1
+    assert scalar(db, "select count(*) from observations where source='snapshot'") == 0
 
 
-def test_credit_limits(db,monkeypatch):
-    monkeypatch.setenv("DR_DAILY_CREDITS","2")
-    monkeypatch.setenv("DR_MONTHLY_CREDITS","3")
-    store.reserve(db,"r","pro",2,NOW)
+def test_credit_limits(db, monkeypatch):
+    monkeypatch.setenv("DR_DAILY_CREDITS", "2")
+    monkeypatch.setenv("DR_MONTHLY_CREDITS", "3")
+    store.reserve(db, "r", "pro", 2, NOW)
     with pytest.raises(store.Budget):
-        store.reserve(db,"r","pro",1,NOW)
-    store.reserve(db,"r","pro",1,NOW+86400)
+        store.reserve(db, "r", "pro", 1, NOW)
+    store.reserve(db, "r", "pro", 1, NOW + 86400)
     with pytest.raises(store.Budget):
-        store.reserve(db,"r","pro",1,NOW+2*86400)
-    assert scalar(db,"select sum(credits) from requests") == 3
+        store.reserve(db, "r", "pro", 1, NOW + 2 * 86400)
+    assert scalar(db, "select sum(credits) from requests") == 3
 
 
-def test_concurrent_budget(db,tmp_path,monkeypatch):
-    monkeypatch.setenv("DR_DAILY_CREDITS","1")
+def test_concurrent_budget(db, tmp_path, monkeypatch):
+    monkeypatch.setenv("DR_DAILY_CREDITS", "1")
 
     def spend(_):
-        conn = store.connect(tmp_path/"test.db")
+        conn = store.connect(tmp_path / "test.db")
         try:
-            store.reserve(conn,"request","pro",now=NOW)
+            store.reserve(conn, "request", "pro", now=NOW)
             return 1
         except store.Budget:
             return 0
@@ -146,129 +159,169 @@ def test_concurrent_budget(db,tmp_path,monkeypatch):
             conn.close()
 
     with ThreadPoolExecutor(2) as threads:
-        assert sum(threads.map(spend,range(2))) == 1
+        assert sum(threads.map(spend, range(2))) == 1
 
 
-def test_rate_window_persists(db,monkeypatch):
-    monkeypatch.setenv("DR_PER_MINUTE","1")
-    store.reserve(db,"r","pro",now=NOW)
+def test_rate_window_persists(db, monkeypatch):
+    monkeypatch.setenv("DR_PER_MINUTE", "1")
+    store.reserve(db, "r", "pro", now=NOW)
     with pytest.raises(store.Pacing):
-        store.reserve(db,"r","pro",now=NOW+59)
-    store.reserve(db,"r","pro",now=NOW+60)
+        store.reserve(db, "r", "pro", now=NOW + 59)
+    store.reserve(db, "r", "pro", now=NOW + 60)
 
 
-def test_retry_and_auth_isolation(db,monkeypatch):
+def test_retry_and_auth_isolation(db, monkeypatch):
     calls = []
 
     def server(req):
         calls.append(req)
-        return httpx.Response(503 if len(calls)==1 else 200,json={"data":[]})
-    monkeypatch.setenv("COINGECKO_API_KEY","synthetic")
+        return httpx.Response(503 if len(calls) == 1 else 200, json={"data": []})
+
+    monkeypatch.setenv("COINGECKO_API_KEY", "synthetic")
     api = transport.API(db)
     api.client.close()
     api.client = httpx.Client(transport=httpx.MockTransport(server))
     sleeps = []
-    monkeypatch.setattr(transport.time,"sleep",sleeps.append)
-    api.fetch("r",NET+"/new_pools")
-    assert len(calls)==2 and 1<=sleeps[0]<=2
+    monkeypatch.setattr(transport.time, "sleep", sleeps.append)
+    api.fetch("r", NET + "/new_pools")
+    assert len(calls) == 2 and 1 <= sleeps[0] <= 2
     assert all("x-cg-pro-api-key" not in r.headers for r in calls)
-    assert scalar(db,"select sum(credits) from requests") == 2
+    assert scalar(db, "select sum(credits) from requests") == 2
 
 
 def test_retry_after(db):
     api = transport.API(db)
     api.client.close()
-    api.client = httpx.Client(transport=httpx.MockTransport(
-        lambda _:httpx.Response(429,headers={"Retry-After":"90"})))
-    with pytest.raises(transport.FetchError,match="429"):
-        api.fetch("r",NET+"/new_pools")
-    with pytest.raises(transport.FetchError,match="cooldown"):
-        api.fetch("r",NET+"/new_pools")
-    assert scalar(db,"select sum(credits) from requests") == 1
+    api.client = httpx.Client(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(429, headers={"Retry-After": "90"})
+        )
+    )
+    with pytest.raises(transport.FetchError, match="429"):
+        api.fetch("r", NET + "/new_pools")
+    with pytest.raises(transport.FetchError, match="cooldown"):
+        api.fetch("r", NET + "/new_pools")
+    assert scalar(db, "select sum(credits) from requests") == 1
 
 
 def test_stream_replay(db):
-    msg = {"c":"G2","n":"solana","pa":A,"tx":"synthetic","t":NOW*1000}
+    msg = {"c": "G2", "n": "solana", "pa": A, "tx": "synthetic", "t": NOW * 1000}
     for _ in range(2):
-        assert persist(db,2,"OnchainTrade",A,msg,NOW)
-    assert scalar(db,"select count(*) from stream") == 1
-    assert not persist(db,2,"OnchainPoolStats",A,msg,NOW)
+        assert persist(db, 2, "OnchainTrade", A, msg, NOW)
+    assert scalar(db, "select count(*) from stream") == 1
+    assert not persist(db, 2, "OnchainPoolStats", A, msg, NOW)
 
 
-def test_private_export_and_retention(db,tmp_path):
+def test_private_export_and_retention(db, tmp_path):
     frame(db)
     export.export(db)
     export.export(db)
-    path, = (tmp_path/"parquet").glob("*.parquet")
+    (path,) = (tmp_path / "parquet").glob("*.parquet")
     with duckdb.connect() as analytics:
-        assert analytics.execute("select count(*) from read_parquet(?)",[str(path)]).fetchone()[0] == 3
-    store.prune(db,NOW+25*3600)
+        assert (
+            analytics.execute(
+                "select count(*) from read_parquet(?)", [str(path)]
+            ).fetchone()[0]
+            == 3
+        )
+    store.prune(db, NOW + 25 * 3600)
     assert not path.exists()
-    for table in ("observations","raw","pools","checkpoints"):
-        assert scalar(db,"select count(*) from "+table) == 0
+    for table in ("observations", "raw", "pools", "checkpoints"):
+        assert scalar(db, "select count(*) from " + table) == 0
 
 
 def test_scan_reports_rules_only():
     from ops.scan import findings
-    fake = b"CG-" + b"x"*26
-    assert list(findings("example.py",fake)) == ["CoinGecko credential"]
-    assert "private artifact path" in findings("example.parquet",b"demo")
-    assert not list(findings(".env.example",b"COINGECKO_API_KEY=\nDR_PROVIDER=auto\n"))
+
+    fake = b"CG-" + b"x" * 26
+    assert list(findings("example.py", fake)) == ["CoinGecko credential"]
+    assert "private artifact path" in findings("example.parquet", b"demo")
+    assert not list(findings(".env.example", b"COINGECKO_API_KEY=\nDR_PROVIDER=auto\n"))
 
 
-def test_purge_preserves_meter(db,tmp_path,monkeypatch):
+def test_purge_preserves_meter(db, tmp_path, monkeypatch):
     from observatory import governance
-    monkeypatch.setattr(governance,"PRIVATE",tmp_path)
+
+    monkeypatch.setattr(governance, "PRIVATE", tmp_path)
     frame(db)
-    store.reserve(db,"r","pro",now=NOW)
+    store.reserve(db, "r", "pro", now=NOW)
     export.export(db)
     governance.erase_observations(db)
-    assert scalar(db,"select count(*) from observations") == 0
-    assert scalar(db,"select count(*) from requests") == 1
-    assert not list((tmp_path/"parquet").glob("*"))
+    assert scalar(db, "select count(*) from observations") == 0
+    assert scalar(db, "select count(*) from requests") == 1
+    assert not list((tmp_path / "parquet").glob("*"))
 
 
 def test_nonpilot_sampling(db):
     from observatory.ingest import rank
+
     frame(db)
-    block = SLOT//900//16+1
-    offset = int.from_bytes(rank(str(block))[:4],"big") % 16
-    slot = (block*16+offset)*900
-    members = [pool("D"*32,"0"),pool("E"*32,"500"),pool("F"*32,"1500")]
-    ingest(db,slot,"discovery","pro",(2,slot+5,{"data":members}))
-    assert scalar(db,"select sum(selected) from pools where pilot=0") == 2
-    assert scalar(db,"select max(eligible_n) from pools where pilot=0") == 2
+    block = SLOT // 900 // 16 + 1
+    offset = int.from_bytes(rank(str(block))[:4], "big") % 16
+    slot = (block * 16 + offset) * 900
+    members = [pool("D" * 32, "0"), pool("E" * 32, "500"), pool("F" * 32, "1500")]
+    ingest(db, slot, "discovery", "pro", (2, slot + 5, {"data": members}))
+    assert scalar(db, "select sum(selected) from pools where pilot=0") == 2
+    assert scalar(db, "select max(eligible_n) from pools where pilot=0") == 2
 
 
-def test_expiry_once(db,tmp_path,monkeypatch):
+def test_expiry_once(db, tmp_path, monkeypatch):
     from observatory import governance
-    monkeypatch.setattr(governance,"PRIVATE",tmp_path)
+
+    monkeypatch.setattr(governance, "PRIVATE", tmp_path)
     frame(db)
-    governance.expire_promotion(db,transport.EXPIRY-1)
-    assert scalar(db,"select count(*) from observations") == 3
-    governance.expire_promotion(db,transport.EXPIRY)
-    assert scalar(db,"select count(*) from observations") == 0
+    governance.expire_promotion(db, transport.EXPIRY - 1)
+    assert scalar(db, "select count(*) from observations") == 3
+    governance.expire_promotion(db, transport.EXPIRY)
+    assert scalar(db, "select count(*) from observations") == 0
     frame(db)
-    governance.expire_promotion(db,transport.EXPIRY+1)
-    assert scalar(db,"select count(*) from observations") == 3
+    governance.expire_promotion(db, transport.EXPIRY + 1)
+    assert scalar(db, "select count(*) from observations") == 3
 
 
-def test_expired_promo_routes_to_demo(db,monkeypatch):
-    monkeypatch.setattr(transport.time,"time",lambda:transport.EXPIRY+1)
-    monkeypatch.setenv("COINGECKO_API_KEY","synthetic-pro")
-    monkeypatch.setenv("COINGECKO_DEMO_API_KEY","synthetic-demo")
-    monkeypatch.setenv("DR_PROVIDER","auto")
+def test_expired_promo_routes_to_demo(db, monkeypatch):
+    monkeypatch.setattr(transport.time, "time", lambda: transport.EXPIRY + 1)
+    monkeypatch.setenv("COINGECKO_API_KEY", "synthetic-pro")
+    monkeypatch.setenv("COINGECKO_DEMO_API_KEY", "synthetic-demo")
+    monkeypatch.setenv("DR_PROVIDER", "auto")
     api = transport.API(db)
     assert api.provider == "demo"
     calls = []
 
     def respond(req):
         calls.append(req)
-        return httpx.Response(200,json={"data":[]})
+        return httpx.Response(200, json={"data": []})
 
     api.client.close()
     api.client = httpx.Client(transport=httpx.MockTransport(respond))
-    api.fetch("r",NET+"/new_pools")
+    api.fetch("r", NET + "/new_pools")
     assert calls[0].url.host == "api.coingecko.com"
-    assert calls[0].headers["x-cg-demo-api-key"]=="synthetic-demo"
+    assert calls[0].headers["x-cg-demo-api-key"] == "synthetic-demo"
     assert "x-cg-pro-api-key" not in calls[0].headers
+
+
+def test_reopen_after_killed_writer(tmp_path):
+    import subprocess
+    import sys
+
+    path = tmp_path / "crash.sqlite"
+    # Exit inside an open SQL transaction, after a separately committed reservation.
+    child = """
+import os,sys
+from observatory.store import connect,reserve
+db=connect(sys.argv[1])
+reserve(db,'snapshot','pro')
+db.execute("INSERT INTO gaps VALUES(1,'test','partial',1)")
+os._exit(19)
+"""
+    result = subprocess.run([sys.executable, "-c", child, str(path)], check=False)
+    assert result.returncode == 19
+    reopened = store.connect(path)
+    assert scalar(reopened, "select count(*) from gaps") == 0
+    assert scalar(reopened, "select sum(credits) from requests") == 1
+    frame(reopened)
+    reopened.close()
+    reopened = store.connect(path)
+    frame(reopened)
+    assert scalar(reopened, "select count(*) from observations") == 3
+    reopened.close()

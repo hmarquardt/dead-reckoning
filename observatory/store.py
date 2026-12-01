@@ -1,4 +1,5 @@
 """Private single-host transaction store. All numeric clocks are Unix UTC seconds."""
+
 import json
 import os
 import sqlite3
@@ -45,6 +46,8 @@ def connect(path=None):
     CREATE TABLE IF NOT EXISTS requests (
         id INTEGER PRIMARY KEY, at REAL NOT NULL, provider TEXT, route TEXT, credits INTEGER, status TEXT);
     CREATE INDEX IF NOT EXISTS requests_at ON requests(at);
+    CREATE TABLE IF NOT EXISTS response_meta (
+        request INTEGER PRIMARY KEY, received REAL, http_date TEXT, cache_age TEXT);
     CREATE TABLE IF NOT EXISTS raw (
         request INTEGER PRIMARY KEY, at REAL, body BLOB);
     CREATE TABLE IF NOT EXISTS checkpoints (
@@ -83,37 +86,49 @@ def reserve(db, route, provider, credits=1, now=None):
     daily = setting("DAILY_CREDITS", 1200, 0, 1000000)
     monthly = setting("MONTHLY_CREDITS", 30000, 0, 1000000)
     if provider == "demo":
-        daily,monthly = min(daily,300),min(monthly,8000)
+        daily, monthly = min(daily, 300), min(monthly, 8000)
     rpm = setting("PER_MINUTE", 10, 1, 30)
     with db:
         db.execute("begin immediate")
-        used, today, recent = db.execute("""
+        used, today, recent = db.execute(
+            """
             SELECT coalesce(sum(credits),0),coalesce(sum(credits) FILTER(WHERE at>=?),0),
                    count(*) FILTER(WHERE at>?) FROM requests WHERE at>?
-        """, (midnight, now-60, now-31*86400)).fetchone()
+        """,
+            (midnight, now - 60, now - 31 * 86400),
+        ).fetchone()
         if used + credits > monthly or today + credits > daily:
             raise Budget("Local allocation exhausted")
         if recent >= rpm:
             raise Pacing("Local minute limit")
-        return db.execute("INSERT INTO requests(at,provider,route,credits,status) VALUES(?,?,?,?,?)",
-                          (now, provider, route, credits, "reserved")).lastrowid
+        return db.execute(
+            "INSERT INTO requests(at,provider,route,credits,status) VALUES(?,?,?,?,?)",
+            (now, provider, route, credits, "reserved"),
+        ).lastrowid
 
 
 def prune(db, now):
-    raw_cut = now - setting("RAW_HOURS", 6, 0, 24)*3600
-    cut = now - setting("DATA_HOURS", 24, 1, 24*365)*3600
+    raw_cut = now - setting("RAW_HOURS", 6, 0, 24) * 3600
+    cut = now - setting("DATA_HOURS", 24, 1, 24 * 365) * 3600
     with db:
         for table, column, limit in [
-            ("raw", "at", raw_cut), ("stream", "received", min(now, max(cut,raw_cut))),
-            ("observations", "received", cut), ("pools", "first_seen", cut),
-            ("checkpoints", "received", cut), ("gaps", "slot", cut),
-            ("requests", "at", now-32*86400),
+            ("raw", "at", raw_cut),
+            ("stream", "received", min(now, max(cut, raw_cut))),
+            ("response_meta", "received", cut),
+            ("observations", "received", cut),
+            ("pools", "first_seen", cut),
+            ("checkpoints", "received", cut),
+            ("gaps", "slot", cut),
+            ("requests", "at", now - 32 * 86400),
         ]:
             db.execute(f"DELETE FROM {table} WHERE {column} < ?", (limit,))
     db.execute("pragma wal_checkpoint(truncate)")
     # Exports are daily partitions named for their earliest possible timestamp.
     for tmp in (PRIVATE / "parquet").glob("*.partial"):
         tmp.unlink()
+    for logfile in PRIVATE.glob("*.log"):
+        if logfile.stat().st_size > 2_000_000:
+            logfile.write_bytes(b"")
     for audit in PRIVATE.glob("audit-*.json"):
         if audit.stat().st_mtime < cut:
             audit.unlink()
