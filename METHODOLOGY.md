@@ -52,9 +52,12 @@ Every snapshot stores independent boolean flags and a human-readable `explanatio
 - **Recurrent vs first-event distinction:** Recurrent lifecycle transitions (including `dormant -> reviving`) are estimated separately via `transition_matrix()` with exact Wilson 95% CIs rather than conflated with first-event survival.
 - **Concentration & migration proxies:** Liquidity and transaction concentration use HHI, effective `N`, top-k shares, and Gini across both pools and deduplicated mints. Multi-pool same-mint USD co-movements (`>=50%` loss in pool A, `>=50%` of loss gained in pool B, `>=80%` combined retention over 6h) are explicitly labeled **`co_movement_proxy`** — never directly observed onchain capital transfers.
 
-## 5. Proof of Signal forecasting contract
+## 5. Proof of Signal forecasting, independent evidence & correlated evaluation (Phase 2)
 
-Point-in-time feature extraction, targets (`liquidity_drop_50`, `inactivity_persists`, `participation_up`, `participation_down`, `distress`, `revival`, `active`), horizons (`1h`, `6h`, `24h`, `72h`), retention resolvability, canonical commitment/reveal digests, and proper scoring rules are specified in [FORECAST_PROTOCOL.md](FORECAST_PROTOCOL.md).
+- **Scientific readiness audit (2026-12-01, 240 discovered pools / 8 monitored pools):** Confirmed heavy launchpad concentration (`pump-fun` = `185/240` = `77.1%` of page-1 discoveries) and rapid early activity decay (`8/8` monitored pools reached zero `h1` transactions within 2.5 hours). Under 24h CoinGecko retention, **both 24h and 72h licensed horizons are strictly disqualified (`unavailable_retention_exceeded`)** after accounting for 1h feature lookback, 20m settlement tolerance, and 15m cron scheduling.
+- **Independent chain-native evidence (`INDEPENDENT_EVIDENCE.md`):** Direct Solana Mainnet PumpSwap AMM observations (`pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA`, `finalized` commitment) provide an independent longitudinal frame storing native token vault balances (`quote_vault_amount`, `base_vault_amount`, `lp_supply`) without mislabeling native reserves as USD.
+- **Correlated-observation scoring (`observatory/evaluation.py`):** Overlapping horizons, repeated observations of the same pool, and multiple pools sharing a `base_mint` are **never** treated as independent samples. Forecast leaderboards use proper scoring rules (Brier score, clipped log loss, Murphy reliability/resolution/uncertainty decomposition), cluster-level bootstrap 95% CIs grouped by `base_mint`, and matched-case pairwise comparisons with minimum sample-size (`n >= 20`) and population-overlap (`>= 80%`) guards.
+- Full protocol details are in [FORECAST_PROTOCOL.md](FORECAST_PROTOCOL.md), [MODEL_REGISTRY.md](MODEL_REGISTRY.md), [INDEPENDENT_EVIDENCE.md](INDEPENDENT_EVIDENCE.md), and [ATTESTATION_PROTOCOL.md](ATTESTATION_PROTOCOL.md).
 
 ## Research basis
 

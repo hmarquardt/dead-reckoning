@@ -37,13 +37,26 @@ Account `<cloudflare-account-id>` runs an existing **Workers Paid** subscription
 
 Live measured footprint after 9 slots (`200` pools, `248` observations, `328 kB` D1 DB, Worker `45.75 KiB` / `12.29 KiB` gzip, `1 ms` startup):
 
-| Cloudflare resource | Paid plan monthly inclusion | Pilot (`P=8`) | Phase 1 target (`P=100`, 15m) | Bounded `P=500` (60m) | Incremental cost |
+| Cloudflare resource | Paid plan monthly inclusion | Ingest Pilot (`P=8`) | Ingest Phase 1 target (`P=100`, 15m) | Independent Forecast Worker (`dead-reckoning-forecast`) | Combined Incremental Cost |
 |---|---|---|---|---|---|
-| Worker invocations | 10,000,000 | ~3,900 (0.04%) | ~3,900 (0.04%) | ~3,900 (0.04%) | **$0.00 / mo** |
-| Worker CPU time | 30,000,000 ms | ~15,000 ms (0.05%) | ~40,000 ms (0.13%) | ~100,000 ms (0.33%) | **$0.00 / mo** |
-| D1 rows written | 50,000,000 | ~375,000 (0.75%) | ~1,320,000 (2.64%) | ~1,620,000 (3.24%) | **$0.00 / mo** |
-| D1 rows read | 25,000,000,000 | ~5,000,000 (0.02%) | ~15,000,000 (0.06%) | ~30,000,000 (0.12%) | **$0.00 / mo** |
-| D1 storage (24h rolling) | 5 GB total | <1.5 MB (0.03%) | ~2.7 MB (0.05%) | ~6.2 MB (0.12%) | **$0.00 / mo** |
+| Worker invocations | 10,000,000 | ~3,900 (0.04%) | ~3,900 (0.04%) | ~3,200 (0.03%) | **$0.00 / mo** |
+| Worker CPU time | 30,000,000 ms | ~15,000 ms (0.05%) | ~40,000 ms (0.13%) | ~18,000 ms (0.06%) | **$0.00 / mo** |
+| D1 rows written | 50,000,000 | ~375,000 (0.75%) | ~1,320,000 (2.64%) | ~220,000 (0.44%) | **$0.00 / mo** |
+| D1 rows read | 25,000,000,000 | ~5,000,000 (0.02%) | ~15,000,000 (0.06%) | ~2,500,000 (0.01%) | **$0.00 / mo** |
+| D1 storage | 5 GB total | <1.5 MB (0.03%) | ~2.7 MB (0.05%) | <5 MB (0.10%) | **$0.00 / mo** |
 | R2 storage (gated) | 10 GB-mo free | 0 bytes | 0 bytes | 0 bytes | **$0.00 / mo** |
 
-**Projected incremental Cloudflare infrastructure cost across all evaluated scenarios: $0.00/month.**
+## 4. Phase 2 Proof of Signal, Solana RPC & AI inference economics
+
+| External cost surface | Phase 2 configuration | Hard cap / safeguard | Projected spend |
+|---|---|---|---|
+| **Solana Mainnet RPC** (`api.mainnet-beta.solana.com`) | Direct PumpSwap AMM collector (`dead-reckoning-forecast`) | `DR_MAX_RPC_CALLS_PER_TICK="12"` (`<= 1,152` calls/day), `DR_MAX_POOLS_TRACKED="20"` | **$0.00 / mo** |
+| **Solana Devnet Attestation** (`api.devnet.solana.com`) | Offline signed Memo v2 + Devnet-only submission (`ops/solana_memo.mjs`) | Mainnet hard-blocked (`PermissionError`); zero mainnet SOL fees | **$0.00 / mo** |
+| **Tier 1 & Tier 2 Forecasters** | Deterministic baselines, EWMA, logistic regression, KM survival | In-process CPU only | **$0.00 / mo** |
+| **Tier 3 AI Agent Inference** (OpenAI, Gemini, Anthropic, DeepSeek) | Provider-agnostic adapters implemented & offline-tested | `DR_AI_BUDGET_USD_DAY="0"` in production; `daily_budget_usd` cap in Python converts over-budget calls to `daily_inference_budget_exhausted` abstentions | **$0.00 / mo** (until budget approved) |
+
+Illustrative reference unit cost if Tier 3 zero-shot AI inference is later enabled on `independently_sourced_evidence` (~450 input tokens + ~40 output tokens per challenge):
+- Low-cost tier (e.g., `gpt-4o-mini`, `gemini-2.5-flash`, `deepseek-chat`): `~$0.0001–$0.0002` per forecast (`~$0.05–$0.10/day` for 20 challenges × 24 hourly rounds).
+- Mid tier (e.g., `claude-haiku-4-5`): `~$0.0006` per forecast (`~$0.29/day` for 480 forecasts/day).
+
+**Total projected incremental Phase 2 infrastructure, RPC, chain, and AI cost: $0.00/month.**

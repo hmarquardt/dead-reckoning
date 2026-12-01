@@ -2,12 +2,21 @@
 
 ## Production architecture overview
 
-Authoritative 15-minute REST ingestion runs autonomously on Cloudflare:
-- **Worker:** `dead-reckoning-ingest` (`worker/`, TypeScript/V8, Cron Trigger `*/15 * * * *` UTC)
-- **Database:** Cloudflare D1 `dead-reckoning-ingest` (`<d1-ingest-database-id>`, region `ENAM`)
-- **Secrets (Wrangler encrypted):** `COINGECKO_API_KEY`, `DR_STATUS_TOKEN` (local copy stored mode `0600` in `.private/worker-status.token`)
-- **Protected health endpoint:** `GET https://<private-ingest-worker>.workers.dev/health` (requires `Authorization: Bearer <DR_STATUS_TOKEN>`; returns `401` + `X-Robots-Tag: noindex, nofollow` otherwise; never attached to `deadreckoning.elasticbanana.com`)
-- **Local macOS `launchd` (`com.elasticbanana.dead-reckoning`):** Retained disabled on disk as a fenced rollback standby.
+Dead Reckoning runs **two physically isolated private Cloudflare Workers**, both on `*/15 * * * *` UTC cron triggers and neither attached to the future public domain `deadreckoning.elasticbanana.com`:
+
+1. **Licensed CoinGecko Ingestion (`worker/`):**
+   - **Worker:** `dead-reckoning-ingest` (`worker/`, TypeScript/V8, Cron Trigger `*/15 * * * *` UTC)
+   - **Database:** Cloudflare D1 `dead-reckoning-ingest` (`<d1-ingest-database-id>`, region `ENAM`)
+   - **Secrets (Wrangler encrypted):** `COINGECKO_API_KEY`, `DR_STATUS_TOKEN` (local copy mode `0600` in `.private/worker-status.token`)
+   - **Protected status endpoints:** `GET https://<private-ingest-worker>.workers.dev/health` and `/diagnostics` (`Authorization: Bearer <DR_STATUS_TOKEN>`)
+   - **Local macOS `launchd` (`com.elasticbanana.dead-reckoning`):** Retained disabled on disk as a fenced rollback standby.
+
+2. **Independent Solana Evidence & Proof of Signal Forecasting (`forecast-worker/`):**
+   - **Worker:** `dead-reckoning-forecast` (`forecast-worker/`, TypeScript/V8, Cron Trigger `*/15 * * * *` UTC)
+   - **Database:** Dedicated Cloudflare D1 `dead-reckoning-forecast` (`<d1-forecast-database-id>`, region `ENAM`) — **zero CoinGecko bindings or secrets**
+   - **Secrets (Wrangler encrypted):** `DR_FORECAST_TOKEN` (local copy mode `0600` in `.private/forecast-status.token`)
+   - **Protected status endpoints:** `GET https://<private-forecast-worker>.workers.dev/health` and `/diagnostics` (`Authorization: Bearer <DR_FORECAST_TOKEN>`)
+   - **Safety switches (`forecast-worker/wrangler.jsonc`):** `DR_KILL_SWITCH="0"` (set `"1"` and deploy to halt immediately), `DR_ALLOW_LICENSED_FORECASTING="0"`, `DR_AI_BUDGET_USD_DAY="0"`, `DR_MAX_RPC_CALLS_PER_TICK="12"`, `DR_MAX_POOLS_TRACKED="20"`, `DR_MAX_CHALLENGES_PER_ROUND="10"`.
 
 ## Configuration variables
 
@@ -68,21 +77,47 @@ Monitor these health indicators:
 ## Deploying Worker updates and rotating secrets
 
 ```sh
-# 1. Run full offline test suites (TypeScript + Python + cross-language parity)
-(cd worker && npm run typecheck && npm test)
+# 1. Run full offline test suites (Python + both TypeScript Workers + lint + secret scan)
 uv run --locked pytest -v
+(cd worker && npm run typecheck && npm test)
+(cd forecast-worker && npm run typecheck && npm test)
 uvx --offline ruff check .
 python3 ops/scan.py --history
 
-# 2. Apply any new D1 migrations before deploying Worker code
+# 2. Licensed ingestion Worker (dead-reckoning-ingest)
 (cd worker && npx --no-install wrangler d1 migrations apply dead-reckoning-ingest --remote)
-
-# 3. Deploy ingestion Worker
 (cd worker && npx --no-install wrangler deploy)
-
-# 4. Rotate secrets (never pass secret values as CLI arguments; read via stdin)
 (cd worker && npx --no-install wrangler secret put COINGECKO_API_KEY)
 (cd worker && npx --no-install wrangler secret put DR_STATUS_TOKEN)
+
+# 3. Independent forecasting Worker (dead-reckoning-forecast)
+(cd forecast-worker && npx --no-install wrangler d1 migrations apply dead-reckoning-forecast --remote)
+(cd forecast-worker && npx --no-install wrangler deploy)
+(cd forecast-worker && npx --no-install wrangler secret put DR_FORECAST_TOKEN)
+```
+
+### Monitoring `dead-reckoning-forecast` and running local Phase 2 tools
+
+```sh
+# Protected /diagnostics on dead-reckoning-forecast
+uv run --locked python -c '
+import httpx
+from pathlib import Path
+tok = Path(".private/forecast-status.token").read_text().strip()
+r = httpx.get("https://<private-forecast-worker>.workers.dev/diagnostics",
+              headers={"Authorization": f"Bearer {tok}"}, timeout=15)
+print(r.status_code); print(r.text)
+'
+
+# Live Worker logs & D1 metrics for forecast worker
+(cd forecast-worker && npx --no-install wrangler tail dead-reckoning-forecast)
+(cd forecast-worker && npx --no-install wrangler d1 info dead-reckoning-forecast)
+
+# Local independent Solana Mainnet PumpSwap pilot (writes to .private/independent.sqlite)
+uv run --locked python -m observatory.solana_pilot run
+
+# Local offline Ed25519 Solana Memo v2 build & signature self-check (Devnet-only keypair)
+node ops/solana_memo.mjs build-offline .private/devnet-signer.json "DR1|demo|1|0000000000000000000000000000000000000000000000000000000000000000|1800000000"
 ```
 
 ## Controlled cutover and state verification

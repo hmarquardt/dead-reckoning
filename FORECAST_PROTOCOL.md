@@ -1,56 +1,78 @@
-# Proof of Signal — Forecast Protocol v1.0 (Phase 1)
+# Proof of Signal — Forecast Protocol v2.0 (Phase 2)
 
-This specification freezes the point-in-time feature contract, forecast targets, horizons, eligibility rules, resolution semantics, censoring rules, commitment envelope, and scoring rules for Dead Reckoning's Proof of Signal engine (`observatory/features.py` and `observatory/forecast.py`). Production AI inference and Solana devnet/mainnet attestations are deferred to Phase 2.
+This specification governs the point-in-time feature contract, forecast targets, horizons, retention-resolvability guards, fair competition protocol, immutable commitment & Merkle attestation envelope, idempotent resolution semantics, and correlated-observation evaluation rules for Dead Reckoning's Proof of Signal engine (`observatory/features.py`, `observatory/forecast.py`, `observatory/models.py`, `observatory/competition.py`, `observatory/evaluation.py`, `observatory/attestation.py`, and `forecast-worker/`).
 
-## 1. Point-in-time feature contract (`features/v1.0`)
+## 1. Point-in-time feature contract (`features/v1.0` & `evidence/v1.0`)
 
 Every forecast challenge specifies an exact UTC epoch second `origin_utc` (`t`).
-- **Strict receipt-time cutoff:** `cutoff = origin_utc - 120` (2 minutes prior to `t`). Feature construction (`build_point_in_time_features`) filters strictly on `observation.received <= cutoff` and `pool.first_discovered_at <= cutoff`. Slot timestamps are never trusted as availability clocks; backfilled rows and late-arriving observations are invisible until receipt.
-- **Origin freshness bound:** The latest valid observation for the pool must satisfy `cutoff - 1200 <= latest.received <= cutoff` (20-minute tolerance). Stale or missing pools are excluded (`ineligible_at_origin`).
-- **Frozen feature schema (`PointInTimeFeatureVector`, `features/v1.0`):**
-  - Identity & structure: `dex_family`, `quote_asset_class`, `mint_known_pool_count` (as of cutoff), `age_since_discovery_s`, `age_since_pool_creation_s` (nullable).
-  - Current snapshot: `liquidity_usd`, `log1p_liquidity`, `price_usd`, `volume_h1_usd`, `buys_h1`, `sells_h1`, `tx_h1`, `buy_ratio_h1`.
-  - Covered trajectories: `liquidity_ratio_1h`, `liquidity_ratio_6h`, `liquidity_drawdown_6h`, `tx_ratio_1h`, `consecutive_zero_tx_slots`, `coverage_ratio_1h`, `coverage_ratio_6h`.
-  - Lifecycle state as of cutoff: `lifecycle_state` (`lifecycle/v1.1`).
+- **Strict receipt-time cutoff:** `cutoff = origin_utc - 120` (2 minutes prior to `t`) in batch mode, or `received <= cutoff_utc <= decision_utc <= deadline_utc < origin_utc` in autonomous Worker rounds. Feature construction (`build_point_in_time_features`) filters strictly on `observation.received <= cutoff` and `pool.first_discovered_at <= cutoff`. Slot timestamps are never trusted as availability clocks.
+- **Origin freshness bound:** The latest valid observation must satisfy `cutoff - 1200 <= latest.received <= cutoff` (20-minute tolerance). Stale or missing subjects are marked `ineligible_at_origin`.
+- **Identical frozen `EvidencePacket` (`evidence/v1.0`):** Before any model executes in a round, `register_round()` freezes a canonical JSON `EvidencePacket` per challenge and computes its SHA-256 `evidence_hash`. Every competing model (Tier 1, Tier 2, Tier 3) receives the exact same packet and records `evidence_hash` alongside its immutable prediction.
 
-## 2. Horizons and retention-resolvability matrix
+## 2. Horizons and strict retention-resolvability matrix (Section 2.0 audit)
 
-| Horizon (`H`) | Expected slots (`15m`) | Resolvable under 24h working cache? | Phase 2 priority |
-|---|---|---|---|
-| **1 hour** | 4 | **Yes** (`H + 2h <= 24h`, full margin) | Primary (immediate live rounds) |
-| **6 hours** | 24 | **Yes** (`H + 2h <= 24h`, full margin) | Primary (immediate live rounds) |
-| **24 hours** | 96 | **Borderline** (must settle immediately upon maturity before 24h prune) | Conditional (prefer extended retention) |
-| **72 hours** | 288 | **Blocked (`unavailable_retention_exceeded`)** | Deferred until written CoinGecko archive permission or independent onchain frame |
+Phase 2 Section 2.0 tightened `retention_resolvability(horizon_hours, retention_hours=24, feature_lookback_hours=1, settlement_margin_hours=1)` to require:
 
-`retention_resolvability(horizon_hours, retention_hours=24)` programmatically prevents issuing unresolvable challenges under active governance bounds.
+`horizon_hours + feature_lookback_hours + settlement_margin_hours <= retention_hours` (`H + 2h <= retention_hours`).
 
-## 3. Forecast targets, eligibility, and resolution rules
+Under CoinGecko's 24-hour normalized working-cache limit, accounting for 1h feature lookback, 20-minute receipt tolerance, and 15-minute cron execution delay, **both 24-hour and 72-hour licensed market targets are strictly disqualified (`unavailable_retention_exceeded`)**. Only `independently_sourced_evidence` (direct Solana PumpSwap observations) supports 24h and 72h horizons without waiting for CoinGecko archive rights.
 
-All targets use `RECEIPT_TOLERANCE_SECONDS = 1200` (20-minute receipt tolerance). Negative ever-event labels (`outcome = 0`) strictly require **100% continuous non-null coverage** across `(origin_slot, horizon_slot]` with no inter-receipt gap `> 20 min`; any missing slot yields `status = "censored_incomplete_coverage"` (`outcome = None`) rather than assuming non-occurrence.
+| Horizon (`H`) | Expected slots (`15m`) | Licensed CoinGecko (24h TTL) | Independent Solana (`independently_sourced_evidence`) | Phase 2 priority |
+|---|---|---|---|---|
+| **1 hour** | 4 | **Resolvable** (`3h <= 24h`) | **Resolvable** (active autonomously) | **Primary** |
+| **6 hours** | 24 | **Resolvable** (`8h <= 24h`) | **Resolvable** | **Primary** |
+| **24 hours** | 96 | **Blocked (`unavailable_retention_exceeded`)** (`26h > 24h`) | **Resolvable** | Independent only until CoinGecko archive grant |
+| **72 hours** | 288 | **Blocked (`unavailable_retention_exceeded`)** (`74h > 24h`) | **Resolvable** | Independent only until CoinGecko archive grant |
 
-| Target ID | Eligibility at `origin_utc` (`t`) | Positive outcome (`1`) | Negative outcome (`0`) |
-|---|---|---|---|
-| `liquidity_drop_50` | Fresh pre-cutoff obs with `liquidity > 0` | Any valid obs in `(t, t+H]` has `liquidity < 0.5 * L_0` | All `4H` covered slots have non-null `liquidity >= 0.5 * L_0` |
-| `inactivity_persists` | Fresh pre-cutoff obs with non-null `tx_h1`, `volume_h1` | Continuous `tx_h1 = 0` and `volume_h1 = 0` across `min(4H, 24)` consecutive covered slots in `(t, t+H]` | Full non-null coverage across `(t, t+H]` without reaching streak threshold |
-| `participation_up` | Fresh pre-cutoff obs with non-null `tx_h1` (`T_0`) | First valid obs on/after `t+H` (within 20m) has `tx_h1 >= max(2 * T_0, T_0 + 10)` | Horizon obs valid and below threshold |
-| `participation_down` | Fresh pre-cutoff obs with `tx_h1 >= 4` (`T_0`) | First valid obs on/after `t+H` (within 20m) has `tx_h1 <= 0.5 * T_0` | Horizon obs valid and above threshold |
-| `distress` | Fresh pre-cutoff obs NOT in `liquidity_distressed` (`lifecycle/v1.1`) | Pool enters `liquidity_distressed` at any slot in `(t, t+H]` | Full coverage across `(t, t+H]` without entering `liquidity_distressed` |
-| `revival` | Pool confirmed `dormant` or `operationally_collapsed` at `t` | Pool reaches `reviving` (1h covered `L >= $1,000`, `tx_h1 > 0`) in `(t, t+H]` | Full coverage across `(t, t+H]` without revival |
-| `active` | Fresh pre-cutoff obs | First valid obs on/after `t+H` (within 20m) has `L >= $1,000` and `tx_h1 > 0` | Horizon obs valid and not active |
+## 3. Forecast targets: independent chain-native vs. licensed market
 
-## 4. Immutable commitment & reveal contract
+All targets enforce `RECEIPT_TOLERANCE_SECONDS = 1200` (20-minute receipt tolerance). Negative ever-event labels (`outcome = 0`) strictly require **100% continuous non-null coverage** (`4 * H` slots); incomplete coverage resolves as `censored_incomplete_coverage` (`outcome = None`).
 
-Implemented in `observatory/forecast.py` (`Challenge`, `ModelAdapter`, `commitment`, `verify_reveal`):
-- Every model adapter implements `predict(challenge, features) -> int | None`, returning calibrated probability in integer millionths (`0..1_000_000`) or `None` (explicit abstention).
-- The canonical envelope contains **only model-owned metadata and the prediction** (`schema: "forecast/1"`, `challenge_id`, `origin_utc`, `horizon_hours`, `target`, `model`, `probability_ppm`, `nonce` [256-bit lowercase hex], `sequence`, `decision_utc` in `[cutoff, origin_utc)`). **Zero raw market values or hashes of licensed provider data enter the envelope.**
-- Digest: `SHA-256(b"dead-reckoning/forecast/v1\x00" || canonical_ascii_json)`.
-- Verification uses constant-time comparison (`hmac.compare_digest`). Any modification to probability, model revision, horizon, target, or timestamp invalidates the digest.
+### 3.1 Independent Solana chain-native targets (`INDEPENDENT_TARGETS` — active in `dead-reckoning-forecast`)
 
-## 5. Evaluation, scoring, and model training governance
+| Target ID | Provenance | Eligibility at `origin_utc` | Positive (`1`) | Negative (`0`) |
+|---|---|---|---|---|
+| `quote_reserve_drop_50` | `independently_sourced_evidence` | Pre-cutoff finalized snapshot with native `quote_vault_amount > 0` | Any finalized snapshot in `(origin_slot, end_slot]` has `quote_vault_amount < 0.5 * q0` | All `4H` slots covered with `quote_vault_amount >= 0.5 * q0` |
+| `swap_activity_persists` | `independently_sourced_evidence` | Valid pre-cutoff finalized snapshot | `sum(swap_count) > 0` across `(origin_slot, end_slot]` | All `4H` slots covered with `sum(swap_count) == 0` |
+| `lp_supply_change` | `independently_sourced_evidence` | Pre-cutoff finalized snapshot with non-null `lp_supply` | Any snapshot in `(origin_slot, end_slot]` has `lp_supply != lp0` | All `4H` slots covered with constant `lp_supply` |
 
-- **No training on licensed data without permission:** Until CoinGecko confirms Question #3 in [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), all statistical model fitting, walk-forward calibration, and unit tests run strictly on synthetic fixtures or independently sourced onchain data.
-- **Proper scoring rules (`observatory/forecast.py`):**
-  - **Brier score:** mean squared error over `probability_ppm / 1_000_000` vs binary outcome.
-  - **Clipped log loss:** negative log-likelihood clipped strictly to `[1e-6, 1 - 1e-6]`.
-  - Report per target and horizon alongside coverage fraction, abstention rate, censored count, and paired mint/block bootstrap confidence intervals against training-only stratum prevalence, persistence, and discrete-time logistic hazard baselines.
-- **Phase 2 Solana anchoring:** Batch commitment roots (or single digests) + protocol version + round ID will be anchored via Solana Memo (`devnet` first) using a dedicated signer and verified independently via finalized RPC `blockTime < origin_utc`.
+### 3.2 Market ecology targets (`MARKET_TARGETS` — governed by CoinGecko licensing)
+
+| Target ID | Phase 2.0 audit priority | Notes |
+|---|---|---|
+| `liquidity_drop_50` | **Primary** | Core liquidity shock target (`L < 0.5 * L_0`) |
+| `inactivity_persists` | **Primary** | Continuous `tx_h1 = 0` & `volume_h1 = 0` streak |
+| `distress` | **Primary** | Entry into `liquidity_distressed` (`lifecycle/v1.1`) |
+| `participation_up` / `participation_down` | **Secondary** | Asymmetric trade-count expansion / contraction |
+| `revival` | **Conditional** | Informative only once cohorts mature past `>=6h` continuous dormancy |
+| `active` | **`redundant_overlap`** | Retained for Phase 0 compatibility; overlaps heavily with `NOT distress AND NOT inactivity_persists` |
+
+## 4. Fair competition & immutable first-write protocol (`observatory/competition.py`)
+
+- **Pre-registration:** `register_round()` persists round metadata and frozen `forecast_challenges` before any model runs; licensed rounds with unresolvable horizons raise `PermissionError`.
+- **Deadline enforcement:** `run_competition_round()` rejects any submission with `decision_utc >= origin_utc`.
+- **First-write immutability:** `forecast_records` uses `PRIMARY KEY (challenge_id, model_id)` with `INSERT OR IGNORE` — prior forecasts can never be silently overwritten or deleted.
+- **Strict probability & abstention handling:** Probabilities must be integers in `[0, 1_000_000]` or `None` with an explicit `abstain_reason` (e.g., `daily_inference_budget_exhausted`, `missing_DEEPSEEK_API_KEY`, `provider_http_429`, `empty_risk_set_at_age`).
+- **Economics & budgets:** Every record stores `latency_ms`, `input_tokens`, `output_tokens`, and `cost_usd`; daily USD budget limits convert excess AI calls into explicit abstentions.
+
+## 5. Transactional, idempotent resolution (`resolve_pending_challenges`)
+
+`resolve_pending_challenges()` and `resolveMaturedIndependentChallenges()` settle matured challenges once (`INSERT OR IGNORE` on `forecast_resolutions.challenge_id`), distinguishing:
+- `resolved_positive` (`outcome = 1`)
+- `resolved_negative` (`outcome = 0`)
+- `censored_incomplete_coverage` (`outcome = None`)
+- `ineligible_at_origin` (`outcome = None`)
+- `retention_blocked` (`outcome = None`)
+- Pending immature challenges remain unsettled until `origin_utc + horizon_hours * 3600 + 1200 <= now`.
+
+## 6. Correlated-observation evaluation & matched-case leaderboards (`observatory/evaluation.py`)
+
+Raw classification accuracy is **never** used as the primary ranking metric.
+- **Proper scoring rules:** Brier score and clipped log loss (`[1e-6, 1 - 1e-6]`), plus exact **Murphy (1973) Brier decomposition** (`Brier = Reliability - Resolution + Uncertainty + within_bin_residual`) with calibration curves and Wilson CIs.
+- **Cluster-level uncertainty:** 95% confidence intervals via **cluster-level bootstrap** (`cluster_bootstrap_ci`, resampling whole `base_mint` / `cluster_id` groups) to prevent inflating effective sample size across correlated pools or overlapping forecast horizons.
+- **Matched-case pairwise comparisons (`compare_models_matched`):** Compares models strictly over the exact intersection of resolved non-abstaining challenges, requiring `matched_n >= min_sample_size` (default `20`) and `population_overlap_ratio >= 0.80` before marking `qualified_ranking = True`.
+- **Economic efficiency:** Reports mean/p95 latency, total cost, cost per forecast, cost per resolved forecast, and incremental Brier skill per USD.
+
+## 7. Cryptographic commitment & Solana attestation
+
+Every forecast record generates a salted SHA-256 `forecast/1` commitment digest; rounds are batched into domain-separated Merkle trees (`0x00`/`0x01`) with compact Solana Memo v2 payloads (`DR1|<round>|<count>|<root>|<deadline>`). See [ATTESTATION_PROTOCOL.md](ATTESTATION_PROTOCOL.md) and [MODEL_REGISTRY.md](MODEL_REGISTRY.md).
