@@ -32,3 +32,4 @@ backups/
 node_modules/
 .dev.vars
 .dev.vars.*
+wrangler.local.jsonc

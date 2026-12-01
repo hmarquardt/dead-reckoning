@@ -1165,26 +1165,36 @@ def main(argv: list[str] | None = None) -> int:
     ingest_diag = None
     forecast_diag = None
     if args.fetch_live:
+        import os
+
         import httpx
 
         from .store import PRIVATE
 
-        for name, url, tok_file in [
-            (
-                "ingest",
-                "https://<private-ingest-worker>.workers.dev/diagnostics",
-                PRIVATE / "worker-status.token",
-            ),
-            (
-                "forecast",
-                "https://<private-forecast-worker>.workers.dev/diagnostics",
-                PRIVATE / "forecast-status.token",
-            ),
+        endpoints: dict[str, str] = {}
+        ep_file = PRIVATE / "worker-endpoints.json"
+        if ep_file.exists():
+            endpoints = json.loads(ep_file.read_text(encoding="utf-8"))
+
+        ingest_base = (
+            os.getenv("DR_INGEST_WORKER_URL", "").strip()
+            or str(endpoints.get("ingest_url", "")).strip()
+        ).rstrip("/")
+        forecast_base = (
+            os.getenv("DR_FORECAST_WORKER_URL", "").strip()
+            or str(endpoints.get("forecast_url", "")).strip()
+        ).rstrip("/")
+
+        for name, base_url, tok_file in [
+            ("ingest", ingest_base, PRIVATE / "worker-status.token"),
+            ("forecast", forecast_base, PRIVATE / "forecast-status.token"),
         ]:
-            if tok_file.exists():
+            if base_url and tok_file.exists():
                 tok = tok_file.read_text(encoding="utf-8").strip()
                 resp = httpx.get(
-                    url, headers={"Authorization": f"Bearer {tok}"}, timeout=20
+                    f"{base_url}/diagnostics",
+                    headers={"Authorization": f"Bearer {tok}"},
+                    timeout=20,
                 )
                 if resp.status_code == 200:
                     if name == "ingest":

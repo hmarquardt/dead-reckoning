@@ -1,0 +1,39 @@
+MIT License
+
+Copyright (c) 2026 Elastic Banana
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+THIRD-PARTY DATA AND SEPARATELY LICENSED MATERIALS EXCLUSION
+-------------------------------------------------------------------------------
+
+This MIT License applies strictly to the original source code, documentation,
+and synthetic test fixtures authored for Dead Reckoning by Elastic Banana.
+
+It explicitly EXCLUDES:
+  1. Third-party market data, API payloads, normalized observations, and
+     restricted derivatives sourced from CoinGecko API or GeckoTerminal, which
+     remain governed exclusively by the CoinGecko API Terms and applicable
+     commercial or hackathon agreements.
+  2. Third-party API services, AI model weights/outputs, RPC provider services,
+     and third-party trademarks, service marks, or logos (including CoinGecko,
+     GeckoTerminal, Solana, Cloudflare, and third-party DEX/AI brand names).
+  3. Open-source dependencies listed in pyproject.toml, uv.lock, and
+     package-lock.json files, which remain subject to their respective licenses.

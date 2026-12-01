@@ -37,6 +37,7 @@ def findings(path, blob):
         PRIVATE.intersection(p.parts)
         or (p.name.startswith(".env") and p.name != ".env.example")
         or p.name.startswith(".dev.vars")
+        or p.name == "wrangler.local.jsonc"
         or re.search(
             r"\.(?:sqlite|db|duckdb)(?:-|$)|\.(?:parquet|log|pem|key|gz|csv|jsonl|ndjson|arrow|plist|partial)$",
             p.name,

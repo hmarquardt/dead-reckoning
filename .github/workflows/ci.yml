@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (lint, format, pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Ruff lint and format check
+        run: |
+          uvx ruff check .
+          uvx ruff format --check .
+      - name: Run Python test suite
+        run: uv run --locked pytest -v
+
+  workers:
+    name: Cloudflare Workers (typecheck & tests)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [worker, forecast-worker, web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ${{ matrix.dir }}/package-lock.json
+      - name: Install dependencies
+        working-directory: ${{ matrix.dir }}
+        run: npm ci
+      - name: Typecheck
+        working-directory: ${{ matrix.dir }}
+        run: npm run typecheck
+      - name: Run Worker tests
+        working-directory: ${{ matrix.dir }}
+        run: npm test
+
+  security-and-docs:
+    name: Security scan & documentation integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Scan indexed files and full Git history for secrets or private data
+        run: python3 ops/scan.py --history
+      - name: Verify internal Markdown and screenshot links
+        run: |
+          python3 - << 'EOF'
+          import re
+          from pathlib import Path
+
+          root = Path(".")
+          broken = []
+          for md in sorted(root.glob("*.md")):
+              text = md.read_text(encoding="utf-8")
+              for m in re.finditer(r"!?\[[^\]]*\]\(([^)]+)\)", text):
+                  href = m.group(1)
+                  if href.startswith(("http://", "https://", "mailto:", "#")):
+                      continue
+                  target = href.split("#", 1)[0]
+                  if target and not (root / target).exists():
+                      broken.append((md.name, href))
+          assert not broken, f"Broken internal links: {broken}"
+          print(f"Verified internal links across {len(list(root.glob('*.md')))} root Markdown files.")
+          EOF

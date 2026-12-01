@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import httpx
@@ -57,6 +58,18 @@ def fetch_remote_diagnostics(
     return resp.json()
 
 
+def _default_ingest_url() -> str:
+    env_url = os.getenv("DR_INGEST_WORKER_URL", "").strip()
+    if env_url:
+        return env_url.rstrip("/")
+    ep_file = PRIVATE / "worker-endpoints.json"
+    if ep_file.exists():
+        data = json.loads(ep_file.read_text(encoding="utf-8"))
+        if data.get("ingest_url"):
+            return str(data["ingest_url"]).rstrip("/")
+    return ""
+
+
 def main():
     p = argparse.ArgumentParser(
         description="Private Dead Reckoning diagnostic and market ecology inspector"
@@ -69,7 +82,7 @@ def main():
     )
     p.add_argument(
         "--url",
-        default="https://<private-ingest-worker>.workers.dev",
+        default=_default_ingest_url(),
     )
     p.add_argument(
         "--token-file",
