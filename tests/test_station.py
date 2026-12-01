@@ -353,3 +353,41 @@ def test_demo_allocation_counts_only_demo_within_shared_ceiling(db):
         store.reserve(db, "demo-window", "demo", 1, NOW)
     with pytest.raises(ValueError):
         store.reserve(db, "demo-window", "demo", -1, NOW)
+
+
+def test_depth_controls_backward_pagination_and_pnl(tmp_path, monkeypatch):
+    import json
+
+    from observatory import audit
+
+    monkeypatch.setattr(audit, "PRIVATE", tmp_path)
+    monkeypatch.setattr(audit.time, "time", lambda: NOW)
+    calls = []
+
+    class MockAPI:
+        def fetch(self, route, path, params=None, tries=1):
+            calls.append((route, path, params))
+            if route == "control_ohlcv_walk":
+                if len(calls) == 1:
+                    candles = [[NOW - 86400, 1, 2, 1, 2, 10], [NOW, 2, 3, 2, 3, 20]]
+                elif len(calls) == 2:
+                    candles = [[NOW - 2 * 86400, 1, 2, 1, 2, 10]]
+                else:
+                    candles = []
+                return (
+                    len(calls),
+                    NOW,
+                    {"data": {"attributes": {"ohlcv_list": candles}}},
+                )
+            return len(calls), NOW, {"data": {"attributes": {"token_stats": [{}]}}}
+
+    audit.depth_controls(MockAPI(), NET + "/pools/" + A)
+    report = json.loads((tmp_path / "audit-depth.json").read_text())
+    assert [p["count"] for p in report["ohlcv"]] == [2, 1, 0]
+    assert all(p["overlap"] == 0 for p in report["ohlcv"])
+    assert calls[1][2]["before_timestamp"] == NOW - 86400 - 1
+    assert calls[2][2]["before_timestamp"] == NOW - 2 * 86400 - 1
+    assert report["pnl"] == [
+        {"page": 1, "status": 200, "items": 1},
+        {"page": 2, "status": 200, "items": 1},
+    ]

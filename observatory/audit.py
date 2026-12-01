@@ -206,6 +206,7 @@ def controls(api):
         except FetchError as exc:
             report[name] = {"status": str(exc)}
     (PRIVATE / "audit-controls.json").write_text(json.dumps(report, indent=2))
+    depth_controls(api, old_pool)
     meter(api)
 
 
@@ -226,4 +227,55 @@ def meter(api):
     after = reading()
     (PRIVATE / "audit-meter.json").write_text(
         json.dumps([before, baseline, after], indent=2)
+    )
+
+
+def depth_controls(api, old_pool):
+    """Walk bounded pages on a fixed pool; record coverage, never the candle values."""
+    pages = []
+    prior = set()
+    before = int(time.time())
+    for page in range(1, 7):
+        try:
+            _, at, body = api.fetch(
+                "control_ohlcv_walk",
+                old_pool + "/ohlcv/day",
+                {"before_timestamp": before, "limit": 180},
+                tries=1,
+            )
+        except FetchError as exc:
+            pages.append({"page": page, "status": str(exc)})
+            break
+        candles = body["data"]["attributes"]["ohlcv_list"]
+        stamps = {row[0] for row in candles}
+        pages.append(
+            {
+                "page": page,
+                "status": 200,
+                "received": utc(at),
+                "count": len(candles),
+                "time_range": span(candles, lambda x: x[0]),
+                "overlap": len(stamps & prior),
+            }
+        )
+        if not stamps or min(stamps) >= before:
+            break
+        before = min(stamps) - 1
+        prior.update(stamps)
+    wallet_pages = []
+    wallet = "/onchain/wallets/9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq/pnl"
+    for page in (1, 2):
+        try:
+            _, _, body = api.fetch(
+                "control_pnl_page",
+                wallet,
+                {"networks": "solana", "per_page": 1, "page": page},
+                tries=1,
+            )
+            records = body["data"]["attributes"]["token_stats"]
+            wallet_pages.append({"page": page, "status": 200, "items": len(records)})
+        except FetchError as exc:
+            wallet_pages.append({"page": page, "status": str(exc)})
+    (PRIVATE / "audit-depth.json").write_text(
+        json.dumps({"ohlcv": pages, "pnl": wallet_pages}, indent=2)
     )
