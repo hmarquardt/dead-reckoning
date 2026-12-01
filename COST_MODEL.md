@@ -35,9 +35,9 @@ Account inspection (`<cloudflare-account-id>`) confirmed an existing **Cloudflar
 
 Measured live footprint of `dead-reckoning-ingest` on Window 1 (`2026-12-01T20:45:00Z`, `P=8`):
 - **Worker bundle:** 39.04 KiB uncompressed (10.47 KiB gzip), **1 ms startup time**, ~1.83s wall-clock (predominantly CoinGecko HTTP wait, <5 ms CPU).
-- **D1 database size (`dead-reckoning-ingest`, ENAM):** 250 kB after 6 slots (140 pools, 164 observations, 13 compressed raw blobs).
-- **Measured D1 rows written per 15-minute slot (`P=8`):** **42 rows written** (20 discovery + 8 snapshot + 2 raw + 2 requests + 2 response_meta + 2 checkpoints + lease/health).
-- **Measured D1 rows read per slot + health check:** ~150–250 rows read.
+- **D1 database size (`dead-reckoning-ingest`, ENAM):** 299 kB after 8 slots (180 pools, 220 observations, 17 compressed raw blobs).
+- **Measured D1 rows written per 15-minute slot (`P=8`, 3-window average):** **125 rows written/slot** including SQLite/D1 index updates (`1,358` total rows written minus `983` initial migration import = `375` rows across 3 live Cloudflare windows).
+- **Measured D1 rows read per slot + health telemetry:** ~1,650 rows read/slot (including health queries).
 
 ### Projected monthly Cloudflare usage vs existing Paid plan inclusions
 
@@ -45,12 +45,12 @@ Measured live footprint of `dead-reckoning-ingest` on Window 1 (`2026-12-01T20:4
 |---|---|---|---|---|---|
 | Worker invocations (96 cron/day + ~30 health/day) | 10,000,000 | ~3,900 (0.04%) | ~3,900 (0.04%) | ~3,900 (0.04%) | **$0.00 / mo** |
 | Worker CPU time (~5 ms/tick) | 30,000,000 ms | ~15,000 ms (0.05%) | ~25,000 ms (0.08%) | ~60,000 ms (0.20%) | **$0.00 / mo** |
-| D1 rows written (incl. index overhead) | 50,000,000 | ~130,000 (0.26%) | ~280,000 (0.56%) | ~930,000 (1.86%) | **$0.00 / mo** |
-| D1 rows read | 25,000,000,000 | ~750,000 (<0.01%) | ~1,500,000 (<0.01%) | ~4,000,000 (<0.01%) | **$0.00 / mo** |
+| D1 rows written (incl. index overhead) | 50,000,000 | ~375,000 (0.75%) | ~780,000 (1.56%) | ~2,400,000 (4.80%) | **$0.00 / mo** |
+| D1 rows read | 25,000,000,000 | ~5,000,000 (0.02%) | ~10,000,000 (0.04%) | ~25,000,000 (0.10%) | **$0.00 / mo** |
 | D1 storage (24h rolling working cache) | 5 GB total (10 GB/DB max) | <2 MB (0.04%) | ~8–15 MB (0.3%) | ~30–60 MB (1.2%) | **$0.00 / mo** |
 | R2 storage (currently gated/disabled) | 10 GB-mo free; 1M Class A, 10M Class B | 0 bytes | 0 bytes (or <50 MB/mo if archive licensed) | 0 bytes (or <250 MB/mo if licensed) | **$0.00 / mo** |
 
-**Bottom line:** Across pilot (`P=8`), rolling (`P=48`), and extended (`P=192`) scales, projected **incremental Cloudflare cost is $0.00/month** on the existing account (every metric stays below 2% of included Workers Paid allowances).
+**Bottom line:** Across pilot (`P=8`), rolling (`P=48`), and extended (`P=192`) scales, projected **incremental Cloudflare cost is $0.00/month** on the existing account (every metric stays below 5% of included Workers Paid allowances).
 
 ## Storage sizing notes
 
