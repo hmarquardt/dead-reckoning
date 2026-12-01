@@ -1,13 +1,190 @@
-"""Enforce and audit local/cloud retention across provenance tiers."""
+"""Enforce and audit local/cloud retention across the five artifact classifications.
+
+Five mandatory artifact classifications:
+  1. licensed_observations          — raw/normalized provider market data (strict 6h/24h cache)
+  2. restricted_derivatives         — statistical/streaming derivatives of licensed data
+                                      (NOT automatically retainable via aggregation, anonymization,
+                                      or non-reconstructability; requires explicit authorization)
+  3. original_research              — original methodology, code, analytical commentary,
+                                      model-authored forecast envelopes, and eligible dated
+                                      research publications (e.g., The Daily Reckoning)
+  4. independently_sourced_evidence — direct Solana chain-native RPC / protocol observations
+                                      obtained independently of licensed market providers
+  5. operational_metadata           — credit ledger, request counts, latency, lease state,
+                                      schema versions, and health telemetry
+"""
 
 import time
 from dataclasses import dataclass
 
 from .store import PRIVATE, setting, utc
 
-PROVENANCE_LICENSED_WORKING_CACHE = "licensed_working_cache"
-PROVENANCE_INDEPENDENT_ONCHAIN = "independent_onchain"
-PROVENANCE_ORIGINAL_RESEARCH_OUTPUT = "original_research_output"
+ARTIFACT_LICENSED_OBSERVATIONS = "licensed_observations"
+ARTIFACT_RESTRICTED_DERIVATIVES = "restricted_derivatives"
+ARTIFACT_ORIGINAL_RESEARCH = "original_research"
+ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE = "independently_sourced_evidence"
+ARTIFACT_OPERATIONAL_METADATA = "operational_metadata"
+
+ARTIFACT_CLASSIFICATIONS = (
+    ARTIFACT_LICENSED_OBSERVATIONS,
+    ARTIFACT_RESTRICTED_DERIVATIVES,
+    ARTIFACT_ORIGINAL_RESEARCH,
+    ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
+    ARTIFACT_OPERATIONAL_METADATA,
+)
+
+# Backwards-compatible provenance aliases
+PROVENANCE_LICENSED_WORKING_CACHE = ARTIFACT_LICENSED_OBSERVATIONS
+PROVENANCE_INDEPENDENT_ONCHAIN = ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE
+PROVENANCE_ORIGINAL_RESEARCH_OUTPUT = ARTIFACT_ORIGINAL_RESEARCH
+
+
+@dataclass(frozen=True)
+class RetentionAuthorization:
+    """Explicit retention and publication authorization bound to an artifact classification.
+
+    Non-reconstructability, aggregation, anonymization, or mathematical transformation
+    NEVER automatically grant retention permission for licensed_observations or
+    restricted_derivatives beyond the active working-cache window.
+    """
+
+    classification: str
+    authorized: bool
+    authority_source: str
+    max_retention_hours: int | None
+    publication_authorized: bool = False
+    onchain_commit_authorized: bool = False
+    grant_reference: str | None = None
+
+    def __post_init__(self):
+        if self.classification not in ARTIFACT_CLASSIFICATIONS:
+            raise ValueError(f"Unknown artifact classification: {self.classification}")
+        if self.classification in (
+            ARTIFACT_LICENSED_OBSERVATIONS,
+            ARTIFACT_RESTRICTED_DERIVATIVES,
+        ):
+            if (
+                self.max_retention_hours is None or self.max_retention_hours > 24
+            ) and not (self.authorized and self.grant_reference):
+                raise PermissionError(
+                    f"{self.classification} cannot be retained beyond 24h without explicit "
+                    "written grant_reference; aggregation/anonymization/non-reconstructability "
+                    "does not grant retention rights."
+                )
+            if self.onchain_commit_authorized and not self.grant_reference:
+                raise PermissionError(
+                    f"{self.classification} cannot be committed onchain without explicit written grant_reference."
+                )
+
+    def assert_retention_allowed(self, requested_hours: int) -> None:
+        if (
+            self.max_retention_hours is not None
+            and requested_hours > self.max_retention_hours
+        ):
+            raise PermissionError(
+                f"Requested retention ({requested_hours}h) exceeds authorized limit "
+                f"({self.max_retention_hours}h) for {self.classification} ({self.authority_source})."
+            )
+        if not self.authorized and requested_hours > 24:
+            raise PermissionError(
+                f"Longitudinal retention ({requested_hours}h) is not authorized for {self.classification}."
+            )
+
+
+def default_authorization(
+    classification: str,
+    *,
+    synthetic: bool = False,
+    grant_reference: str | None = None,
+    max_retention_hours: int | None = None,
+) -> RetentionAuthorization:
+    """Return conservative default RetentionAuthorization for a given artifact class."""
+    if classification == ARTIFACT_LICENSED_OBSERVATIONS:
+        if grant_reference:
+            return RetentionAuthorization(
+                classification=classification,
+                authorized=True,
+                authority_source=f"written_grant:{grant_reference}",
+                max_retention_hours=max_retention_hours or 24 * 30,
+                publication_authorized=False,
+                onchain_commit_authorized=False,
+                grant_reference=grant_reference,
+            )
+        return RetentionAuthorization(
+            classification=classification,
+            authorized=False,
+            authority_source="coingecko_s6_working_cache_24h",
+            max_retention_hours=min(max_retention_hours or 24, 24),
+            publication_authorized=False,
+            onchain_commit_authorized=False,
+        )
+
+    if classification == ARTIFACT_RESTRICTED_DERIVATIVES:
+        if synthetic:
+            return RetentionAuthorization(
+                classification=classification,
+                authorized=True,
+                authority_source="synthetic_fixture_validation_only",
+                max_retention_hours=max_retention_hours or 24,
+                publication_authorized=False,
+                onchain_commit_authorized=False,
+                grant_reference="synthetic-test-only",
+            )
+        if grant_reference:
+            return RetentionAuthorization(
+                classification=classification,
+                authorized=True,
+                authority_source=f"written_grant:{grant_reference}",
+                max_retention_hours=max_retention_hours or 24 * 30,
+                publication_authorized=False,
+                onchain_commit_authorized=False,
+                grant_reference=grant_reference,
+            )
+        return RetentionAuthorization(
+            classification=classification,
+            authorized=False,
+            authority_source="restricted_pending_coingecko_clarification",
+            max_retention_hours=min(max_retention_hours or 24, 24),
+            publication_authorized=False,
+            onchain_commit_authorized=False,
+        )
+
+    if classification == ARTIFACT_ORIGINAL_RESEARCH:
+        return RetentionAuthorization(
+            classification=classification,
+            authorized=True,
+            authority_source=(
+                "synthetic_fixture_validation_only"
+                if synthetic
+                else "project_authored_original_research"
+            ),
+            max_retention_hours=max_retention_hours,
+            publication_authorized=bool(grant_reference) or synthetic,
+            onchain_commit_authorized=False,
+            grant_reference=grant_reference,
+        )
+
+    if classification == ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE:
+        return RetentionAuthorization(
+            classification=classification,
+            authorized=True,
+            authority_source="independent_solana_chain_provenance",
+            max_retention_hours=max_retention_hours or 24 * 365,
+            publication_authorized=True,
+            onchain_commit_authorized=False,
+        )
+
+    if classification == ARTIFACT_OPERATIONAL_METADATA:
+        return RetentionAuthorization(
+            classification=classification,
+            authorized=True,
+            authority_source="project_operational_accounting",
+            max_retention_hours=max_retention_hours or 24 * 32,
+            publication_authorized=True,
+            onchain_commit_authorized=False,
+        )
+
+    raise ValueError(f"Unknown artifact classification: {classification}")
 
 
 @dataclass(frozen=True)
