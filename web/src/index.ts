@@ -1,0 +1,357 @@
+/**
+ * Dead Reckoning Public Observatory Worker (`dead-reckoning-web`).
+ *
+ * Strictly isolated public presentation layer:
+ *   - ZERO CoinGecko API credentials
+ *   - ZERO AI inference credentials
+ *   - ZERO direct bindings to private D1/R2 databases
+ *   - Serves ONLY validated, fail-closed public bundles & static assets
+ */
+
+import { type PublicBundle, validatePublicArtifact } from "./publication.ts";
+
+export interface WebEnv {
+  ASSETS: Fetcher;
+  CANONICAL_ORIGIN?: string;
+  PUBLIC_ANALYTICS_BEACON_TOKEN?: string;
+}
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Content-Security-Policy":
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+};
+
+function withHeaders(
+  body: BodyInit | null,
+  status: number,
+  contentType: string,
+  cacheControl = "public, max-age=60",
+): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": cacheControl,
+      ...SECURITY_HEADERS,
+    },
+  });
+}
+
+function xmlEscape(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
+async function loadValidatedBundle(
+  env: WebEnv,
+  mode: "live" | "demo",
+  origin: string,
+): Promise<{ ok: true; bundle: PublicBundle } | { ok: false; error: string }> {
+  const assetPath = mode === "demo" ? "/data/demo-bundle.json" : "/data/live-bundle.json";
+  const res = await env.ASSETS.fetch(new Request(`${origin}${assetPath}`, { method: "GET" }));
+  if (!res.ok) {
+    return { ok: false, error: `asset_unavailable_${res.status}` };
+  }
+  try {
+    const raw = await res.json();
+    const bundle = validatePublicArtifact(raw);
+    return { ok: true, bundle };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "publication_validation_failed",
+    };
+  }
+}
+
+function buildOgCardSvg(title: string, subtitle: string, badge: string): string {
+  const safeTitle = xmlEscape(title.slice(0, 64));
+  const safeSub = xmlEscape(subtitle.slice(0, 96));
+  const safeBadge = xmlEscape(badge.slice(0, 40));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1116"/>
+      <stop offset="100%" stop-color="#111d24"/>
+    </linearGradient>
+    <linearGradient id="curve" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <g stroke="#1f313c" stroke-width="1" opacity="0.55">
+    <line x1="80" y1="140" x2="1120" y2="140"/>
+    <line x1="80" y1="260" x2="1120" y2="260"/>
+    <line x1="80" y1="380" x2="1120" y2="380"/>
+    <line x1="80" y1="500" x2="1120" y2="500"/>
+    <line x1="340" y1="120" x2="340" y2="520"/>
+    <line x1="600" y1="120" x2="600" y2="520"/>
+    <line x1="860" y1="120" x2="860" y2="520"/>
+  </g>
+  <path d="M 80 190 L 210 190 L 210 245 L 360 245 L 360 315 L 540 315 L 540 375 L 760 375 L 760 430 L 1120 430"
+        fill="none" stroke="url(#curve)" stroke-width="4" opacity="0.55"/>
+  <text x="80" y="92" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18" letter-spacing="3">ELASTIC BANANA / RESEARCH</text>
+  <rect x="860" y="66" width="260" height="36" rx="4" fill="#132a2e" stroke="#14b8a6" stroke-width="1.5"/>
+  <text x="990" y="89" text-anchor="middle" fill="#5eead4" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" letter-spacing="1.5">${safeBadge}</text>
+  <text x="80" y="218" fill="#f1f5f9" font-family="system-ui, -apple-system, sans-serif" font-size="68" font-weight="700" letter-spacing="-1">${safeTitle}</text>
+  <text x="80" y="276" fill="#cbd5e1" font-family="system-ui, -apple-system, sans-serif" font-size="28">${safeSub}</text>
+  <text x="80" y="558" fill="#14b8a6" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="20">Every token has a life expectancy. Every prediction has a receipt.</text>
+  <text x="1120" y="558" text-anchor="end" fill="#64748b" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">deadreckoning.elasticbanana.com</text>
+</svg>`;
+}
+
+export async function handleWebRequest(request: Request, env: WebEnv): Promise<Response> {
+  const url = new URL(request.url);
+  const canonical = (env.CANONICAL_ORIGIN ?? "https://deadreckoning.elasticbanana.com").replace(
+    /\/$/,
+    "",
+  );
+
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return withHeaders(
+      JSON.stringify({ error: "method_not_allowed" }),
+      405,
+      "application/json; charset=utf-8",
+      "no-store",
+    );
+  }
+
+  // Public sanitized health endpoint (never exposes private tokens, DB IDs, or credentials)
+  if (url.pathname === "/api/health") {
+    const live = await loadValidatedBundle(env, "live", url.origin);
+    return withHeaders(
+      JSON.stringify(
+        {
+          service: "dead-reckoning-web",
+          status: live.ok ? "ok" : "temporarily_unavailable",
+          has_private_bindings: false,
+          publication_boundary: "fail_closed_v1",
+          live_bundle_valid: live.ok,
+          generated_at_utc: live.ok ? live.bundle.generated_at_utc : null,
+        },
+        null,
+        2,
+      ),
+      live.ok ? 200 : 503,
+      "application/json; charset=utf-8",
+      "no-store",
+    );
+  }
+
+  // Sanitized public snapshot API
+  if (url.pathname === "/api/snapshot") {
+    const mode = url.searchParams.get("mode") === "demo" ? "demo" : "live";
+    const loaded = await loadValidatedBundle(env, mode, url.origin);
+    if (!loaded.ok) {
+      return withHeaders(
+        JSON.stringify({
+          presentation_mode: "temporarily_unavailable",
+          error: loaded.error,
+          message: "Public publication artifact failed fail-closed validation or is unavailable.",
+        }),
+        503,
+        "application/json; charset=utf-8",
+        "no-store",
+      );
+    }
+    return withHeaders(
+      JSON.stringify(loaded.bundle, null, 2),
+      200,
+      "application/json; charset=utf-8",
+      mode === "demo" ? "public, max-age=300" : "public, max-age=60",
+    );
+  }
+
+  // Sanitized public receipts endpoint
+  if (url.pathname === "/api/receipts") {
+    const mode = url.searchParams.get("mode") === "demo" ? "demo" : "live";
+    const loaded = await loadValidatedBundle(env, mode, url.origin);
+    if (!loaded.ok) {
+      return withHeaders(
+        JSON.stringify({ presentation_mode: "temporarily_unavailable", error: loaded.error }),
+        503,
+        "application/json; charset=utf-8",
+        "no-store",
+      );
+    }
+    return withHeaders(
+      JSON.stringify(
+        {
+          schema_version: loaded.bundle.schema_version,
+          presentation_mode: loaded.bundle.presentation_mode,
+          generated_at_utc: loaded.bundle.generated_at_utc,
+          receipt_book: loaded.bundle.panels.receipt_book,
+        },
+        null,
+        2,
+      ),
+      200,
+      "application/json; charset=utf-8",
+      "public, max-age=60",
+    );
+  }
+
+  // Sanitized Daily Reckoning editions endpoint
+  if (url.pathname === "/api/editions") {
+    const mode = url.searchParams.get("mode") === "demo" ? "demo" : "live";
+    const loaded = await loadValidatedBundle(env, mode, url.origin);
+    if (!loaded.ok) {
+      return withHeaders(
+        JSON.stringify({ presentation_mode: "temporarily_unavailable", error: loaded.error }),
+        503,
+        "application/json; charset=utf-8",
+        "no-store",
+      );
+    }
+    return withHeaders(
+      JSON.stringify(
+        {
+          schema_version: loaded.bundle.schema_version,
+          presentation_mode: loaded.bundle.presentation_mode,
+          generated_at_utc: loaded.bundle.generated_at_utc,
+          daily_reckoning: loaded.bundle.panels.daily_reckoning,
+        },
+        null,
+        2,
+      ),
+      200,
+      "application/json; charset=utf-8",
+      "public, max-age=120",
+    );
+  }
+
+  // Dynamic Open Graph social card SVG
+  if (url.pathname === "/og/card.svg") {
+    const section = url.searchParams.get("section") ?? "observatory";
+    const titles: Record<string, [string, string, string]> = {
+      observatory: ["DEAD RECKONING", "The Solana Market Ecology Observatory", "OBSERVATORY"],
+      atlas: ["LIFECYCLE ATLAS", "Cohort Survival, Transitions & Distress", "SURVIVAL ATLAS"],
+      "proof-of-signal": [
+        "PROOF OF SIGNAL",
+        "AI Agents vs. Statistical Models on Frozen Evidence",
+        "BENCHMARK",
+      ],
+      receipts: ["RECEIPT BOOK", "Independent Cryptographic Forecast Verification", "SOLANA MEMO V2"],
+      "daily-reckoning": [
+        "THE DAILY RECKONING",
+        "Dated Solana Market Ecology Research Dispatches",
+        "PUBLICATION",
+      ],
+      methodology: [
+        "UNDER THE HOOD",
+        "Observational Protocol, Censoring & Data Governance",
+        "METHODOLOGY",
+      ],
+    };
+    const [t, s, b] = titles[section] ?? titles.observatory;
+    return withHeaders(buildOgCardSvg(t, s, b), 200, "image/svg+xml; charset=utf-8", "public, max-age=3600");
+  }
+
+  // RSS 2.0 Feed for The Daily Reckoning
+  if (url.pathname === "/rss.xml") {
+    const live = await loadValidatedBundle(env, "live", url.origin);
+    const demo = await loadValidatedBundle(env, "demo", url.origin);
+    const liveEds =
+      live.ok && Array.isArray(live.bundle.panels.daily_reckoning?.editions)
+        ? (live.bundle.panels.daily_reckoning.editions as Record<string, unknown>[])
+        : [];
+    const demoEds =
+      demo.ok && Array.isArray(demo.bundle.panels.daily_reckoning?.editions)
+        ? (demo.bundle.panels.daily_reckoning.editions as Record<string, unknown>[])
+        : [];
+    const items = (liveEds.length > 0 ? liveEds : demoEds)
+      .map((ed) => {
+        const link = `${canonical}/daily-reckoning/${xmlEscape(String(ed.slug ?? ""))}`;
+        return `    <item>
+      <title>${xmlEscape(String(ed.title ?? "The Daily Reckoning"))}</title>
+      <link>${link}</link>
+      <guid isPermaLink="true">${link}</guid>
+      <pubDate>${new Date(String(ed.published_at_utc ?? new Date().toISOString())).toUTCString()}</pubDate>
+      <description>${xmlEscape(String(ed.summary ?? ""))}</description>
+    </item>`;
+      })
+      .join("\n");
+    const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>The Daily Reckoning — Elastic Banana Research</title>
+    <link>${canonical}/daily-reckoning</link>
+    <atom:link href="${canonical}/rss.xml" rel="self" type="application/rss+xml"/>
+    <description>Dated Solana Market Ecology research dispatches and Proof of Signal benchmarks.</description>
+    <language>en-us</language>
+${items}
+  </channel>
+</rss>`;
+    return withHeaders(rss, 200, "application/rss+xml; charset=utf-8", "public, max-age=300");
+  }
+
+  // Sitemap XML
+  if (url.pathname === "/sitemap.xml") {
+    const routes = [
+      "/",
+      "/atlas",
+      "/proof-of-signal",
+      "/receipts",
+      "/daily-reckoning",
+      "/daily-reckoning/2026-12-01",
+      "/methodology",
+    ];
+    const entries = routes
+      .map(
+        (r) => `  <url>
+    <loc>${canonical}${r}</loc>
+    <changefreq>hourly</changefreq>
+  </url>`,
+      )
+      .join("\n");
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${entries}
+</urlset>`;
+    return withHeaders(xml, 200, "application/xml; charset=utf-8", "public, max-age=3600");
+  }
+
+  // Robots.txt
+  if (url.pathname === "/robots.txt") {
+    const txt = `User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: ${canonical}/sitemap.xml\n`;
+    return withHeaders(txt, 200, "text/plain; charset=utf-8", "public, max-age=3600");
+  }
+
+  // Block direct unvalidated fetches of /data/*.json so every data read goes through /api/*
+  if (url.pathname.startsWith("/data/")) {
+    return withHeaders(
+      JSON.stringify({ error: "use_validated_api_endpoint" }),
+      403,
+      "application/json; charset=utf-8",
+      "no-store",
+    );
+  }
+
+  // Static assets & SPA fallback with security headers
+  const assetResp = await env.ASSETS.fetch(request);
+  const headers = new Headers(assetResp.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    headers.set(k, v);
+  }
+  return new Response(assetResp.body, {
+    status: assetResp.status,
+    statusText: assetResp.statusText,
+    headers,
+  });
+}
+
+export default {
+  async fetch(request: Request, env: WebEnv): Promise<Response> {
+    return handleWebRequest(request, env);
+  },
+};

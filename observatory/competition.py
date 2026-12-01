@@ -230,6 +230,13 @@ def _daily_inference_spend(db: sqlite3.Connection, now: float) -> float:
     return float(row[0] or 0.0)
 
 
+def _cumulative_inference_spend(db: sqlite3.Connection) -> float:
+    row = db.execute(
+        "SELECT coalesce(sum(cost_usd), 0.0) FROM forecast_budget"
+    ).fetchone()
+    return float(row[0] or 0.0)
+
+
 def run_competition_round(
     db: sqlite3.Connection,
     round_id: str,
@@ -237,6 +244,8 @@ def run_competition_round(
     *,
     decision_utc: int,
     daily_budget_usd: float = 1.0,
+    cumulative_budget_usd: float | None = None,
+    reserve_worst_case_usd: float = 0.0,
     now: float | None = None,
 ) -> dict:
     """Execute all competing models against identical frozen challenges; persist immutable records."""
@@ -277,10 +286,34 @@ def run_competition_round(
                 skipped_existing += 1
                 continue
 
-            if (
-                model.tier == "tier3_ai"
-                and _daily_inference_spend(db, now) >= daily_budget_usd
-            ):
+            budget_reason: str | None = None
+            reservation_id: int | None = None
+            if model.tier == "tier3_ai":
+                reserve_amt = max(0.0, float(reserve_worst_case_usd))
+                daily_used = _daily_inference_spend(db, now)
+                cum_used = _cumulative_inference_spend(db)
+                if daily_used >= daily_budget_usd or (
+                    reserve_amt > 0 and daily_used + reserve_amt > daily_budget_usd
+                ):
+                    budget_reason = "daily_inference_budget_exhausted"
+                elif cumulative_budget_usd is not None and (
+                    cum_used >= cumulative_budget_usd
+                    or (
+                        reserve_amt > 0
+                        and cum_used + reserve_amt > cumulative_budget_usd
+                    )
+                ):
+                    budget_reason = "cumulative_inference_budget_exhausted"
+                elif reserve_amt > 0:
+                    # Pre-request atomic worst-case cost reservation
+                    with db:
+                        rcur = db.execute(
+                            "INSERT INTO forecast_budget (at, model_id, cost_usd, status) VALUES (?,?,?,?)",
+                            (now, model.model_id, reserve_amt, "reserved"),
+                        )
+                        reservation_id = int(rcur.lastrowid or 0)
+
+            if budget_reason is not None:
                 budget_blocked += 1
                 nonce = secrets.token_hex(32)
                 digest = commitment(
@@ -308,7 +341,7 @@ def run_competition_round(
                             "{}",
                             pkt.evidence_hash,
                             None,
-                            "daily_inference_budget_exhausted",
+                            budget_reason,
                             decision_utc,
                             0.0,
                             0,
@@ -371,11 +404,16 @@ def run_competition_round(
                     recorded += 1
                     if out.probability_ppm is None:
                         abstained += 1
-                    if out.cost_usd > 0:
-                        db.execute(
-                            "INSERT INTO forecast_budget (at, model_id, cost_usd, status) VALUES (?,?,?,?)",
-                            (now, out.model_id, out.cost_usd, "recorded"),
-                        )
+                if reservation_id:
+                    db.execute(
+                        "UPDATE forecast_budget SET cost_usd=?, status=? WHERE id=?",
+                        (out.cost_usd, "settled", reservation_id),
+                    )
+                elif cur.rowcount == 1 and out.cost_usd > 0:
+                    db.execute(
+                        "INSERT INTO forecast_budget (at, model_id, cost_usd, status) VALUES (?,?,?,?)",
+                        (now, out.model_id, out.cost_usd, "recorded"),
+                    )
 
     return {
         "round_id": round_id,

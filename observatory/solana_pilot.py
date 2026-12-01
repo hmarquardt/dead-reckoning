@@ -242,6 +242,7 @@ class SolanaRpcClient:
         try:
             resp = self._client.post(
                 self.rpc_url,
+                headers={"User-Agent": "DeadReckoningObservatory/1.0"},
                 json={
                     "jsonrpc": "2.0",
                     "id": self._calls,
@@ -294,7 +295,7 @@ def run_pumpswap_pilot_cycle(
                     s["signature"],
                     {
                         "encoding": "jsonParsed",
-                        "maxSupportedTransactionVersion": 0,
+                        "maxSupportedTransactionVersion": 1,
                         "commitment": "finalized",
                     },
                 ],

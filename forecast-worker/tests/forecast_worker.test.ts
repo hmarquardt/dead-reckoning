@@ -4,6 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  INDEPENDENT_MODELS,
   commitmentDigest,
   merkleRootHex,
   resolveMaturedIndependentChallenges,
@@ -18,11 +19,15 @@ import {
   base58Encode,
   classifyPumpSwapTx,
   decodePumpSwapPool,
+  runIndependentPumpSwapTick,
 } from "../src/pumpswap.ts";
 import { createTestD1 } from "./sqlite_d1.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SCHEMA = join(HERE, "..", "migrations", "0001_forecast_init.sql");
+const SCHEMA = [
+  join(HERE, "..", "migrations", "0001_forecast_init.sql"),
+  join(HERE, "..", "migrations", "0002_coverage_and_fairness.sql"),
+];
 
 function makePoolAccountBase64(opts: {
   lpSupply?: bigint;
@@ -407,4 +412,77 @@ test("HTTP /health and /diagnostics enforce Bearer auth and method guards", asyn
   } finally {
     adapter.close();
   }
+});
+
+test("RPC failover on HTTP 403 and snapshot-first backpressure coverage log", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const rpcState = { quoteAmount: 80, lpSupply: 500n, swaps: true };
+    const { fetchImpl } = makeMockRpcFetch(rpcState);
+    const urlsHit: string[] = [];
+    const failoverFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const u = String(input);
+      urlsHit.push(u);
+      if (u.includes("blocked.example")) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      return fetchImpl(input, init);
+    };
+
+    const r1 = await runIndependentPumpSwapTick(
+      db,
+      ["https://blocked.example", "https://fallback.example"],
+      1800000000,
+      1800000010,
+      12,
+      20,
+      failoverFetch,
+    );
+    assert.equal(r1.discovered, 1);
+    assert.equal(r1.snapshotted, 1);
+    assert.equal(r1.endpointHost, "fallback.example");
+    assert.equal(r1.coverageRatio, 1);
+    assert.ok(urlsHit.some((u) => u.includes("blocked.example")));
+
+    // Tight RPC budget (maxRpcCalls=4 -> 2 reserved for snapshots -> discoveryCap=2 < 3 -> backpressure skips discovery!)
+    const r2 = await runIndependentPumpSwapTick(
+      db,
+      ["https://fallback.example"],
+      1800000900,
+      1800000910,
+      4,
+      20,
+      failoverFetch,
+    );
+    assert.equal(r2.discoverySkippedBackpressure, true);
+    assert.equal(r2.snapshotted, 1);
+    assert.equal(r2.coverageRatio, 1);
+    assert.equal(r2.rpcCalls, 2);
+
+    const covRow = await db
+      .prepare("SELECT * FROM indep_coverage_log WHERE slot = 1800000900")
+      .first<Record<string, unknown>>();
+    assert.equal(covRow?.discovery_skipped_backpressure, 1);
+    assert.equal(covRow?.coverage_ratio, 1);
+  } finally {
+    adapter.close();
+  }
+});
+
+test("INDEPENDENT_MODELS match Python observatory/models.py reference outputs exactly", () => {
+  // Reference vector computed directly by Python PersistenceBaseline, RuleBasedLiquidityActivityBaseline, EwmaTrendModel:
+  // target=quote_reserve_drop_50, horizon=1, quote_vault_amount=4.0, swaps=0, ratio1h=0.6 (drawdown=-0.4)
+  const [pers, rules, ewma] = INDEPENDENT_MODELS;
+  assert.equal(pers.predict("quote_reserve_drop_50", 1, 4.0, 0, 0.6), 700_000);
+  assert.equal(pers.predict("quote_reserve_drop_50", 1, 50.0, 2, 0.95), 350_000);
+  assert.equal(pers.predict("swap_activity_persists", 1, 50.0, 2, 0.95), 800_000);
+  assert.equal(pers.predict("swap_activity_persists", 1, 50.0, 0, 0.95), 150_000);
+
+  // Rules: risk = +1.0 (q<5) + 1.1 (draw<=-0.25) = 2.1; hadj = 0.25*ln(2) = 0.1732868; sigmoid(2.1 + 0.1732868 - 0.6) = sigmoid(1.6732868)
+  const expectedRules = Math.round((1 / (1 + Math.exp(-(2.1 + 0.25 * Math.log(2) - 0.6)))) * 1_000_000);
+  assert.equal(rules.predict("quote_reserve_drop_50", 1, 4.0, 0, 0.6), expectedRules);
+
+  // EWMA: lr = ln(0.6); combined = 0.7 * lr; sigmoid(-1.5 * combined - 0.3)
+  const expectedEwma = Math.round((1 / (1 + Math.exp(-(-1.5 * 0.7 * Math.log(0.6) - 0.3)))) * 1_000_000);
+  assert.equal(ewma.predict("quote_reserve_drop_50", 1, 4.0, 0, 0.6), expectedEwma);
 });

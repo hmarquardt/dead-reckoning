@@ -19,7 +19,8 @@
     }
   ],
   "vars": {
-    "SOLANA_RPC_URL": "https://api.mainnet-beta.solana.com",
+    "SOLANA_RPC_URL": "https://solana-rpc.publicnode.com",
+    "SOLANA_RPC_FALLBACK_URL": "https://api.mainnet-beta.solana.com",
     "DR_KILL_SWITCH": "0",
     "DR_ALLOW_LICENSED_FORECASTING": "0",
     "DR_MAX_RPC_CALLS_PER_TICK": "12",

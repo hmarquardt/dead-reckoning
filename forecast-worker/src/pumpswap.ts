@@ -203,7 +203,7 @@ export type FetchLike = typeof fetch;
 
 export async function runIndependentPumpSwapTick(
   db: D1Database,
-  rpcUrl: string,
+  rpcUrlOrList: string | string[],
   slot: number,
   now: number,
   maxRpcCalls: number,
@@ -213,171 +213,229 @@ export async function runIndependentPumpSwapTick(
   rpcCalls: number;
   discovered: number;
   snapshotted: number;
+  trackedPools: number;
+  coverageRatio: number;
+  discoverySkippedBackpressure: boolean;
+  endpointHost: string;
 }> {
+  const rpcUrls = (Array.isArray(rpcUrlOrList) ? rpcUrlOrList : rpcUrlOrList.split(","))
+    .map((u) => u.trim())
+    .filter((u) => u.length > 0);
+  if (rpcUrls.length === 0) {
+    rpcUrls.push("https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com");
+  }
+
   let rpcCalls = 0;
+  let activeUrlIdx = 0;
+  let lastEndpointHost = new URL(rpcUrls[0]).host;
 
   const rpc = async (method: string, params: unknown[]): Promise<Record<string, unknown>> => {
-    if (rpcCalls >= maxRpcCalls) {
-      throw new Error("rpc_budget_exceeded");
-    }
-    rpcCalls += 1;
-    const t0 = Date.now();
-    let status = "transport";
-    try {
-      const res = await fetchImpl(rpcUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: rpcCalls, method, params }),
-      });
-      status = String(res.status);
-      if (!res.ok) throw new Error(`rpc_http_${res.status}`);
-      const body = (await res.json()) as Record<string, unknown>;
-      if (body.error) {
-        status = "rpc_error";
-        throw new Error("rpc_error");
+    let lastErr: Error | null = null;
+    for (let attempt = 0; attempt < rpcUrls.length; attempt++) {
+      if (rpcCalls >= maxRpcCalls) {
+        throw new Error("rpc_budget_exceeded");
       }
-      return body;
-    } finally {
-      await db
-        .prepare(
-          "INSERT INTO indep_rpc_ledger (at, method, status, latency_ms) VALUES (?1, ?2, ?3, ?4)",
-        )
-        .bind(now, method, status, Date.now() - t0)
-        .run();
+      const idx = (activeUrlIdx + attempt) % rpcUrls.length;
+      const url = rpcUrls[idx];
+      const host = new URL(url).host;
+      rpcCalls += 1;
+      const t0 = Date.now();
+      let status = "transport";
+      try {
+        const res = await fetchImpl(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "User-Agent": "DeadReckoningObservatory/1.0",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: rpcCalls, method, params }),
+        });
+        status = String(res.status);
+        if (!res.ok) {
+          const retryable = res.status === 403 || res.status === 429 || res.status >= 500;
+          lastErr = new Error(`rpc_http_${res.status}`);
+          if (retryable && attempt + 1 < rpcUrls.length && rpcCalls < maxRpcCalls) {
+            continue;
+          }
+          throw lastErr;
+        }
+        const body = (await res.json()) as Record<string, unknown>;
+        if (body.error) {
+          status = "rpc_error";
+          throw new Error("rpc_error");
+        }
+        activeUrlIdx = idx;
+        lastEndpointHost = host;
+        return body;
+      } catch (err) {
+        if (!lastErr) lastErr = err instanceof Error ? err : new Error(String(err));
+        if (attempt + 1 >= rpcUrls.length || rpcCalls >= maxRpcCalls) {
+          throw lastErr;
+        }
+      } finally {
+        await db
+          .prepare(
+            "INSERT INTO indep_rpc_ledger (at, method, status, latency_ms) VALUES (?1, ?2, ?3, ?4)",
+          )
+          .bind(now, method, status, Date.now() - t0)
+          .run();
+      }
     }
+    throw lastErr ?? new Error("rpc_failed");
   };
 
-  // 1. Discover recent finalized PumpSwap transactions (bounded)
-  const sigResp = await rpc("getSignaturesForAddress", [
-    PUMPSWAP_PROGRAM_ID,
-    { limit: 8, commitment: "finalized" },
-  ]);
-  const sigs = Array.isArray(sigResp.result)
-    ? (sigResp.result as Record<string, unknown>[]).filter((s) => s.err === null)
-    : [];
+  // Reserve 2 RPC calls upfront for snapshotting tracked pools so open horizons are never starved
+  const existingRes = await db
+    .prepare("SELECT pool FROM indep_pools")
+    .all<{ pool: string }>();
+  const existingSet = new Set(existingRes.results.map((r) => r.pool));
+  const reservedForSnapshots = existingSet.size > 0 ? 2 : 0;
+  const discoveryCap = Math.max(0, maxRpcCalls - reservedForSnapshots);
+  const discoverySkippedBackpressure = existingSet.size > 0 && discoveryCap < 3;
 
   const activity = new Map<
     string,
     { swaps: number; deposits: number; withdraws: number; signers: Set<string> }
   >();
-  for (const s of sigs.slice(0, 6)) {
-    if (rpcCalls + 4 > maxRpcCalls) break;
-    try {
-      const txResp = await rpc("getTransaction", [
-        s.signature,
-        {
-          encoding: "jsonParsed",
-          maxSupportedTransactionVersion: 0,
-          commitment: "finalized",
-        },
-      ]);
-      const parsed = classifyPumpSwapTx(txResp.result);
-      if (!parsed) continue;
-      const rec = activity.get(parsed.pool) ?? {
-        swaps: 0,
-        deposits: 0,
-        withdraws: 0,
-        signers: new Set<string>(),
-      };
-      if (parsed.kind === "buy" || parsed.kind === "sell") rec.swaps += 1;
-      else if (parsed.kind === "deposit") rec.deposits += 1;
-      else if (parsed.kind === "withdraw") rec.withdraws += 1;
-      if (parsed.signer) rec.signers.add(parsed.signer);
-      activity.set(parsed.pool, rec);
-    } catch {
-      continue;
-    }
-  }
-
-  // 2. Enroll newly discovered pools up to maxPoolsTracked
-  const existingRes = await db
-    .prepare("SELECT pool FROM indep_pools")
-    .all<{ pool: string }>();
-  const existingSet = new Set(existingRes.results.map((r) => r.pool));
-  const room = Math.max(0, maxPoolsTracked - existingSet.size);
-  const newCandidates = [...activity.keys()]
-    .filter((p) => !existingSet.has(p))
-    .slice(0, Math.min(room, 4));
-
   let discovered = 0;
-  if (newCandidates.length > 0 && rpcCalls + 2 <= maxRpcCalls) {
-    const accResp = await rpc("getMultipleAccounts", [
-      newCandidates,
-      { encoding: "base64", commitment: "finalized" },
+
+  if (!discoverySkippedBackpressure && rpcCalls < discoveryCap) {
+    // 1. Discover recent finalized PumpSwap transactions (bounded within discoveryCap)
+    const sigResp = await rpc("getSignaturesForAddress", [
+      PUMPSWAP_PROGRAM_ID,
+      { limit: 8, commitment: "finalized" },
     ]);
-    const resObj = accResp.result as Record<string, unknown>;
-    const ctxSlot = Number((resObj.context as Record<string, unknown>).slot ?? 0);
-    const vals = (resObj.value as (Record<string, unknown> | null)[]) ?? [];
-    const decoded: DecodedPumpSwapPool[] = [];
-    for (let i = 0; i < newCandidates.length; i++) {
-      const v = vals[i];
-      if (!v || v.owner !== PUMPSWAP_PROGRAM_ID || !Array.isArray(v.data)) continue;
+    const sigs = Array.isArray(sigResp.result)
+      ? (sigResp.result as Record<string, unknown>[]).filter((s) => s.err === null)
+      : [];
+
+    for (const s of sigs.slice(0, 6)) {
+      if (rpcCalls + 2 + reservedForSnapshots > maxRpcCalls) break;
       try {
-        decoded.push(decodePumpSwapPool(newCandidates[i], String(v.data[0])));
+        const txResp = await rpc("getTransaction", [
+          s.signature,
+          {
+            encoding: "jsonParsed",
+            maxSupportedTransactionVersion: 1,
+            commitment: "finalized",
+          },
+        ]);
+        const parsed = classifyPumpSwapTx(txResp.result);
+        if (!parsed) continue;
+        const rec = activity.get(parsed.pool) ?? {
+          swaps: 0,
+          deposits: 0,
+          withdraws: 0,
+          signers: new Set<string>(),
+        };
+        if (parsed.kind === "buy" || parsed.kind === "sell") rec.swaps += 1;
+        else if (parsed.kind === "deposit") rec.deposits += 1;
+        else if (parsed.kind === "withdraw") rec.withdraws += 1;
+        if (parsed.signer) rec.signers.add(parsed.signer);
+        activity.set(parsed.pool, rec);
       } catch {
         continue;
       }
     }
-    if (decoded.length > 0 && rpcCalls + 1 <= maxRpcCalls) {
-      const mintResp = await rpc("getMultipleAccounts", [
-        decoded.map((d) => d.baseMint),
-        { encoding: "jsonParsed", commitment: "finalized" },
+
+    // 2. Enroll newly discovered pools up to maxPoolsTracked
+    const room = Math.max(0, maxPoolsTracked - existingSet.size);
+    const newCandidates = [...activity.keys()]
+      .filter((p) => !existingSet.has(p))
+      .slice(0, Math.min(room, 4));
+
+    if (newCandidates.length > 0 && rpcCalls + 2 + reservedForSnapshots <= maxRpcCalls) {
+      const accResp = await rpc("getMultipleAccounts", [
+        newCandidates,
+        { encoding: "base64", commitment: "finalized" },
       ]);
-      const mVals =
-        ((mintResp.result as Record<string, unknown>).value as (Record<
-          string,
-          unknown
-        > | null)[]) ?? [];
-      const stmts: D1PreparedStatement[] = [];
-      for (let i = 0; i < decoded.length; i++) {
-        const d = decoded[i];
-        const mInfo =
-          (((mVals[i]?.data as Record<string, unknown>)?.parsed as Record<
+      const resObj = accResp.result as Record<string, unknown>;
+      const ctxSlot = Number((resObj.context as Record<string, unknown>).slot ?? 0);
+      const vals = (resObj.value as (Record<string, unknown> | null)[]) ?? [];
+      const decoded: DecodedPumpSwapPool[] = [];
+      for (let i = 0; i < newCandidates.length; i++) {
+        const v = vals[i];
+        if (!v || v.owner !== PUMPSWAP_PROGRAM_ID || !Array.isArray(v.data)) continue;
+        try {
+          decoded.push(decodePumpSwapPool(newCandidates[i], String(v.data[0])));
+        } catch {
+          continue;
+        }
+      }
+      if (decoded.length > 0 && rpcCalls + 1 + reservedForSnapshots <= maxRpcCalls) {
+        const mintResp = await rpc("getMultipleAccounts", [
+          decoded.map((d) => d.baseMint),
+          { encoding: "jsonParsed", commitment: "finalized" },
+        ]);
+        const mVals =
+          ((mintResp.result as Record<string, unknown>).value as (Record<
             string,
             unknown
-          >)?.info as Record<string, unknown>) ?? {};
-        stmts.push(
-          db
-            .prepare(
-              `INSERT OR IGNORE INTO indep_pools
-                 (pool, protocol, base_mint, quote_mint, quote_asset_class,
-                  lp_mint, base_vault, quote_vault, creator, first_discovered_at,
-                  discovery_slot, mint_decimals, mint_supply_raw,
-                  mint_authority_active, freeze_authority_active, provenance_tier)
-               VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)`,
-            )
-            .bind(
-              d.pool,
-              "pumpswap",
-              d.baseMint,
-              d.quoteMint,
-              d.quoteAssetClass,
-              d.lpMint,
-              d.baseVault,
-              d.quoteVault,
-              d.creator,
-              now,
-              ctxSlot,
-              typeof mInfo.decimals === "number" ? mInfo.decimals : null,
-              typeof mInfo.supply === "string" ? mInfo.supply : null,
-              "mintAuthority" in mInfo ? (mInfo.mintAuthority !== null ? 1 : 0) : null,
-              "freezeAuthority" in mInfo
-                ? mInfo.freezeAuthority !== null
-                  ? 1
-                  : 0
-                : null,
-              PROVENANCE_INDEPENDENT,
-            ),
-        );
-        discovered += 1;
+          > | null)[]) ?? [];
+        const stmts: D1PreparedStatement[] = [];
+        for (let i = 0; i < decoded.length; i++) {
+          const d = decoded[i];
+          const mInfo =
+            (((mVals[i]?.data as Record<string, unknown>)?.parsed as Record<
+              string,
+              unknown
+            >)?.info as Record<string, unknown>) ?? {};
+          stmts.push(
+            db
+              .prepare(
+                `INSERT OR IGNORE INTO indep_pools
+                   (pool, protocol, base_mint, quote_mint, quote_asset_class,
+                    lp_mint, base_vault, quote_vault, creator, first_discovered_at,
+                    discovery_slot, mint_decimals, mint_supply_raw,
+                    mint_authority_active, freeze_authority_active, provenance_tier)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)`,
+              )
+              .bind(
+                d.pool,
+                "pumpswap",
+                d.baseMint,
+                d.quoteMint,
+                d.quoteAssetClass,
+                d.lpMint,
+                d.baseVault,
+                d.quoteVault,
+                d.creator,
+                now,
+                ctxSlot,
+                typeof mInfo.decimals === "number" ? mInfo.decimals : null,
+                typeof mInfo.supply === "string" ? mInfo.supply : null,
+                "mintAuthority" in mInfo ? (mInfo.mintAuthority !== null ? 1 : 0) : null,
+                "freezeAuthority" in mInfo
+                  ? mInfo.freezeAuthority !== null
+                    ? 1
+                    : 0
+                  : null,
+                PROVENANCE_INDEPENDENT,
+              ),
+          );
+          discovered += 1;
+        }
+        if (stmts.length > 0) await db.batch(stmts);
       }
-      if (stmts.length > 0) await db.batch(stmts);
     }
   }
 
-  // 3. Snapshot all tracked independent pools (2 batched RPC calls for up to 20 pools!)
+  // 3. Fair round-robin snapshot of tracked independent pools (2 batched RPC calls for up to 20 pools!)
+  const totalTrackedRow = await db
+    .prepare("SELECT count(*) AS n FROM indep_pools")
+    .first<{ n: number }>();
+  const totalTracked = Number(totalTrackedRow?.n ?? 0);
+
   const trackedRes = await db
-    .prepare("SELECT * FROM indep_pools ORDER BY first_discovered_at DESC LIMIT ?1")
+    .prepare(
+      `SELECT p.pool, p.base_vault, p.quote_vault
+       FROM indep_pools p
+       LEFT JOIN (
+         SELECT pool, max(slot) AS last_slot FROM indep_snapshots GROUP BY pool
+       ) ls ON ls.pool = p.pool
+       ORDER BY coalesce(ls.last_slot, 0) ASC, p.first_discovered_at ASC
+       LIMIT ?1`,
+    )
     .bind(maxPoolsTracked)
     .all<{
       pool: string;
@@ -461,5 +519,37 @@ export async function runIndependentPumpSwapTick(
     if (stmts.length > 0) await db.batch(stmts);
   }
 
-  return { rpcCalls, discovered, snapshotted };
+  const coverageRatio =
+    totalTracked > 0 ? Math.round((snapshotted / totalTracked) * 10000) / 10000 : 1.0;
+
+  await db
+    .prepare(
+      `INSERT OR REPLACE INTO indep_coverage_log
+         (slot, tracked_pools, snapshotted_pools, coverage_ratio,
+          discovery_skipped_backpressure, rpc_calls_used, rpc_budget,
+          endpoint_host, recorded_at)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
+    )
+    .bind(
+      slot,
+      totalTracked,
+      snapshotted,
+      coverageRatio,
+      discoverySkippedBackpressure ? 1 : 0,
+      rpcCalls,
+      maxRpcCalls,
+      lastEndpointHost,
+      now,
+    )
+    .run();
+
+  return {
+    rpcCalls,
+    discovered,
+    snapshotted,
+    trackedPools: totalTracked,
+    coverageRatio,
+    discoverySkippedBackpressure,
+    endpointHost: lastEndpointHost,
+  };
 }

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dead Reckoning — The Solana Market Ecology Observatory | Elastic Banana Research</title>
+  <meta name="description" content="Every token has a life expectancy. Every prediction has a receipt. Elastic Banana's prospective Solana Market Ecology Observatory and Proof of Signal forecasting benchmark." />
+  <link rel="canonical" href="https://deadreckoning.elasticbanana.com/" />
+  <link rel="alternate" type="application/rss+xml" title="The Daily Reckoning — Elastic Banana Research" href="/rss.xml" />
+
+  <!-- Open Graph & Social Metadata -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Dead Reckoning — Elastic Banana Research" />
+  <meta property="og:title" content="Dead Reckoning — The Solana Market Ecology Observatory" />
+  <meta property="og:description" content="Every token has a life expectancy. Every prediction has a receipt. Prospective Solana token survival analytics, Proof of Signal benchmarks, and cryptographic receipts." />
+  <meta property="og:url" content="https://deadreckoning.elasticbanana.com/" />
+  <meta property="og:image" content="https://deadreckoning.elasticbanana.com/og/card.svg?section=observatory" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Dead Reckoning — The Solana Market Ecology Observatory" />
+  <meta name="twitter:description" content="Every token has a life expectancy. Every prediction has a receipt." />
+  <meta name="twitter:image" content="https://deadreckoning.elasticbanana.com/og/card.svg?section=observatory" />
+
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header" role="banner">
+    <div class="header-inner container">
+      <div class="brand-block">
+        <div class="brand-eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>ELASTIC BANANA / RESEARCH</span>
+        </div>
+        <div class="brand-title-row">
+          <a href="/" class="brand-title" data-nav="/">DEAD RECKONING</a>
+          <span class="brand-subtitle">The Solana Market Ecology Observatory</span>
+        </div>
+        <p class="brand-thesis">Every token has a life expectancy. Every prediction has a receipt.</p>
+      </div>
+
+      <div class="header-controls">
+        <div class="mode-switch" role="group" aria-label="Presentation Data Mode">
+          <button type="button" id="btn-mode-live" class="mode-btn is-active" aria-pressed="true">
+            <span class="status-led led-live" aria-hidden="true"></span>
+            Live Authorized
+          </button>
+          <button type="button" id="btn-mode-demo" class="mode-btn" aria-pressed="false">
+            <span class="status-led led-demo" aria-hidden="true"></span>
+            Synthetic Demo
+          </button>
+        </div>
+        <button type="button" id="btn-theme-toggle" class="icon-btn" aria-label="Toggle color theme" title="Toggle Dark / Light Theme">
+          <span id="theme-label">Light</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="primary-nav" aria-label="Primary Observatory Sections">
+      <div class="container nav-scroll">
+        <a href="/" data-nav="/" class="nav-link">Observatory</a>
+        <a href="/atlas" data-nav="/atlas" class="nav-link">Lifecycle Atlas</a>
+        <a href="/proof-of-signal" data-nav="/proof-of-signal" class="nav-link">Proof of Signal</a>
+        <a href="/receipts" data-nav="/receipts" class="nav-link">Receipt Book</a>
+        <a href="/daily-reckoning" data-nav="/daily-reckoning" class="nav-link">The Daily Reckoning</a>
+        <a href="/methodology" data-nav="/methodology" class="nav-link">Under the Hood</a>
+      </div>
+    </nav>
+  </header>
+
+  <div id="mode-banner" class="mode-banner" role="status" aria-live="polite"></div>
+
+  <main id="main-content" class="container main-shell" tabindex="-1">
+    <div class="loading-state">Loading observatory telemetry&hellip;</div>
+  </main>
+
+  <footer class="site-footer" role="contentinfo">
+    <div class="container footer-grid">
+      <div>
+        <div class="footer-brand">ELASTIC BANANA / RESEARCH &middot; DEAD RECKONING</div>
+        <p class="footer-note">
+          Independent scientific research observatory. Not financial advice, not a trading venue, and not a solicitation.
+          No wallet connections or transaction signing are offered.
+        </p>
+        <p class="footer-links">
+          <a href="https://elasticbanana.com" rel="noopener noreferrer">Elastic Banana Portfolio</a>
+          &middot; <a href="/methodology" data-nav="/methodology">Methodology &amp; Governance</a>
+          &middot; <a href="/rss.xml">RSS Feed</a>
+          &middot; <a href="/sitemap.xml">Sitemap</a>
+        </p>
+      </div>
+      <div class="footer-attribution">
+        <div class="attr-heading">Data Attribution &amp; Provenance</div>
+        <p class="attr-line">
+          <strong>Data by Coingecko API</strong> &middot;
+          <a href="https://www.coingecko.com/en/api" rel="noopener noreferrer">Powered by Coingecko</a> &middot;
+          <a href="https://www.geckoterminal.com" rel="noopener noreferrer">On-chain data provided by GeckoTerminal</a>
+        </p>
+        <p class="attr-line">
+          Independent onchain observations sourced directly from finalized Solana Mainnet JSON-RPC (PumpSwap AMM).
+          Cryptographic commitments verified via SHA-256 &amp; SPL Memo v2.
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

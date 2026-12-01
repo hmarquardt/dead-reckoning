@@ -89,10 +89,13 @@ class SqlitePreparedStatement {
 export class SqliteD1Adapter {
   readonly raw: DatabaseSync;
 
-  constructor(schemaPath: string) {
+  constructor(schemaPaths: string | string[]) {
     this.raw = new DatabaseSync(":memory:");
-    const sql = readFileSync(schemaPath, "utf-8");
-    this.raw.exec(sql);
+    const paths = Array.isArray(schemaPaths) ? schemaPaths : [schemaPaths];
+    for (const p of paths) {
+      const sql = readFileSync(p, "utf-8");
+      this.raw.exec(sql);
+    }
   }
 
   prepare(query: string): SqlitePreparedStatement {
@@ -120,10 +123,10 @@ export class SqliteD1Adapter {
   }
 }
 
-export function createTestD1(schemaPath: string): {
+export function createTestD1(schemaPaths: string | string[]): {
   db: D1Database;
   adapter: SqliteD1Adapter;
 } {
-  const adapter = new SqliteD1Adapter(schemaPath);
+  const adapter = new SqliteD1Adapter(schemaPaths);
   return { db: adapter as unknown as D1Database, adapter };
 }

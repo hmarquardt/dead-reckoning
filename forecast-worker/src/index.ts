@@ -22,6 +22,7 @@ import {
 export interface ForecastEnv {
   FORECAST_DB: D1Database;
   SOLANA_RPC_URL?: string;
+  SOLANA_RPC_FALLBACK_URL?: string;
   DR_KILL_SWITCH?: string;
   DR_ALLOW_LICENSED_FORECASTING?: string;
   DR_MAX_RPC_CALLS_PER_TICK?: string;
@@ -99,14 +100,17 @@ export async function runForecastTick(
   }
 
   try {
-    const rpcUrl = (env.SOLANA_RPC_URL ?? "https://api.mainnet-beta.solana.com").trim();
+    const rpcUrls = [
+      (env.SOLANA_RPC_URL ?? "https://solana-rpc.publicnode.com").trim(),
+      (env.SOLANA_RPC_FALLBACK_URL ?? "https://api.mainnet-beta.solana.com").trim(),
+    ].filter((u) => u.length > 0);
     const maxRpc = intEnv(env.DR_MAX_RPC_CALLS_PER_TICK, 12, 1, 30);
     const maxPools = intEnv(env.DR_MAX_POOLS_TRACKED, 20, 1, 50);
     const maxChallenges = intEnv(env.DR_MAX_CHALLENGES_PER_ROUND, 10, 1, 25);
 
     const obs = await runIndependentPumpSwapTick(
       env.FORECAST_DB,
-      rpcUrl,
+      rpcUrls,
       slot,
       now,
       maxRpc,
@@ -171,7 +175,7 @@ export async function handleForecastFetch(
   }
 
   const now = nowFn();
-  const [counts, rpcRes, resStatus, latestCommit] = await Promise.all([
+  const [counts, rpcRes, resStatus, latestCommit, byModel, latestCov] = await Promise.all([
     env.FORECAST_DB.prepare(
       `SELECT
          (SELECT count(*) FROM indep_pools) AS independent_pools,
@@ -180,6 +184,7 @@ export async function handleForecastFetch(
          (SELECT count(*) FROM forecast_rounds) AS rounds,
          (SELECT count(*) FROM forecast_challenges) AS challenges,
          (SELECT count(*) FROM forecast_records) AS forecasts,
+         (SELECT count(*) FROM forecast_records WHERE probability_ppm IS NULL) AS abstentions,
          (SELECT count(*) FROM forecast_resolutions) AS resolutions,
          (SELECT count(*) FROM forecast_commitments) AS commitments`,
     ).first<Record<string, number | null>>(),
@@ -194,7 +199,16 @@ export async function handleForecastFetch(
       "SELECT status, count(*) AS count FROM forecast_resolutions GROUP BY status",
     ).all(),
     env.FORECAST_DB.prepare(
-      "SELECT round_id, merkle_root, leaf_count, cluster, verified, created_at FROM forecast_commitments ORDER BY created_at DESC LIMIT 1",
+      "SELECT round_id, merkle_root, leaf_count, memo_payload, cluster, verified, deadline_utc, created_at FROM forecast_commitments ORDER BY created_at DESC LIMIT 1",
+    ).first<Record<string, unknown>>(),
+    env.FORECAST_DB.prepare(
+      `SELECT model_id, model_revision, tier, is_trained,
+              count(*) AS submitted,
+              sum(CASE WHEN probability_ppm IS NULL THEN 1 ELSE 0 END) AS abstained
+       FROM forecast_records GROUP BY model_id, model_revision, tier, is_trained ORDER BY model_id`,
+    ).all(),
+    env.FORECAST_DB.prepare(
+      "SELECT * FROM indep_coverage_log ORDER BY slot DESC LIMIT 1",
     ).first<Record<string, unknown>>(),
   ]);
 
@@ -217,7 +231,9 @@ export async function handleForecastFetch(
         last_independent_snapshot: lastSnap ? utcIso(lastSnap) : null,
         stale: !lastSnap || now - lastSnap > 1800,
         volumes: counts ?? {},
+        models_active: byModel.results,
         resolution_statuses: resStatus.results,
+        latest_coverage: latestCov ?? null,
         latest_commitment: latestCommit ?? null,
         rpc_24h: rpcRes.results,
       },

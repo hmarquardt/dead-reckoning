@@ -99,23 +99,32 @@ function clampPpm(p: number): number {
   return Math.max(0, Math.min(1_000_000, Math.round(p * 1_000_000)));
 }
 
-interface IndependentModel {
+export interface IndependentModel {
   model_id: string;
   model_revision: string;
   tier: string;
   is_trained: number;
-  predict(target: string, horizonHours: number, quoteAmt: number, swaps: number, ratio1h: number | null): number;
+  predict(
+    target: string,
+    horizonHours: number,
+    quoteAmt: number,
+    swaps: number,
+    ratio1h: number | null,
+    drawdown6h?: number | null,
+  ): number;
 }
 
-const INDEPENDENT_MODELS: IndependentModel[] = [
+// Bit-for-bit matched to Python observatory/models.py (PersistenceBaseline, RuleBasedLiquidityActivityBaseline, EwmaTrendModel)
+export const INDEPENDENT_MODELS: IndependentModel[] = [
   {
     model_id: "tier1_persistence",
     model_revision: "persistence/v1.0",
     tier: "tier1_baseline",
     is_trained: 0,
-    predict(target, _h, _q, swaps, ratio1h) {
+    predict(target, _h, _q, swaps, ratio1h, drawdown6h = null) {
+      const draw = drawdown6h !== null ? drawdown6h : ratio1h !== null ? ratio1h - 1.0 : null;
       if (target === "quote_reserve_drop_50") {
-        return ratio1h !== null && ratio1h <= 0.7 ? 700_000 : 250_000;
+        return draw !== null && draw <= -0.3 ? 700_000 : 350_000;
       }
       return swaps > 0 ? 800_000 : 150_000;
     },
@@ -125,11 +134,12 @@ const INDEPENDENT_MODELS: IndependentModel[] = [
     model_revision: "rules/v1.0",
     tier: "tier1_baseline",
     is_trained: 0,
-    predict(target, h, q, swaps) {
+    predict(target, h, q, _swaps, ratio1h, drawdown6h = null) {
+      const draw = drawdown6h !== null ? drawdown6h : ratio1h !== null ? ratio1h - 1.0 : null;
       let risk = 0;
-      if (q < 5) risk += 1.0;
-      else if (q >= 100) risk -= 0.8;
-      if (swaps === 0) risk += 0.5;
+      if (q < 5.0) risk += 1.0;
+      else if (q >= 100.0) risk -= 0.8;
+      if (draw !== null && draw <= -0.25) risk += 1.1;
       const hadj = 0.25 * Math.log1p(h);
       if (target === "quote_reserve_drop_50") {
         return clampPpm(sigmoid(risk + hadj - 0.6));
@@ -143,11 +153,12 @@ const INDEPENDENT_MODELS: IndependentModel[] = [
     tier: "tier2_statistical",
     is_trained: 0,
     predict(target, _h, _q, _swaps, ratio1h) {
-      const lr = ratio1h && ratio1h > 0 ? Math.log(Math.max(0.05, ratio1h)) : 0;
+      const lr = ratio1h !== null && ratio1h > 0 ? Math.log(Math.max(0.05, ratio1h)) : 0.0;
+      const combined = 0.7 * lr;
       if (target === "quote_reserve_drop_50") {
-        return clampPpm(sigmoid(-1.5 * lr - 0.3));
+        return clampPpm(sigmoid(-1.5 * combined - 0.3));
       }
-      return clampPpm(sigmoid(1.5 * lr - 0.3));
+      return clampPpm(sigmoid(1.5 * combined - 0.3));
     },
   },
 ];
