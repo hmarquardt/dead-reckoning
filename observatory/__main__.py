@@ -1,0 +1,50 @@
+import argparse
+import fcntl
+import time
+
+from dotenv import load_dotenv
+
+from .api import API
+from .ingest import tick
+from .store import PRIVATE, ROOT, connect, log, prune, utc
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("command", choices=["tick","status","audit","export"])
+    args = p.parse_args()
+    load_dotenv(ROOT/".env", interpolate=False)
+    db = connect()
+    if args.command == "status":
+        counts = {t:db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+                  for t in ("pools","observations","checkpoints","gaps","stream")}
+        last = db.execute("SELECT max(received) FROM observations").fetchone()[0]
+        counts["selected"] = db.execute("SELECT sum(selected) FROM pools").fetchone()[0] or 0
+        counts["reserved_31d"] = db.execute("SELECT coalesce(sum(credits),0) FROM requests WHERE at>?",
+                                             (time.time()-31*86400,)).fetchone()[0]
+        log("status", last=utc(last) if last else None, stale=not last or time.time()-last>1800, **counts)
+        return
+    with (PRIVATE/"writer.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("writer_busy")
+            return
+        prune(db, time.time())
+        if args.command == "export":
+            from .export import export
+            export(db)
+            return
+        api = API(db)
+        try:
+            if args.command == "audit":
+                from .audit import audit
+                audit(api)
+            elif not tick(api):
+                raise SystemExit(1)
+        finally:
+            api.client.close()
+
+
+if __name__ == "__main__":
+    main()
