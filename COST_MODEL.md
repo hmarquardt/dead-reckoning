@@ -1,60 +1,49 @@
-# Cost and capacity · 2026-12-01 (updated Phase 0.5)
+# Cost and capacity · 2026-12-01 (updated Phase 1)
 
-## CoinGecko API credit budget and reconciliation
+## 1. CoinGecko credit accounting & reconciliation
 
-The account reports 500,000 monthly credits and 500 requests/minute. Both local Python and the production Cloudflare Worker enforce **1,200 reserved credits per UTC day**, **30,000 in any rolling 31 days**, and **10 attempts per rolling minute** (`DR_DAILY_CREDITS=1200`, `DR_MONTHLY_CREDITS=30000`, `DR_PER_MINUTE=10`). That leaves at least 470,000 of the advertised monthly allocation outside this collector's ceiling.
+Vendor account entitlement: **500,000 credits/month**, **500 requests/minute** (`plan: Other`). Both local Python and Cloudflare Worker enforce hard local ceilings of **`1,200` reserved credits/UTC day**, **`30,000` per rolling 31 days**, and **`10` requests/minute** — unchanged in Phase 1.
 
-Credit accounting distinguishes three quantities in both `observatory status` and the Worker's `/health` endpoint:
-- **Reserved (`reserved_31d`):** Conservative upper bound counted atomically before every attempt (includes retries, 4xx/5xx, and conservative 32-unit WS reservations). Used for hard local budget enforcement.
-- **Consumed (`consumed_200_31d`):** Confirmed HTTP 200 REST responses (plus `stream_reserved_31d` for confirmed WebSocket samples, billed by CoinGecko at 0.1/response rather than 32).
-- **Uncertain (`uncertain_31d`):** Requests in `reserved`, `transport`, or `expired_before_send` state where vendor billing is ambiguous (e.g. crash or network timeout before response). Kept conservatively in `reserved_31d`.
-- **Vendor reconciliation (`credit_reconciliation`):** Every hourly `/key` headroom check logs local reserved/consumed/uncertain counts alongside CoinGecko's delayed `current_total_monthly_calls`, `api_key_current_total_monthly_calls`, and `current_remaining_monthly_calls`.
+Aligned credit reconciliation (`observatory/sampling.py:reconcile_credits` and D1 `credit_reconciliation`) separates:
+- **Reserved (`reserved_31d`):** Atomic pre-attempt upper bound used for hard cap enforcement.
+- **Consumed (`consumed_200_31d`):** Confirmed HTTP 200 REST responses.
+- **Stream reserved (`stream_reserved_31d`):** Out-of-band WebSocket audit reservations (32 conservative units each; vendor bills 0.1/response).
+- **Uncertain (`uncertain_31d`):** Interrupted/transport/expired-before-send attempts (currently `0`).
+- **Vendor-reported (`vendor_total_monthly`, `vendor_remaining_monthly`):** Hourly `/key` snapshots (last verified at `2026-12-01T21:00:50Z`: `50` vendor monthly calls / `499,950` remaining vs `116` Pro local reserved [`52` HTTP 200 + `64` WS, `0` uncertain], `+66` conservative safety margin).
 
-### Sustainable CoinGecko REST cadence (Cloudflare production)
+## 2. Bounded collection capacity scenarios (100, 250, and 500 monitored pools)
 
-Let `P` be concurrent selected pools and `B = ceil(P / 20)`. Because WebSocket sampling is decoupled from the Cloudflare Cron Trigger (`ws_coverage_mode: "out_of_band_sampled_only"`), one normal Pro REST day executes:
-- `96` first-page discovery calls (`*/15 * * * *`)
-- `6` supplemental lottery-page calls (1 per 4-hour block on Pro)
-- `96 * B` batched multi-pool snapshot calls
-- `~24` hourly `/key` headroom + credit reconciliation calls
+Computed programmatically in `observatory/sampling.py:capacity_scenarios()` using measured Phase 0.5/1 footprints (Cloudflare REST-only: `96` discovery + `6` 4h-lottery supplemental + `24` hourly `/key` = `126` base credits/day + `snaps_per_day * ceil(P/20)` snapshot batch calls):
 
-The daily Cloudflare REST estimate is **`126 + 96B`** credits/day (before retries or manual audits). Adding out-of-band 6-hour WS sampling (8 × 32 reserved) would add 256 conservative reserved units/day (`382 + 96B`).
+| Target pools (`P`) | Batches (`ceil(P/20)`) | Snapshot cadence | CoinGecko credits / day | CoinGecko credits / 31d | Fits 1,200/d & 30,000/31d? | Est. D1 writes / 31d (incl. indexes) | Est. D1 24h size | Max subreq / tick | Est. Worker wall / CPU |
+|---|---|---|---|---|---|---|---|---|---|
+| **Current pilot (`P=8`)** | 1 | 15 min | **222** (18.5%) | **6,882** (22.9%) | **Yes** | ~375k (0.75%) | 0.3–1.2 MB | 4 | 1.3–2.6s / ~4 ms |
+| **`P = 100` (Phase 1 target)** | **5** | **15 min** | **606** (50.5%) | **18,786** (62.6%) | **Yes** | **~1.32M** (2.6%) | **~2.7 MB** | **8** | **~4.0s / ~12 ms** |
+| `P = 250` | 13 | 15 min | 1,374 (114.5%) | 42,594 (142.0%) | **No (exceeds both)** | ~3.11M (6.2%) | ~6.4 MB | 16 | ~8.4s / ~26 ms |
+| **`P = 250` (bounded)** | **13** | **30 min** | **750** (62.5%) | **23,250** (77.5%) | **Yes** | **~1.62M** (3.2%) | **~4.4 MB** | **16** | **~8.4s / ~26 ms** |
+| `P = 500` | 25 | 15 min | 2,526 (210.5%) | 78,306 (261.0%) | **No (exceeds both)** | ~6.08M (12.2%) | ~12.4 MB | 28 | ~15.0s / ~48 ms |
+| `P = 500` | 25 | 30 min | 1,326 (110.5%) | 41,106 (137.0%) | **No (exceeds both)** | ~3.11M (6.2%) | ~8.2 MB | 28 | ~15.0s / ~48 ms |
+| **`P = 500` (bounded)** | **25** | **60 min** | **726** (60.5%) | **22,506** (75.0%) | **Yes** | **~1.62M** (3.2%) | **~6.2 MB** | **28** | **~15.0s / ~48 ms** |
 
-| Scenario | Daily REST credits | Rolling 31-day credits | Implication |
-|---|---|---|---|
-| Current pilot (`P=8`, `B=1`) | 222 / day | 6,882 / 31d | 18.5% of daily cap, 22.9% of 31d cap, 1.38% of 500k plan. |
-| 24h rolling study (`P=48`, `B=3`) | 414 / day | 12,834 / 31d | Comfortably fits caps with room for retries and Phase 1 forecasting. |
-| Extended archive (`P=192`, `B=10`) | 1,086 / day | 33,666 / 31d | Slightly exceeds 30,000/31d local cap at 15m snapshots; shifting snapshots to 30m (`48B`) drops to 606/day (18,786/31d). |
-| Demo successor (`P<=20`, `B=1`) | 192 / day | 5,952 / 31d | Fits Demo hard ceilings (300/day, 8,000/31d); no paid supplemental pages. |
+### Conservative Phase 1 expansion decision (`P -> ~100`)
 
-For cost per tracked mint at `P=48` (~40 distinct mints), `414 / 40 = 10.35` credits/mint-day (or `16.75` including out-of-band WS reservations). At the listed $129/mo Analyst renewal (500,000 calls), amortized accounting allocation is ~$0.0027/mint-day at full plan utilization. The promotional grant has $0 subscription cost through `2026-12-31T23:59:59Z`.
+- **Enabled in `worker/wrangler.jsonc`:** `DR_STRATUM_QUOTA="2"` and `DR_MAX_MONITORED_POOLS="100"` while keeping **15-minute cadence**, **4-hour block lottery**, and **1,200/day & 30,000/31d ceilings completely unchanged**.
+- With 2 deterministic SHA-256 winners per non-empty stratum per lottery page (capped hard at `100` active monitored pools), the active panel will expand conservatively from `8` pools toward `~66–100` pools over 24 hours (`<=5` batches/slot, **`<=606` credits/day**, **`<=18,786` credits/31d** — leaving >37% monthly headroom for retries, audits, and Phase 2 work).
+- Expanding to `250` or `500` monitored pools requires either lowering snapshot frequency (30m / 60m) or obtaining approval to raise local credit ceilings, and is **not** activated in Phase 1.
 
-## Verified Cloudflare entitlements and incremental infrastructure costs
+## 3. Verified Cloudflare entitlements & incremental infrastructure cost
 
-Account inspection (`<cloudflare-account-id>`) confirmed an existing **Cloudflare Workers Paid** subscription (`$5/mo` existing base plan already active with 7 prior D1 databases, 8 R2 buckets, Queues, and Workflows enabled). **Zero paid upgrades, domain purchases, or additional subscriptions were added.**
+Account `<cloudflare-account-id>` runs an existing **Workers Paid** subscription (`$5/mo` base already active; zero upgrades, zero domain purchases, zero new subscriptions).
 
-Measured live footprint of `dead-reckoning-ingest` on Window 1 (`2026-12-01T20:45:00Z`, `P=8`):
-- **Worker bundle:** 39.04 KiB uncompressed (10.47 KiB gzip), **1 ms startup time**, ~1.83s wall-clock (predominantly CoinGecko HTTP wait, <5 ms CPU).
-- **D1 database size (`dead-reckoning-ingest`, ENAM):** 299 kB after 8 slots (180 pools, 220 observations, 17 compressed raw blobs).
-- **Measured D1 rows written per 15-minute slot (`P=8`, 3-window average):** **125 rows written/slot** including SQLite/D1 index updates (`1,358` total rows written minus `983` initial migration import = `375` rows across 3 live Cloudflare windows).
-- **Measured D1 rows read per slot + health telemetry:** ~1,650 rows read/slot (including health queries).
+Live measured footprint after 9 slots (`200` pools, `248` observations, `328 kB` D1 DB, Worker `45.75 KiB` / `12.29 KiB` gzip, `1 ms` startup):
 
-### Projected monthly Cloudflare usage vs existing Paid plan inclusions
-
-| Metric | Paid plan included monthly | Pilot (`P=8`, `B=1`) | Rolling study (`P=48`, `B=3`) | Extended (`P=192`, `B=10`) | Projected incremental cost |
+| Cloudflare resource | Paid plan monthly inclusion | Pilot (`P=8`) | Phase 1 target (`P=100`, 15m) | Bounded `P=500` (60m) | Incremental cost |
 |---|---|---|---|---|---|
-| Worker invocations (96 cron/day + ~30 health/day) | 10,000,000 | ~3,900 (0.04%) | ~3,900 (0.04%) | ~3,900 (0.04%) | **$0.00 / mo** |
-| Worker CPU time (~5 ms/tick) | 30,000,000 ms | ~15,000 ms (0.05%) | ~25,000 ms (0.08%) | ~60,000 ms (0.20%) | **$0.00 / mo** |
-| D1 rows written (incl. index overhead) | 50,000,000 | ~375,000 (0.75%) | ~780,000 (1.56%) | ~2,400,000 (4.80%) | **$0.00 / mo** |
-| D1 rows read | 25,000,000,000 | ~5,000,000 (0.02%) | ~10,000,000 (0.04%) | ~25,000,000 (0.10%) | **$0.00 / mo** |
-| D1 storage (24h rolling working cache) | 5 GB total (10 GB/DB max) | <2 MB (0.04%) | ~8–15 MB (0.3%) | ~30–60 MB (1.2%) | **$0.00 / mo** |
-| R2 storage (currently gated/disabled) | 10 GB-mo free; 1M Class A, 10M Class B | 0 bytes | 0 bytes (or <50 MB/mo if archive licensed) | 0 bytes (or <250 MB/mo if licensed) | **$0.00 / mo** |
+| Worker invocations | 10,000,000 | ~3,900 (0.04%) | ~3,900 (0.04%) | ~3,900 (0.04%) | **$0.00 / mo** |
+| Worker CPU time | 30,000,000 ms | ~15,000 ms (0.05%) | ~40,000 ms (0.13%) | ~100,000 ms (0.33%) | **$0.00 / mo** |
+| D1 rows written | 50,000,000 | ~375,000 (0.75%) | ~1,320,000 (2.64%) | ~1,620,000 (3.24%) | **$0.00 / mo** |
+| D1 rows read | 25,000,000,000 | ~5,000,000 (0.02%) | ~15,000,000 (0.06%) | ~30,000,000 (0.12%) | **$0.00 / mo** |
+| D1 storage (24h rolling) | 5 GB total | <1.5 MB (0.03%) | ~2.7 MB (0.05%) | ~6.2 MB (0.12%) | **$0.00 / mo** |
+| R2 storage (gated) | 10 GB-mo free | 0 bytes | 0 bytes | 0 bytes | **$0.00 / mo** |
 
-**Bottom line:** Across pilot (`P=8`), rolling (`P=48`), and extended (`P=192`) scales, projected **incremental Cloudflare cost is $0.00/month** on the existing account (every metric stays below 5% of included Workers Paid allowances).
-
-## Storage sizing notes
-
-- At `P=8` (6 slots), D1 is `0.25 MB` and local SQLite pre-cutover (5 slots) was `0.15 MB` (`136` observations exported to `16 KiB` Zstd Parquet).
-- With `DR_RAW_HOURS=6` and `DR_DATA_HOURS=24`, D1 working-set size plateaus well below `15 MB` at `P=48`.
-- If CoinGecko later approves a licensed 31-day private archive, allow ~93–236 MB/month raw + normalized (or ~10–40 MB/month compressed Parquet in R2), still well inside the 5 GB D1 / 10 GB R2 free allowances.
-- Phase 1 AI inference and Solana transaction fees will be budgeted separately upon approval.
+**Projected incremental Cloudflare infrastructure cost across all evaluated scenarios: $0.00/month.**

@@ -1,63 +1,62 @@
-# Observational protocol v1.0
+# Observational protocol v1.1 (Phase 1)
 
-Effective 2026-12-01 UTC. The estimand is the probability of a market event within a fixed horizon for pools first observed by this station on Solana mainnet. The first analysis population is exchange pools. A future mint-level result requires coverage of alternative pools. Report denominators, entry dates, follow-up coverage, protocol version and uncertainty alongside any rate.
+Effective 2026-12-01 UTC. The estimand is the probability of a market event within a fixed horizon for exchange pools observed by Dead Reckoning on Solana mainnet. Report denominators, entry dates, follow-up coverage, protocol version, censoring counts, and uncertainty alongside every rate.
 
-## Identity, clocks and entry
+## 1. Population and identity hierarchy (`observatory/identity.py`)
 
-| Variable | Definition |
+Dead Reckoning enforces an explicit eight-level hierarchy:
+
+`Network (solana-mainnet)` → `TokenMint` → `TradingPool` (`DexProtocol` + `QuoteAsset`) → `Observation` → `CohortMembership` → `LifecycleEvent`
+
+| Concept | Definition and anti-bias control |
 |---|---|
-| Mint | Chain and case-sensitive mint account. Symbols and names can collide or change. Wrapped SOL and stablecoin quote mints have explicit identities. |
-| Pool | Chain and pool address, linked to both mints and DEX. Two venues for one mint are distinct observations. Count each pool once when aggregating reserve. |
-| Provider creation time | Timestamp attached to the pool by the provider. Token creation requires an independently sourced mint initialization signature and finalized block time. Until then mint birth is unknown. |
-| First seen | Earliest validated station receipt for the identity during the retained study window. Registry expiry or station resets truncate this history. |
-| Slot | Scheduled 15-minute UTC bucket. Actual availability for modeling begins at receipt. A snapshot received late retains its real receipt time. |
-| Stream time | G2 trade and G5 rolling-stat event clocks are normalized to UTC seconds. Receipt remains separate. REST acquisition time is an upper bound on when the station could know a value. |
+| Token mint (`TokenMint`) | Case-sensitive base58 mint account on Solana mainnet. Symbols and names can collide or impersonate canonical assets (`detect_symbol_impersonation`, `find_symbol_collisions`). **Token creation time (`token_created_at`) stays `unknown` (`None`)** until independently verified from a finalized Solana mint initialization transaction. |
+| Trading pool (`TradingPool`) | Case-sensitive pool address linked to `base_mint`, `quote_asset`, and `dex`. Multiple venues for one mint are tracked as distinct pools; `aggregate_mint_panel()` deduplicates at slot level (preferring `snapshot` over `discovery`) so neither token count nor USD reserve is ever double-counted. |
+| Quote asset (`QuoteAsset`) | Explicitly classified into `native_wrapped_sol` (`wSOL`), `major_stablecoin` (`USDC`, `USDT`, `USD1`, `PYUSD`), `liquid_staking_sol` (`JitoSOL`, `mSOL`), or `exotic_non_canonical`. In the initial 200-pool production sample, 19 distinct quote mints appeared (84.5% `wSOL`, 1.5% `USDC`, 14.0% exotic). |
+| DEX protocol (`DexProtocol`) | Classified by venue family: `launchpad_bonding_curve` (`pump-fun`, `meteora-dbc`, `raydium-launchlab`, `stonkfun`), `amm_spot` (`pumpswap`, `raydium`, `meteora-damm-v2`), `clmm_dlmm` (`raydium-clmm`, `meteora-dlmm`, `orca`). |
+| Clocks & provenance | Strictly separates `pool_created_at` (provider-reported), `token_created_at` (unknown unless chain-verified), `first_discovered_at` (earliest validated station receipt), `first_admitted_at` (cohort selection timestamp), and scheduled 15-minute `slot`. Disappeared pools remain in `known_pool_count` (`missing_pool_count` incremented) to preserve identity across disappearance and reappearance. |
 
-## Enrollment and follow-up
+## 2. Enrollment, stratification, and representativeness (`observatory/sampling.py`)
 
-1. Observe the newest page at every quarter hour. Log all validated rows, including zero liquidity, no trades and unknown liquidity. No minimum volume, security score, trending rank or CoinGecko listing is required.
-2. Divide UTC into four-hour blocks. Hash the block number with the frozen seed in `observatory/ingest.py` to select one of sixteen quarter hours in advance. At that slot also fetch a predetermined page from 2–10 on Pro. Record the page in the checkpoint. Pages are moving lists. Repeating an address across pages never creates a second entrant within the registry window.
-3. Among previously unseen pools on each selected page, stratify first-reported USD reserve into below 1,000, 1,000 to below 10,000, at least 10,000, and missing. Within each nonempty stratum select the address with the lowest seeded SHA-256 rank for that slot. Record stratum size for **every** eligible pool. The first frame is a commissioning pilot and is analyzed separately. Do not replace missing, quiet or failed entrants with successful ones.
-4. Poll every selected pool every 15 minutes in groups of up to 20. Administrative follow-up ends at 96 hours or earlier if the approved retention window ends. Publication eligibility for a complete 72-hour target requires a longer approved history than the default 24-hour working cache. Cohorts that age out are censored.
+1. Observe `/new_pools` page 1 every 15 minutes UTC without minimum liquidity, volume, security-score, or trending filters (retaining zero-liquidity and null-reserve pools).
+2. Divide UTC into 4-hour blocks (16 slots). Seeded SHA-256 (`DR-frame-v1/`) selects one lottery slot per block and, on Pro, one supplemental page from `2–10` to sample older launches.
+3. Stratify previously unseen pools on each sampled page into `unknown` (null reserve), `low` (`<$1,000`), `mid` (`$1,000–<$10,000`), and `high` (`>=$10,000`). Select the lowest `k = min(DR_STRATUM_QUOTA, eligible_n, remaining_capacity)` SHA-256 ranked addresses per stratum (sorted deterministically by stratum name), capped globally by `DR_MAX_MONITORED_POOLS` (default `100`). Record `eligible_n` for every pool; conditional within-frame inclusion probability is `selected_k / eligible_n`.
+4. Poll all selected pools every 15 minutes in batches of up to 20 (`batch-<16 hex>`), keeping follow-up within permitted retention (`DR_DATA_HOURS=24` working cache; up to 96h if archive rights are granted).
 
-The time lottery spreads observations across the day. The extra page gives older launches a chance of entry when page one turns over quickly. The within-frame sampling fraction is 1/N for N eligible pools in a stratum. Weight within-frame summaries by N. Inference across frames must account for block selection, page selection, overlap and missing requests. Pool visibility on the upstream index is unknown, so a population-wide inverse-probability weight cannot be recovered from these data. Repeated enrollment after registry expiry is a new observation episode. For a licensed longitudinal analysis, freeze identities for the full study and exclude previously enrolled episodes.
+**Representativeness limitation (empirically measured):** Across the first 9 production slots (200 pools), page-1 turnover was 100% per 15-minute slot, with average pool age at discovery of **87.0s** (max **398.2s** even on supplemental page 10) and `pump-fun` accounting for **76.5%** of discovered pools. Because upstream indexing completeness and inter-slot churn are unobserved, **this sample must never be described as representative of all Solana tokens** without an independently sourced chain-native mint census.
 
-Audit the oldest and newest creation times per frame, overlap with the preceding frame, missing pages, DEX mix and share of missing reserve. Report results separately by enrollment page and stratum. Product audits of trending pools, failed projects and old active controls do not enter the prospective risk set. Track never-indexed mints in a future independent finalized-Solana mint-creation sample. This will estimate index coverage and the share of launches that never acquire a pool.
+## 3. Versioned deterministic lifecycle classification (`lifecycle/v1.1`, `observatory/lifecycle.py`)
 
-## Operational labels
+Every pool is classified chronologically using deduplicated slot observations (`L` = `reserve_in_usd`, `T` = `buys_h1 + sells_h1`, `V` = `volume_h1`). Continuous-coverage rules require consecutive 15-minute slots with no inter-receipt gap exceeding `20 minutes` (`max_gap_seconds = 1200`). **Missing observations reset continuous counters and NEVER independently constitute evidence of dormancy or collapse.**
 
-These are prospective thresholds for testing. They have not been calibrated on this pilot. Use one comparable snapshot per pool per slot, preferring the scheduled snapshot to discovery. L is pool reserve in USD, T is the reported rolling one-hour buy plus sell count, and V is rolling one-hour USD volume. Null values make the corresponding condition unknown. Never sum overlapping rolling windows. A rule requiring continuous coverage needs valid receipts at each scheduled slot with no inter-receipt gap over 20 minutes. A threshold crossing lies between the previous valid receipt and the current one. Sustained events are recognized only when the confirmation interval finishes.
-
-| State or transition | Rule v1.0 |
+| State (`lifecycle/v1.1`) | Deterministic rule, persistence & hysteresis |
 |---|---|
-| Emergence | First observed pool for the subject. Mint-level emergence requires an observed pool linked to the mint. |
-| Growth | Over six covered hours L doubles from a positive starting value, ends at or above $1,000 and T is positive at the end. |
-| Active | L at least $1,000 and T positive. Record insufficient evidence separately when neither activity nor dormancy is established. |
-| Decline | L at most half of a positive six-hour starting reserve for two consecutive receipts. |
-| Liquidity distress | Two consecutive slots below $1,000 or at most 20% of the trailing 24-hour positive median reserve. The relative rule requires 24 hours of covered pre-event history. |
-| Trading dormancy | T=0 and V=0 at every receipt across six continuous hours. A silent socket, a delisting or an empty trades response alone cannot establish dormancy. |
-| Operational collapse | L below $100 and T=0 and V=0 across 24 covered hours. This is a reversible economic label. It gives no information about fraud or developer intent. |
-| Revival | Following confirmed dormancy or collapse, L at least $1,000 and T positive at every slot across one covered hour. Record the preceding episode and the time of confirmation. |
-| Liquidity migration candidate | In a covered six-hour window one pool loses at least half its positive reserve, another pool for the same mint gains at least half the absolute loss, and their combined reserve remains at least 80% of its initial level. Report a co-movement until chain flows corroborate a transfer. |
+| `newly_observed` | First `<= 2` valid non-distressed observations with non-null liquidity. |
+| `emerging` | Early active pool (`L >= $1,000` and `T > 0`, or `$100 <= L < $1,000` with `T > 0` before distress confirmation) without established duration or 2× expansion. |
+| `expanding` | Over `>= 4` covered slots (up to 6h), `L >= 2.0 × start_6h`, `L >= $1,000`, and `T > 0` sustained for **2 consecutive slots**. |
+| `established` | Healthy active pool (`L >= $10,000`, or `L >= $1,000` with `>= 24` consecutive active slots / 6h) and `T > 0` with no distress or contraction. |
+| `contracting` | `L <= 50%` of trailing 6h positive peak for **2 consecutive valid slots**; hysteresis exit requires recovering `>= 65%` of 6h peak. |
+| `liquidity_distressed` | **2 consecutive valid slots** with `L < $1,000` OR `L <= 20%` of trailing 24h positive median (requiring 24h covered pre-event history); **hysteresis exit** requires **2 consecutive valid slots** with `L >= $1,250` (+25% buffer) and `> 30%` of 24h median. |
+| `dormant` | `T = 0` and `V = 0` across **24 continuous covered slots (6 hours)** with no gap `> 20 min`. Shorter inactivity streaks remain flagged `temporarily_inactive` without triggering dormancy. |
+| `operationally_collapsed` | `L < $100`, `T = 0`, and `V = 0` across **96 continuous covered slots (24 hours)** with no gap `> 20 min`. Reversible economic label; gives no evidence of fraud or developer intent. |
+| `reviving` | Following confirmed `dormant` or `operationally_collapsed`, `L >= $1,000` and `T > 0` across **4 continuous covered slots (1 hour)**, recording the prior episode. |
+| `insufficient_evidence` | Missing scheduled observation, null `reserve_in_usd`, or incomplete activity fields when no stronger confirmed continuous state holds. |
 
-Store flags independently. For a single display state, prioritize collapse, revival, dormancy, distress, decline, growth, active, emergence, then unknown. Mint-level collapse requires the collapse rule for all known eligible pools and a contemporaneous scan for alternative venues. Missing coverage or a newly discovered alternate pool yields unknown. The current collector establishes pool evidence only.
+Every snapshot stores independent boolean flags and a human-readable `explanation` citing the exact observed figures and persistence window.
 
-## Censoring and inference
+## 4. Censoring, survival analysis, and ecology analytics (`observatory/analytics.py`)
 
-Time origin for prospective analysis is first receipt. For age-since-creation studies, treat entry as delayed when a reliable pool creation time exists. Unknown mint birth excludes mint-age comparisons. Right-censor at study end, retention expiry or last adequately observed time before dropout. Keep outage intervals and first reappearance. For an interval-spanning transition use interval-censored estimates or provide earliest/latest sensitivity bounds. Never carry a collapse label across an unobserved interval. Report both complete-case estimates and sensitivity bounds treating censored outcomes as all-positive or all-negative. Dropout could depend on liquidity.
+- **First-event Kaplan–Meier survival (`kaplan_meier`):** Supports both time-since-discovery (`entry_time = 0`) and delayed entry / left truncation (`entry_time > 0`) for age-since-pool-creation studies. Computes Greenwood standard errors, Kalbfleisch–Prentice log-log 95% CIs strictly bounded in `[0, 1]`, sensitivity bounds treating censored cases as all-event (`lower`) vs all-surviving (`upper`), and sensitivity sweeps at `0.5×` and `2.0×` distress cutoffs.
+- **Age-conditioned survival (`age_conditioned_survival`):** Estimates `P(T > a + h | T > a) = S(a + h) / S(a)` with explicit `n_at_risk_at_age`.
+- **Minimum sample-size guards:** Curves and transition rows below `min_sample_size = 10` are explicitly flagged `unstable: true` with a visible warning rather than presented as stable findings.
+- **Recurrent vs first-event distinction:** Recurrent lifecycle transitions (including `dormant -> reviving`) are estimated separately via `transition_matrix()` with exact Wilson 95% CIs rather than conflated with first-event survival.
+- **Concentration & migration proxies:** Liquidity and transaction concentration use HHI, effective `N`, top-k shares, and Gini across both pools and deduplicated mints. Multi-pool same-mint USD co-movements (`>=50%` loss in pool A, `>=50%` of loss gained in pool B, `>=80%` combined retention over 6h) are explicitly labeled **`co_movement_proxy`** — never directly observed onchain capital transfers.
 
-Use first-event Kaplan–Meier with delayed entry only for adequately timed, right-censored outcomes. Report the number at risk and uncertainty by entry stratum. Use interval-censored survival estimates for ambiguous onset and competing risks for migration versus collapse. Analyze revival as a recurrent or multi-state event. Cluster uncertainty by mint and acquisition block. Report censored counts and repeat results with distress thresholds at half and twice the primary cutoff.
+## 5. Proof of Signal forecasting contract
 
-## Proof of Signal v1 target contract
-
-For each registered forecast origin t, freeze inputs at s = t minus two minutes and require a finalized pre-t commitment. Request four probabilities for each target, with H equal to 1, 6, 24 and 72 hours. The first target is first **newly confirmed distress** in (t, t+H] among pools outside distress at t. The second is **active at the horizon** on the first scheduled observation on or after t+H, with a 20-minute receipt tolerance. Target three, evaluated only among confirmed dormant pools, is **confirmed revival** in the same interval. The model sees only features received by s. Eligibility at t uses the latest valid pre-s state with a 20-minute freshness limit. A negative ever-event label requires full interval coverage. Censor unknown target states and publish the scoring coverage. New cohorts may lack enough history for a particular target.
-
-Use a chronological, mint-grouped walk-forward evaluation. Freeze eligible subjects, feature transforms, versioned prompts, model version, seed, target definition and baselines before each round. Fit transforms only on training data. Purge training labels whose outcome windows touch a test decision and embargo 72 hours between tuning and final testing. Fix a separate calibration window. Backfilled charts and provider corrections are available only as of arrival. Settlement uses the prespecified observation policy and independently versioned corrections.
-
-Compare models with the same as-of features and cohort against training-only stratum prevalence, persistence and a discrete-time logistic hazard baseline. Score calibrated probabilities by Brier score and log loss (clip only for the latter at 0.000001 and 0.999999). Report per horizon and target, calibration bins with sample sizes, abstention and coverage. Show paired differences with mint/block bootstrap intervals. Publish sample sizes before ranking agents. Model or provider failure is an explicit abstention. Track coverage penalties separately to prevent cherry-picking.
-
-The forecast envelope and independent precedence check are specified in [ARCHITECTURE.md](ARCHITECTURE.md). Late or uncommitted forecasts are ineligible for the prospective leaderboard.
+Point-in-time feature extraction, targets (`liquidity_drop_50`, `inactivity_persists`, `participation_up`, `participation_down`, `distress`, `revival`, `active`), horizons (`1h`, `6h`, `24h`, `72h`), retention resolvability, canonical commitment/reveal digests, and proper scoring rules are specified in [FORECAST_PROTOCOL.md](FORECAST_PROTOCOL.md).
 
 ## Research basis
 
-Gandal, Hamrick, Moore and Vasek study abandonment and resurrection using historical trading activity. Their exchange-listed population and longer timescale motivate separate admission and revival rules for short-lived Solana pools. Fantazzini and co-authors compare mortality definitions and forecasting horizons. A public mortality rate depends on how disappearance is defined and which assets enter the sample. Sources reviewed 2026-12-01. [Gandal et al.](https://discovery.ucl.ac.uk/id/eprint/10133233/) · [Crypto-Coins and Credit Risk](https://www.mdpi.com/1911-8074/15/7/304)
+- Gandal, Hamrick, Moore, and Vasek, *Abandonment and Resurrection of Cryptocurrencies* ([UCL Discovery](https://discovery.ucl.ac.uk/id/eprint/10133233/)) — motivates modeling dormancy and recurrent revival separately from permanent failure.
+- Fantazzini et al., *Crypto-Coins and Credit Risk* ([MDPI](https://www.mdpi.com/1911-8074/15/7/304)) — motivates freezing definitions, reporting threshold sensitivity, and benchmarking against explicit statistical baselines.
