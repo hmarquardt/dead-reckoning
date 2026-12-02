@@ -46,6 +46,28 @@ Live measured footprint after 9 slots (`200` pools, `248` observations, `328 kB`
 | D1 storage | 5 GB total | <1.5 MB (0.03%) | ~2.7 MB (0.05%) | <5 MB (0.10%) | **$0.00 / mo** |
 | R2 storage (gated) | 10 GB-mo free | 0 bytes | 0 bytes | 0 bytes | **$0.00 / mo** |
 
+### 3.1 Licensing activation (ticket #26850) storage projection
+
+Authorized longitudinal retention adds one private R2 bucket and/or the local
+`.private/archive.sqlite`. Projections at the **100-pool target** (the existing
+ceiling — no panel or credit change):
+
+| Driver | Per day | Per 31 days | Plan inclusion | Incremental cost |
+|---|---|---|---|---|
+| Archived normalized observations (`96` slots × `100` pools) | 9,600 rows | 297,600 rows | — | — |
+| Checkpoints + pools + gaps | ~700 rows | ~21,600 rows | — | — |
+| **Total archived rows** | **≈10,300** | **≈319,000** | — | — |
+| R2 Class A operations (one chunk per tick) | 96 | 2,976 | 1,000,000 / mo | **$0.00** |
+| R2 storage, uncompressed NDJSON (≈130 B/row) | ≈1.3 MB | **≈41 MB** | 10 GB-mo free | **$0.00** |
+| Local SQLite (≈150 B/row, mirrors R2) | ≈1.5 MB | **≈48 MB** | local disk | **$0.00** |
+| D1 storage impact | **0 bytes** | **0 bytes** | archive lives outside D1 | **$0.00** |
+| CoinGecko credits | 606 | 18,786 | caps 1,200/day · 30,000/31d | **$0.00** |
+
+Worst case is bounded by the unchanged ceilings (`1,200` credits/day,
+`30,000`/31 days). Even at full saturation the panel cannot exceed 606 credits/day
+because batching caps at 5 batches per 15-minute slot, so licensing activation needs
+**no** plan change and adds **$0.00** incremental cost.
+
 ## 4. Phase 2 Proof of Signal, Solana RPC & AI inference economics
 
 | External cost surface | Phase 2 configuration | Hard cap / safeguard | Projected spend |

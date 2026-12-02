@@ -299,11 +299,46 @@ Local `launchd` service commands (plist lives at `~/Library/LaunchAgents/com.ela
 - `uv run --locked python ops/local_agent.py install` — installs/bootstraps on a fresh macOS host.
 - `uv run --locked python ops/local_agent.py stop` — unloads and deletes plist permanently.
 
+## Licensing activation operations (ticket #26850)
+
+All licensing gates default closed; each requires an explicit flag **and** a live
+entitlement (`observatory/licensing.py`, `worker/src/licensing.ts`). See
+[LICENSING_ACTIVATION.md](LICENSING_ACTIVATION.md) for the full runbook.
+
+```sh
+# Status: determination, entitlement, gates, retention window, horizon support
+uv run --locked python -m observatory licensing
+
+# Private longitudinal archive (local): flush, then verify digests
+DR_HISTORICAL_ARCHIVE_ENABLED=1 uv run --locked python -m observatory archive
+DR_HISTORICAL_ARCHIVE_ENABLED=1 uv run --locked python -m observatory verify-archive
+
+# Licensed research (models fit only while DR_LICENSED_RESEARCH_ENABLED=1)
+uv run --locked python -m observatory research
+
+# Licensed deletion: dry run first, then confirm (phrase is implicit in the flag)
+uv run --locked python -m observatory delete-licensed
+uv run --locked python -m observatory delete-licensed --confirm-delete-observations
+```
+
+Cloudflare side (protected by `DR_STATUS_TOKEN`):
+
+```sh
+curl -s "$INGEST_URL/licensing" -H "Authorization: Bearer $DR_STATUS_TOKEN"
+curl -s "$INGEST_URL/licensing?verify_archive=1" -H "Authorization: Bearer $DR_STATUS_TOKEN"
+curl -s -X POST "$INGEST_URL/licensing" \
+  -H "Authorization: Bearer $DR_STATUS_TOKEN" \
+  -H "X-Confirm-Delete: DELETE-LICENSED-DATA"
+```
+
+Renewal: set `DR_ENTITLEMENT_EXPIRES_AT` to the newly granted boundary and record
+`DR_ENTITLEMENT_RENEWAL_REFERENCE`; no code change is required.
+
 ## Retention, expiry and deletion
 
-Both Cloudflare D1 and local SQLite prune expired data on every tick (`DR_RAW_HOURS=6`, `DR_DATA_HOURS=24`) while retaining the `requests` and `credit_reconciliation` budget ledgers for 32 days and `collector_lease` indefinitely.
+Both Cloudflare D1 and local SQLite prune expired data on every tick (`DR_RAW_HOURS=6`, `DR_DATA_HOURS=24`) while retaining the `requests` and `credit_reconciliation` budget ledgers for 32 days and `collector_lease` indefinitely. Authorized longitudinal retention lives in a **separate** private archive (`.private/archive.sqlite`, R2 `archive/licensed/**`) and does not change those working-cache bounds.
 
-At `2027-01-01T00:00:00Z`, the first tick executes `expire_promotion` / `expirePromotionD1`, erasing mixed-source observations, pools, raw blobs, response metadata, stream events, checkpoints, gaps, and health once, then halting unless a successor Demo key is configured.
+At the effective entitlement boundary (default `2027-01-01T00:00:00Z`, override with `DR_ENTITLEMENT_EXPIRES_AT`), the first tick executes `expire_promotion` / `expirePromotionD1`, erasing mixed-source observations, pools, raw blobs, response metadata, stream events, checkpoints, gaps, and health once, then halting licensed collection entirely (no provider request is issued). Confirmed deletion of the archive is a separate, explicit operator action.
 
 If CoinGecko revokes access or requests full deletion:
 1. Fence off both collectors (`local_agent.py disable`, delete or update Cloudflare Cron Trigger).
