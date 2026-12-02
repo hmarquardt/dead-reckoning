@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass
 from typing import Protocol
 
 from .identity import ObservationRecord, deduplicate_slot_observations
+from .licensing import authorized_retention_hours
 from .lifecycle import LifecycleConfig, classify_pool_trajectory
 from .store import SLOT
 
@@ -40,17 +41,26 @@ TARGET_METADATA: dict[str, dict[str, str]] = {
     "liquidity_drop_50": {
         "priority": "primary",
         "evidence_class": "licensed_observations",
-        "note": "Primary orthogonal liquidity shock target (1h/6h resolvable under 24h cache).",
+        "note": (
+            "Primary orthogonal liquidity shock target; resolvable at every "
+            "horizon the active authorized retention window supports."
+        ),
     },
     "distress": {
         "priority": "primary",
         "evidence_class": "licensed_observations",
-        "note": "Primary lifecycle distress transition target (1h/6h resolvable under 24h cache).",
+        "note": (
+            "Primary lifecycle distress transition target; resolvable at every "
+            "horizon the active authorized retention window supports."
+        ),
     },
     "inactivity_persists": {
         "priority": "primary",
         "evidence_class": "licensed_observations",
-        "note": "Primary trading-inactivity persistence target (1h/6h resolvable under 24h cache).",
+        "note": (
+            "Primary trading-inactivity persistence target; resolvable at every "
+            "horizon the active authorized retention window supports."
+        ),
     },
     "participation_up": {
         "priority": "primary",
@@ -150,10 +160,12 @@ def retention_resolvability(
 ) -> tuple[bool, str]:
     """Strictly verify whether a horizon can be resolved under active retention.
 
-    Accounting for feature lookback, origin freshness (20m), cutoff (2m), horizon settlement
-    tolerance (20m), and cron jitter (up to 15m), valid resolution requires at least
-    horizon_hours + feature_lookback_hours + settlement_margin_hours <= retention_hours.
-    Under 24h retention, ONLY 1h and 6h horizons are resolvable; BOTH 24h and 72h are unavailable.
+    Accounting for feature lookback, origin freshness (20m), cutoff (2m), horizon
+    settlement tolerance (20m), and cron jitter (up to 15m), valid resolution
+    requires horizon_hours + feature_lookback_hours + settlement_margin_hours <=
+    retention_hours.  Under the conservative 24h working-cache bound only 1h and
+    6h horizons are resolvable; longer horizons become resolvable only when the
+    authorized retention window actually covers their full outcome window.
     """
     required_hours = horizon_hours + feature_lookback_hours + settlement_margin_hours
     if required_hours <= retention_hours:
@@ -254,10 +266,17 @@ def resolve_challenge(
     challenge: Challenge,
     pool: str,
     observations: list[ObservationRecord],
-    retention_hours: int = 24,
+    retention_hours: int | None = None,
     lifecycle_config: LifecycleConfig | None = None,
 ) -> ForecastResolution:
-    """Resolve a pre-registered forecast challenge with explicit eligibility and censoring."""
+    """Resolve a pre-registered forecast challenge with explicit eligibility and censoring.
+
+    ``retention_hours`` defaults to the currently authorised licensed retention
+    window, so 24h/72h horizons resolve only when retention genuinely covers the
+    full outcome period (including feature lookback and settlement tolerance).
+    """
+    if retention_hours is None:
+        retention_hours = authorized_retention_hours()
     resolvable, retention_note = retention_resolvability(
         challenge.horizon_hours, retention_hours=retention_hours
     )
