@@ -319,6 +319,7 @@ test("Devnet memo transaction matches the zero-dependency reference wire format 
   assert.equal(built.verifiedLocal, true);
   assert.equal(built.signatureBase58, reference.signatureBase58);
   assert.equal(built.txBase64, reference.txBase64);
+});
 
 function makeDevnetKeypair(): { pubkey: string; seed: Uint8Array } {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -569,8 +570,6 @@ test("operational alerts escalate on stale data, credit pressure and publication
   } finally {
     adapter.close();
   }
-});
-
 });
 
 test("devnet endpoint derivation reuses the provider entitlement for devnet only", () => {
