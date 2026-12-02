@@ -5,6 +5,8 @@
  * log storm, and every alert is derived from persisted D1 state (never from in-memory guesses).
  */
 
+import type { FetchLike } from "./pumpswap.ts";
+
 export type AlertSeverity = "critical" | "warning" | "info";
 
 export interface OperationalAlert {
@@ -312,6 +314,88 @@ export async function persistOperationalAlerts(
     if (res.meta?.changes === 1) written += 1;
   }
   return written;
+}
+
+export interface AlertDelivery {
+  attempted: boolean;
+  delivered: number;
+  failed: number;
+  reason?: string;
+}
+
+/**
+ * Operator delivery for newly persisted alerts.
+ *
+ * Persistence alone is not delivery (Phase 4 finding F9). Only alerts that were *just*
+ * inserted are sent, so the hourly dedupe key throttles the operator channel too. The
+ * webhook URL is a Worker secret (`DR_ALERT_WEBHOOK_URL`); when it is absent the pipeline
+ * reports `not_configured` instead of pretending an alert was delivered.
+ */
+export async function deliverOperationalAlerts(opts: {
+  db: D1Database;
+  now: number;
+  alerts: OperationalAlert[];
+  webhookUrl: string | undefined;
+  fetchImpl?: FetchLike;
+  timeoutMs?: number;
+}): Promise<AlertDelivery> {
+  const url = (opts.webhookUrl ?? "").trim();
+  if (url === "") {
+    return { attempted: false, delivered: 0, failed: 0, reason: "not_configured" };
+  }
+  if (!/^https:\/\//i.test(url)) {
+    return { attempted: false, delivered: 0, failed: 0, reason: "invalid_webhook_url" };
+  }
+  const fresh: OperationalAlert[] = [];
+  for (const alert of opts.alerts) {
+    const row = await opts.db
+      .prepare("SELECT at FROM ops_alerts WHERE dedupe_key = ?1")
+      .bind(alert.dedupe_key)
+      .first<{ at: number }>();
+    if (row && Number(row.at) === opts.now) fresh.push(alert);
+  }
+  if (fresh.length === 0) {
+    return { attempted: true, delivered: 0, failed: 0, reason: "nothing_new" };
+  }
+  let delivered = 0;
+  let failed = 0;
+  const doFetch = opts.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+  for (const alert of fresh) {
+    let status = 0;
+    try {
+      const res = await doFetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service: "dead-reckoning-forecast",
+          at_utc: new Date(opts.now * 1000).toISOString(),
+          kind: alert.kind,
+          severity: alert.severity,
+          detail: alert.detail,
+        }),
+      });
+      status = res.status;
+    } catch {
+      status = 0;
+    }
+    const ok = status >= 200 && status < 300;
+    if (ok) delivered += 1;
+    else failed += 1;
+    // Record the outcome so a silent delivery failure is itself observable.
+    await opts.db
+      .prepare(
+        `INSERT OR IGNORE INTO ops_alert_delivery (at, dedupe_key, channel, status, detail)
+         VALUES (?1,?2,'webhook',?3,?4)`,
+      )
+      .bind(opts.now, alert.dedupe_key, status, ok ? "delivered" : "failed")
+      .run();
+  }
+  return {
+    attempted: true,
+    delivered,
+    failed,
+    reason: failed === 0 ? "delivered" : "delivery_failed",
+  };
 }
 
 

@@ -16,16 +16,15 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": true
   },
-  // Read-only-by-convention access to the dedicated publication bucket only. The public Worker
-  // still has ZERO bindings to the private ingestion or forecasting D1 databases.
-  "r2_buckets": [
-    {
-      "binding": "PUBLICATION_R2",
-      "bucket_name": "dead-reckoning-publication"
-    }
-  ],
+  // NO R2 binding. The public Worker reads the immutable public artifact over HTTPS from
+  // the publication bucket's public origin, so it holds no write/delete/list capability:
+  // read-only access is enforced by infrastructure, not by convention. It still has ZERO
+  // bindings to the private ingestion or forecasting D1 databases.
   "vars": {
     "CANONICAL_ORIGIN": "https://deadreckoning.elasticbanana.com",
+    "PUBLICATION_ORIGIN": "https://pub-2cb8350ffbb44476b0b3606a9e1c1a67.r2.dev",
+    // Fail closed if the published artifact is older than three hourly refreshes.
+    "PUBLICATION_MAX_AGE_S": "10800",
     "PUBLIC_ANALYTICS_BEACON_TOKEN": ""
   }
 }

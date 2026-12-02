@@ -50,11 +50,15 @@ def test_forecast_worker_template_never_carries_a_plaintext_rpc_url():
     assert buckets == {"PUBLICATION_R2": "dead-reckoning-publication"}
 
 
-def test_public_worker_has_no_private_database_bindings():
+def test_public_worker_has_no_private_database_or_bucket_bindings():
     config = _load_jsonc(ROOT / "web" / "wrangler.jsonc")
     assert "d1_databases" not in config
-    buckets = {b["binding"]: b["bucket_name"] for b in config.get("r2_buckets", [])}
-    assert buckets == {"PUBLICATION_R2": "dead-reckoning-publication"}
+    # Phase 4.1: the public Worker holds no R2 binding at all. It reads the published
+    # artifact over HTTPS from the bucket's public origin, so write/delete/list access
+    # is impossible at the infrastructure level rather than by convention.
+    assert "r2_buckets" not in config
+    assert config["vars"]["PUBLICATION_ORIGIN"].startswith("https://")
+    assert int(config["vars"]["PUBLICATION_MAX_AGE_S"]) > 0
     variables = config.get("vars", {})
     assert not [
         k

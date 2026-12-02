@@ -17,6 +17,7 @@ import {
   deletionPlan,
   executeDeletion,
   licensedStorageInventory,
+  pruneGuard,
   verifyArchive,
 } from "./archive.ts";
 import {
@@ -43,6 +44,10 @@ import {
   releaseLease,
 } from "./db.ts";
 import { entitlementExpiry, isEntitlementActive, licensingState } from "./licensing.ts";
+import {
+  RESEARCH_PREFIX,
+  publishLicensedResearch,
+} from "./research.ts";
 
 export interface Env extends ApiEnv, ArchiveEnv {
   DB: D1Database;
@@ -155,10 +160,55 @@ export async function runTick(
         chunks: archived.chunks,
         rows: archived.rows,
         bytes: archived.bytes,
+        reconciled_slots: archived.reconciled_slots,
+        ok: archived.ok,
         reason: archived.reason ?? null,
       });
+      if (!archived.ok) {
+        await recordGap(
+          env.DB,
+          slot,
+          "archive",
+          archived.reason ?? "archive_failed",
+        );
+      }
     }
-    await pruneD1(env.DB, now, limits.rawHours, limits.dataHours);
+    // Pruning is gated on proven archival completeness: a failed archival run, a
+    // watermark tie, a retry or a delayed record can only ever delay pruning, never
+    // delete an unarchived licensed row.
+    const guard = await pruneGuard(env.DB, env, now, limits.dataHours);
+    if (guard.safe) {
+      await pruneD1(env.DB, now, limits.rawHours, limits.dataHours);
+    } else {
+      logEvent("prune_deferred", {
+        reason: guard.reason,
+        unarchived_slots: guard.unarchived_slots,
+        unarchived_rows: guard.unarchived_rows,
+        sample_slots: guard.sample_slots,
+      });
+      await recordGap(env.DB, slot, "prune", guard.reason);
+    }
+
+    // Licensed research runs on the Worker itself: no laptop, no third-party CI and
+    // no licensed rows leaving the private boundary. Hourly is enough for descriptive
+    // ecology; the whole run is bounded and idempotent per artifact id.
+    if (slot % 3600 === 0) {
+      const research = await publishLicensedResearch({
+        db: env.DB,
+        bucket: env.ARCHIVE_R2,
+        env,
+        now,
+      });
+      if (research.ran || research.reason !== "research_gate_closed") {
+        logEvent("licensed_research", {
+          ran: research.ran,
+          artifact_id: research.artifact_id || null,
+          key: research.key || null,
+          horizons: research.horizons,
+          reason: research.reason ?? null,
+        });
+      }
+    }
 
     const api = new WorkerAPI(env.DB, env, limits, deps);
     if (!isEntitlementActive(env, now)) {
@@ -309,7 +359,8 @@ export async function handleFetch(
 
   const url = new URL(request.url);
   const isDeletionRequest = url.pathname === "/licensing" && request.method === "POST";
-  if (request.method !== "GET" && !isDeletionRequest) {
+  const isResearchRun = url.pathname === "/research" && request.method === "POST";
+  if (request.method !== "GET" && !isDeletionRequest && !isResearchRun) {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
       status: 405,
       headers: securityHeaders,
@@ -378,6 +429,7 @@ export async function handleFetch(
         body["archive_verification"] = await verifyArchive(
           env.DB,
           env.ARCHIVE_R2,
+          { now, retentionHours: limits.dataHours },
         );
       }
     }
@@ -385,6 +437,42 @@ export async function handleFetch(
       status: 200,
       headers: securityHeaders,
     });
+  }
+
+  if (url.pathname === "/research") {
+    const now = nowFn();
+    if (request.method === "POST") {
+      const result = await publishLicensedResearch({
+        db: env.DB,
+        bucket: env.ARCHIVE_R2,
+        env,
+        now,
+      });
+      return new Response(
+        JSON.stringify(
+          { at: utcIso(now), event: "research", state: licensingState(env, now), result },
+          null,
+          2,
+        ),
+        { status: result.ran ? 200 : 409, headers: securityHeaders },
+      );
+    }
+    const manifest = env.ARCHIVE_R2
+      ? await env.ARCHIVE_R2.get(`${RESEARCH_PREFIX}/manifest.json`)
+      : null;
+    return new Response(
+      JSON.stringify(
+        {
+          at: utcIso(now),
+          event: "research",
+          state: licensingState(env, now),
+          latest_preview: manifest ? JSON.parse(await manifest.text()) : null,
+        },
+        null,
+        2,
+      ),
+      { status: 200, headers: securityHeaders },
+    );
   }
 
   if (url.pathname === "/health") {

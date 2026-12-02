@@ -12,10 +12,19 @@ import {
   executeDeletion,
   licensedStorageInventory,
   parseArchiveConfig,
+  pruneGuard,
   serializeRows,
   verifyArchive,
 } from "../src/archive.ts";
 import { type Env, runTick } from "../src/index.ts";
+import {
+  ATTRIBUTION,
+  RESEARCH_WRITER,
+  acquireWriterLease,
+  assertPrivatePrefix,
+  publishLicensedResearch,
+  releaseWriterLease,
+} from "../src/research.ts";
 import {
   DEFAULT_ENTITLEMENT_EXPIRY,
   OWNER_INTERPRETATION_REFERENCE,
@@ -34,6 +43,10 @@ const MIGRATION_2 = path.resolve(
   __dirname,
   "../migrations/0002_licensed_archive.sql",
 );
+const MIGRATION_3 = path.resolve(
+  __dirname,
+  "../migrations/0003_archive_completeness.sql",
+);
 
 const NOW = 1_796_200_000; // 2026-12-02T20:00:00Z
 const POOL = "P".repeat(32);
@@ -41,6 +54,7 @@ const POOL = "P".repeat(32);
 function makeDb() {
   const { db, adapter } = createTestD1(MIGRATION_1);
   adapter.exec(readFileSync(MIGRATION_2, "utf-8"));
+  adapter.exec(readFileSync(MIGRATION_3, "utf-8"));
   return { db, adapter };
 }
 
@@ -408,12 +422,12 @@ describe("worker configuration keeps activation closed by default", () => {
     return JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
   }
 
-  it("ships every licensing gate disabled and preserves credit ceilings", () => {
+  it("activates only archival and private research, and preserves credit ceilings", () => {
     const config = loadConfig();
     const vars = config.vars as Record<string, string>;
-    assert.equal(vars.DR_R2_ARCHIVE_ENABLED, "0");
-    assert.equal(vars.DR_HISTORICAL_ARCHIVE_ENABLED, "0");
-    assert.equal(vars.DR_LICENSED_RESEARCH_ENABLED, "0");
+    assert.equal(vars.DR_R2_ARCHIVE_ENABLED, "1");
+    assert.equal(vars.DR_HISTORICAL_ARCHIVE_ENABLED, "1");
+    assert.equal(vars.DR_LICENSED_RESEARCH_ENABLED, "1");
     assert.equal(vars.DR_LICENSED_PUBLICATION_ENABLED, "0");
     // Retention defaults unchanged: D1 stays the 6h/24h operational store.
     assert.equal(vars.DR_RAW_HOURS, "6");
@@ -424,13 +438,279 @@ describe("worker configuration keeps activation closed by default", () => {
     assert.equal(vars.DR_MAX_MONITORED_POOLS, "100");
   });
 
-  it("declares no archive bucket binding until the bucket is provisioned", () => {
+  it("binds only the dedicated private archive bucket and keeps publication closed", () => {
     const config = loadConfig();
-    const buckets = (config.r2_buckets ?? []) as { binding: string }[];
+    const buckets = (config.r2_buckets ?? []) as { binding: string; bucket_name: string }[];
     assert.deepEqual(
       buckets.map((b) => b.binding),
-      [],
+      ["ARCHIVE_R2"],
     );
+    assert.deepEqual(
+      buckets.map((b) => b.bucket_name),
+      ["dead-reckoning-licensed-archive"],
+    );
+    const vars = (config.vars ?? {}) as Record<string, string>;
+    assert.equal(vars.DR_HISTORICAL_ARCHIVE_ENABLED, "1");
+    assert.equal(vars.DR_R2_ARCHIVE_ENABLED, "1");
+    assert.equal(vars.DR_LICENSED_RESEARCH_ENABLED, "1");
+    // Public licensed publication stays closed: no written approval was obtained.
+    assert.equal(vars.DR_LICENSED_PUBLICATION_ENABLED, "0");
+    // The public publication bucket is never bound by the ingestion Worker.
+    assert.ok(!buckets.some((b) => b.bucket_name === "dead-reckoning-publication"));
   });
 });
 
+
+describe("loss-proof archival bookkeeping (Phase 4.1)", () => {
+  function insertRow(
+    adapter: ReturnType<typeof createTestD1>["adapter"],
+    slot: number,
+    pool: string,
+    received: number,
+  ) {
+    adapter.exec(
+      `INSERT OR REPLACE INTO observations
+         (slot, pool, source, provider, received, request, schema_version,
+          liquidity, price, volume_h1, buys_h1, sells_h1)
+       VALUES (${slot}, '${pool}', 'snapshot', 'pro', ${received}, 1,
+               1, 1000.0, 1.5, 20.0, 2, 1);`,
+    );
+  }
+
+  it("never skips a received-tie group split across a chunk boundary", async () => {
+    const { db, adapter } = makeDb();
+    const slot = NOW - 900;
+    const received = NOW - 600;
+    // 101 rows share one request timestamp; the chunk cap is the minimum 100, so the
+    // old `received > watermark` scan would lose row 101 forever.
+    for (let i = 0; i < 101; i++) {
+      insertRow(adapter, slot, `${POOL.slice(0, 28)}${String(i).padStart(4, "0")}`, received);
+    }
+    const bucket = fakeBucket();
+    const env = enabledEnv({ DR_ARCHIVE_CHUNK_ROWS: "100", DR_ARCHIVE_MAX_CHUNKS_PER_TICK: "1" });
+
+    const first = await archiveTick(db, bucket, env, NOW);
+    assert.equal(first.rows, 100);
+    assert.equal(first.ok, true);
+    // Pruning must be refused while one row is still unarchived. The guard is
+    // evaluated at the moment those rows become eligible for deletion.
+    const blocked = await pruneGuard(db, env, NOW + 86_400, 24);
+    assert.equal(blocked.safe, false);
+    assert.equal(blocked.unarchived_rows, 1);
+    assert.equal(blocked.reason, "archive_incomplete");
+
+    const second = await archiveTick(db, bucket, env, NOW);
+    assert.equal(second.rows, 1);
+    assert.equal(second.chunks, 1);
+    assert.equal(bucket.objects.size, 2);
+
+    const guard = await pruneGuard(db, env, NOW + 86_400, 24);
+    assert.equal(guard.safe, true);
+    assert.equal(guard.reason, "archive_complete");
+  });
+
+  it("gives every chunk a unique key so no object is ever overwritten", async () => {
+    const { db, adapter } = makeDb();
+    const slot = NOW - 900;
+    insertRow(adapter, slot, `${POOL.slice(0, 30)}AA`, NOW - 600);
+    const bucket = fakeBucket();
+    const env = enabledEnv();
+
+    await archiveTick(db, bucket, env, NOW);
+    insertRow(adapter, slot, `${POOL.slice(0, 30)}AB`, NOW - 300);
+    await archiveTick(db, bucket, env, NOW + 60);
+
+    // Same day and same slot: only the monotonic chunk sequence keeps keys distinct.
+    assert.equal(bucket.objects.size, 2);
+    const keys = [...bucket.objects.keys()];
+    assert.notEqual(keys[0], keys[1]);
+    const verified = await verifyArchive(db, bucket, { now: NOW + 60, retentionHours: 24 });
+    assert.equal(verified.ok, true);
+    assert.equal(verified.verified, 2);
+  });
+
+  it("reconciles a delayed record that arrived behind the cursor", async () => {
+    const { db, adapter } = makeDb();
+    const slot = NOW - 900;
+    insertRow(adapter, slot, `${POOL.slice(0, 30)}AA`, NOW - 800);
+    const bucket = fakeBucket();
+    const env = enabledEnv();
+
+    await archiveTick(db, bucket, env, NOW);
+    // A late write for the already-archived slot, stamped behind the cursor.
+    insertRow(adapter, slot, `${POOL.slice(0, 30)}AB`, NOW - 900);
+    const blocked = await pruneGuard(db, env, NOW + 86_400, 24);
+    assert.equal(blocked.safe, false);
+    assert.equal(blocked.unarchived_rows, 1);
+
+    const reconciled = await archiveTick(db, bucket, env, NOW + 60);
+    assert.equal(reconciled.reconciled_slots, 1);
+    assert.equal(reconciled.ok, true);
+    const kinds = await db
+      .prepare("SELECT kind FROM archive_manifest ORDER BY updated_at, partition")
+      .all<{ kind: string }>();
+    assert.deepEqual(
+      kinds.results.map((k) => k.kind).sort(),
+      ["observations", "slot_reconciliation"],
+    );
+    const guard = await pruneGuard(db, env, NOW + 86_400, 24);
+    assert.equal(guard.safe, true);
+  });
+
+  it("records a failed archival and refuses to prune the unarchived rows", async () => {
+    const { db, adapter } = makeDb();
+    insertRow(adapter, NOW - 900, POOL, NOW - 600);
+    const failing: FakeBucket = {
+      ...fakeBucket(),
+      async put() {
+        throw new Error("r2_write_rejected");
+      },
+    } as FakeBucket;
+    const env = enabledEnv();
+
+    const result = await archiveTick(db, failing, env, NOW);
+    assert.equal(result.ok, false);
+    assert.match(String(result.reason), /archive_failed/);
+
+    const guard = await pruneGuard(db, env, NOW + 86_400, 24);
+    assert.equal(guard.safe, false);
+    assert.equal(guard.archive_healthy, false);
+
+    // The operational cache is untouched: the row is still there to archive later.
+    const remaining = await db
+      .prepare("SELECT count(*) AS n FROM observations")
+      .first<{ n: number }>();
+    assert.equal(Number(remaining?.n), 1);
+  });
+
+  it("leaves the pre-existing prune behaviour untouched while the gate is closed", async () => {
+    const { db, adapter } = makeDb();
+    insertRow(adapter, NOW - 900, POOL, NOW - 600);
+    const guard = await pruneGuard(db, {} as Env, NOW, 24);
+    assert.equal(guard.safe, true);
+    assert.equal(guard.archive_enabled, false);
+    assert.equal(guard.reason, "archive_disabled");
+  });
+});
+
+describe("autonomous licensed research preview (Phase 4.1)", () => {
+  const SAFE_POOL = "TestPool".padEnd(32, "z");
+  const SAFE_MINT = "TestMint".padEnd(32, "z");
+
+  function seedPanel(
+    adapter: ReturnType<typeof createTestD1>["adapter"],
+    pools = 24,
+    windows = 8,
+  ) {
+    for (let p = 0; p < pools; p++) {
+      const pool = `${SAFE_POOL.slice(0, 28)}${String(p).padStart(4, "0")}`;
+      const base = `${SAFE_MINT.slice(0, 28)}${String(p % 8).padStart(4, "0")}`;
+      adapter.exec(
+        `INSERT OR REPLACE INTO pools
+           (pool, base, quote, dex, created, first_seen, stratum, frame, selected, eligible_n, pilot)
+         VALUES ('${pool}', '${base}', 'quote', 'pumpswap', ${NOW - 400000},
+                 ${NOW - windows * 900}, 's', 1, 1, 3, 0);`,
+      );
+      for (let w = 0; w < windows; w++) {
+        const slot = NOW - (windows - w) * 900;
+        const liquidity = p % 3 === 0 ? 500.0 : 25_000.0;
+        adapter.exec(
+          `INSERT OR REPLACE INTO observations
+             (slot, pool, source, provider, received, request, schema_version,
+              liquidity, price, volume_h1, buys_h1, sells_h1)
+           VALUES (${slot}, '${pool}', 'snapshot', 'pro', ${slot + 5}, 1, 1,
+                   ${liquidity}, 1.5, 20.0, ${p % 3 === 0 ? 0 : 2}, 1);`,
+        );
+      }
+    }
+  }
+
+  it("writes nothing while the research gate is closed", async () => {
+    const { db, adapter } = makeDb();
+    seedPanel(adapter, 24, 8);
+    const bucket = fakeBucket();
+    const result = await publishLicensedResearch({
+      db,
+      bucket,
+      env: enabledEnv({ DR_LICENSED_RESEARCH_ENABLED: "0" }),
+      now: NOW,
+    });
+    assert.equal(result.ran, false);
+    assert.equal(result.reason, "research_gate_closed");
+    assert.equal(bucket.objects.size, 0);
+  });
+
+  it("publishes a private, attributed, aggregate-only preview without a laptop", async () => {
+    const { db, adapter } = makeDb();
+    seedPanel(adapter, 24, 16);
+    const bucket = fakeBucket();
+    const env = enabledEnv();
+    await archiveTick(db, bucket, env, NOW);
+
+    const result = await publishLicensedResearch({ db, bucket, env, now: NOW });
+    assert.equal(result.ran, true);
+    assert.match(result.key, /^preview\/research\/\d{4}\/\d{2}\/\d{2}\//);
+    assert.ok(result.bytes > 0);
+
+    const body = bucket.objects.get(result.key)!;
+    const artifact = JSON.parse(body);
+    assert.equal(artifact.access_scope, "private_preview");
+    assert.equal(artifact.public_boundary, "blocked");
+    assert.equal(artifact.licensing.raw_data_included, false);
+    assert.equal(artifact.licensing.grant_reference, OWNER_INTERPRETATION_REFERENCE);
+    assert.equal(artifact.attribution, ATTRIBUTION);
+    assert.ok(artifact.population.total_pools >= 24);
+    assert.ok(artifact.lifecycle.states.length >= 1);
+    assert.ok(artifact.cohorts.length >= 1);
+    assert.ok(artifact.dex_concentration.length >= 1);
+
+    // Aggregates only: no pool/mint identifier, no raw payload.
+    assert.doesNotMatch(body, /TestPool|TestMint/);
+    assert.doesNotMatch(body, /raw_payload|raw_json/);
+
+    // Long horizons stay unavailable until the archived span supports them.
+    const byHorizon = Object.fromEntries(
+      artifact.horizon_readiness.map((h: { horizon: string; status: string; reason: string | null }) => [h.horizon, h]),
+    );
+    assert.equal(byHorizon["1h"].status, "evidence_available");
+    assert.equal(byHorizon["6h"].status, "insufficient_evidence");
+    assert.equal(byHorizon["6h"].reason, "archived_span_too_short");
+    assert.equal(byHorizon["24h"].status, "insufficient_evidence");
+    assert.equal(byHorizon["24h"].reason, "archived_span_too_short");
+    assert.equal(byHorizon["72h"].status, "insufficient_evidence");
+
+    // Manifest is written after the artifact and points at it.
+    const manifest = JSON.parse(bucket.objects.get("preview/research/manifest.json")!);
+    assert.equal(manifest.latest_key, result.key);
+    assert.equal(manifest.sha256, result.sha256);
+
+    // Writer coordination: nothing outside preview/research is touched.
+    for (const key of bucket.objects.keys()) {
+      assert.ok(
+        key.startsWith("preview/research/") || key.startsWith("archive/licensed/"),
+        `unexpected key ${key}`,
+      );
+      assert.ok(!key.startsWith("publication/"));
+    }
+  });
+
+  it("refuses a second concurrent research writer and protects reserved prefixes", async () => {
+    const { db, adapter } = makeDb();
+    seedPanel(adapter, 24, 4);
+    const bucket = fakeBucket();
+    const env = enabledEnv();
+
+    assert.equal(await acquireWriterLease(db, RESEARCH_WRITER, NOW), true);
+    const busy = await publishLicensedResearch({ db, bucket, env, now: NOW });
+    assert.equal(busy.ran, false);
+    assert.equal(busy.reason, "writer_busy");
+    await releaseWriterLease(db, RESEARCH_WRITER, NOW);
+
+    assert.throws(() => assertPrivatePrefix("publication/live-bundle.json"));
+    assert.throws(() => assertPrivatePrefix("archive/licensed/solana/x.ndjson"));
+    assert.doesNotThrow(() => assertPrivatePrefix("preview/research/m.json"));
+
+    const ok = await publishLicensedResearch({ db, bucket, env, now: NOW + 1 });
+    assert.equal(ok.ran, true);
+  });
+});

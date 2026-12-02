@@ -23,12 +23,14 @@ import {
 } from "../src/attestation.ts";
 import {
   collectOperationalMetrics,
+  deliverOperationalAlerts,
   evaluateOperationalAlerts,
   persistOperationalAlerts,
 } from "../src/monitor.ts";
 import { base58Encode } from "../src/pumpswap.ts";
 import {
   buildIndependentPublicArtifact,
+  parseMemoPayload,
   publishPublicArtifact,
   validatePublicArtifact,
   type PublicationSnapshot,
@@ -42,6 +44,7 @@ const SCHEMA = [
   join(HERE, "..", "migrations", "0002_coverage_and_fairness.sql"),
   join(HERE, "..", "migrations", "0003_rpc_governance_and_publication.sql"),
   join(HERE, "..", "migrations", "0004_independent_evidence.sql"),
+  join(HERE, "..", "migrations", "0005_alert_delivery.sql"),
 ];
 const MEMO_SCRIPT = join(HERE, "..", "..", "ops", "solana_memo.mjs");
 // Concatenated so the repository secret scanner keeps flagging real provider URLs in source.
@@ -659,4 +662,143 @@ test("attestation requires a supported Devnet endpoint, exact memo instruction a
   assert.equal(verifyFinalizedMemo(opts).valid,false);
   opts.tx.transaction.message.instructions.push({programId:MEMO_PROGRAM_ID,parsed:"test memo"});
   assert.equal(verifyFinalizedMemo(opts).reason,"unexpected_transaction_or_signer");
+});
+test("public receipts carry a verifiable on-chain memo anchor and published proof scope", () => {
+  const artifact = buildIndependentPublicArtifact(makeSnapshot());
+  const receipt = (artifact.panels.receipt_book.commitments as Record<string, unknown>[])[0];
+  assert.equal(
+    receipt.explorer_url,
+    ["https://explorer.solana.com/tx/", "5".repeat(88), "?cluster=devnet"].join(""),
+  );
+  const memo = receipt.memo_fields as Record<string, unknown>;
+  assert.equal(memo.version, "DR1");
+  assert.equal(memo.round_id, "indep-1796169600-1h");
+  assert.equal(memo.leaf_count, 6);
+  assert.equal(memo.merkle_root, "a".repeat(64));
+  assert.equal(memo.deadline_utc, 1_796_169_708);
+  assert.match(String(receipt.proof_scope), /Individual per-forecast inclusion proofs/);
+  assert.match(
+    String(receipt.verification_command),
+    /ops\/verify_devnet_attestation\.py --signature .* --round-id indep-1796169600-1h/,
+  );
+
+  // A malformed memo is reported honestly rather than parsed into a false claim.
+  const bad = parseMemoPayload("not-a-dr1-memo");
+  assert.equal(bad.merkle_root, null);
+  assert.equal(bad.leaf_count, null);
+});
+
+
+test("publication verifies its own read-back so a split write cannot be published silently", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const artifact = buildIndependentPublicArtifact(makeSnapshot());
+    let body: string | null = null;
+    const corruptingBucket = {
+      async put(key: string, value: string | Uint8Array) {
+        body = typeof value === "string" ? value : new TextDecoder().decode(value);
+        if (key.endsWith("live-bundle.json")) {
+          body = body.replace("live_authorized", "live_authorized ");
+        }
+      },
+      async get() {
+        return body === null ? null : { text: async () => body as string };
+      },
+      async delete() {},
+      async list() {
+        return { objects: [] };
+      },
+    } as unknown as R2Bucket;
+    const res = await publishPublicArtifact({
+      bucket: corruptingBucket,
+      db,
+      artifact,
+      now: 1_796_170_500,
+    });
+    assert.equal(res.ok, false);
+    assert.match(String(res.error), /publication_consistency_check_failed/);
+    const ledger = await db
+      .prepare("SELECT status FROM forecast_publication_log ORDER BY at DESC LIMIT 1")
+      .first<{ status: string }>();
+    assert.equal(ledger?.status, "failed");
+  } finally {
+    adapter.close();
+  }
+});
+
+
+test("operator alerts are actually delivered, deduped, and their failures are recorded", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const now = 1_796_170_000;
+    const dedupeKey = ["stale_observations", String(Math.floor(now / 3600))].join(":");
+    const alerts = [
+      {
+        kind: "stale_observations",
+        severity: "critical" as const,
+        detail: "fixture",
+        dedupe_key: dedupeKey,
+      },
+    ];
+    assert.equal(await persistOperationalAlerts(db, now, alerts), 1);
+
+    // No webhook configured: report it honestly instead of claiming delivery.
+    const notConfigured = await deliverOperationalAlerts({
+      db,
+      now,
+      alerts,
+      webhookUrl: "",
+    });
+    assert.equal(notConfigured.attempted, false);
+    assert.equal(notConfigured.reason, "not_configured");
+
+    const sent: { url: string; body: string }[] = [];
+    const okDelivery = await deliverOperationalAlerts({
+      db,
+      now,
+      alerts,
+      webhookUrl: "https://hooks.example.invalid/operator",
+      fetchImpl: (async (url: string, init: RequestInit) => {
+        sent.push({ url: String(url), body: String(init.body) });
+        return new Response(null, { status: 204 });
+      }) as unknown as typeof fetch,
+    });
+    assert.equal(okDelivery.delivered, 1);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].url.endsWith("/operator"));
+    const payload = JSON.parse(sent[0].body);
+    assert.equal(payload.kind, "stale_observations");
+    assert.equal(payload.severity, "critical");
+    const receipt = await db
+      .prepare("SELECT status, detail FROM ops_alert_delivery WHERE dedupe_key = ?1")
+      .bind(dedupeKey)
+      .first<{ status: number; detail: string }>();
+    assert.equal(Number(receipt?.status), 204);
+    assert.equal(receipt?.detail, "delivered");
+
+    // Re-evaluating the same alert does not re-notify the operator.
+    const second = await deliverOperationalAlerts({
+      db,
+      now: now + 1,
+      alerts,
+      webhookUrl: "https://hooks.example.invalid/operator",
+    });
+    assert.equal(second.reason, "nothing_new");
+
+    // A rejected webhook is recorded as failed, never silently dropped.
+    const failingAlert = { ...alerts[0], dedupe_key: "fresh_key" };
+    assert.equal(await persistOperationalAlerts(db, now, [failingAlert]), 1);
+    const failing = await deliverOperationalAlerts({
+      db,
+      now,
+      alerts: [failingAlert],
+      webhookUrl: "https://hooks.example.invalid/operator",
+      fetchImpl: (async () =>
+        new Response("nope", { status: 500 })) as unknown as typeof fetch,
+    });
+    assert.equal(failing.failed, 1);
+    assert.equal(failing.reason, "delivery_failed");
+  } finally {
+    adapter.close();
+  }
 });

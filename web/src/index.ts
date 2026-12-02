@@ -12,8 +12,16 @@ import { type PublicBundle, validatePublicArtifact } from "./publication.ts";
 
 export interface WebEnv {
   ASSETS: Fetcher;
-  /** Read-only-by-convention binding to the dedicated private publication bucket. */
-  PUBLICATION_R2?: R2Bucket;
+  /**
+   * Read-only public origin of the publication bucket (its r2.dev URL).
+   *
+   * The Worker deliberately holds **no R2 binding at all**, so it cannot write, delete
+   * or list anything: read-only artifact access is enforced by infrastructure, not by
+   * convention. Everything served is still re-validated fail-closed at the edge.
+   */
+  PUBLICATION_ORIGIN?: string;
+  /** Maximum accepted age of the published artifact before it is treated as stale. */
+  PUBLICATION_MAX_AGE_S?: string;
   CANONICAL_ORIGIN?: string;
   PUBLIC_ANALYTICS_BEACON_TOKEN?: string;
 }
@@ -52,34 +60,90 @@ function xmlEscape(text: string): string {
     .replaceAll("'", "&apos;");
 }
 
+async function sha256HexBytes(bytes: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 async function loadValidatedBundle(
   env: WebEnv,
   mode: "live" | "demo",
   origin: string,
-): Promise<{ ok: true; bundle: PublicBundle } | { ok: false; error: string }> {
-  // Published LIVE artifacts are refreshed hourly by the private forecasting Worker into the
-  // dedicated publication bucket. The public Worker holds a read-only-by-convention binding to
-  // that bucket only — never to the ingestion or forecasting databases — and still re-validates
-  // every artifact fail-closed at the edge. The bundled snapshot stays as a static fallback.
-  if (mode === "live" && env.PUBLICATION_R2) {
+): Promise<
+  | { ok: true; bundle: PublicBundle; freshness?: Record<string, unknown> }
+  | { ok: false; error: string }
+> {
+  // Published LIVE artifacts are refreshed hourly by the private forecasting Worker into
+  // the dedicated publication bucket. The public Worker reads them over HTTPS from the
+  // bucket's public origin and holds NO write-capable binding of any kind.
+  if (mode === "live" && env.PUBLICATION_ORIGIN) {
+    const base = env.PUBLICATION_ORIGIN.replace(/\/+$/, "");
+    const maxAge = Number(env.PUBLICATION_MAX_AGE_S ?? "10800");
     try {
-      const object = await env.PUBLICATION_R2.get("publication/live-bundle.json");
-      if (object) {
-        try {
-          const published = validatePublicArtifact(JSON.parse(await object.text()));
-          if (published.presentation_mode === "synthetic_demo") throw new Error("unexpected_demo");
-          return { ok: true, bundle: published };
-        } catch (err) {
-          // A published artifact that fails validation is never served, not even partially.
-          return {
-            ok: false,
-            error: `publication_r2_invalid:${err instanceof Error ? err.message : "unknown"}`,
-          };
-        }
+      const [bundleRes, manifestRes] = await Promise.all([
+        fetch(`${base}/publication/live-bundle.json`, {
+          cf: { cacheTtl: 30, cacheEverything: true },
+        } as RequestInit),
+        fetch(`${base}/publication/manifest.json`, {
+          cf: { cacheTtl: 30, cacheEverything: true },
+        } as RequestInit),
+      ]);
+      if (!bundleRes.ok || !manifestRes.ok) {
+        return {
+          ok: false,
+          error: `publication_object_missing_${bundleRes.status}/${manifestRes.status}`,
+        };
       }
-      return { ok: false, error: "publication_object_missing" };
+      const rawBytes = await bundleRes.arrayBuffer();
+      let published: PublicBundle;
+      try {
+        published = validatePublicArtifact(
+          JSON.parse(new TextDecoder().decode(rawBytes)),
+        );
+        if (published.presentation_mode === "synthetic_demo") {
+          throw new Error("unexpected_demo");
+        }
+      } catch (err) {
+        // A published artifact that fails validation is never served, not even partially.
+        return {
+          ok: false,
+          error: `publication_r2_invalid:${err instanceof Error ? err.message : "unknown"}`,
+        };
+      }
+      // Consistency: the manifest and the live object are two separate writes, so the
+      // served bytes must match the digest and artifact id the manifest advertises.
+      const manifest = (await manifestRes.json()) as Record<string, unknown>;
+      const observedDigest = await sha256HexBytes(rawBytes);
+      if (
+        String(manifest.sha256 ?? "") !== observedDigest ||
+        String(manifest.artifact_id ?? "") !== published.artifact_id
+      ) {
+        return { ok: false, error: "publication_manifest_inconsistent" };
+      }
+      const ageSeconds = Math.max(
+        0,
+        Math.floor(Date.now() / 1000 - Date.parse(published.generated_at_utc) / 1000),
+      );
+      const stale = !Number.isFinite(maxAge) || ageSeconds > maxAge;
+      if (stale) {
+        // Freshness is a release condition: a stale artifact must not be served as live.
+        return { ok: false, error: `publication_stale_${ageSeconds}s` };
+      }
+      return {
+        ok: true,
+        bundle: published,
+        freshness: {
+          age_seconds: ageSeconds,
+          stale: false,
+          max_age_seconds: maxAge,
+          sha256: observedDigest,
+          artifact_id: published.artifact_id,
+        },
+      };
     } catch {
-      return { ok: false, error: "publication_bucket_unavailable" };
+      return { ok: false, error: "publication_origin_unavailable" };
     }
   }
 
@@ -166,12 +230,16 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
           has_private_bindings: false,
           bindings: {
             assets: true,
-            publication_bucket: Boolean(env.PUBLICATION_R2),
+            // No R2 binding: reads go over HTTPS to the public origin, so the Worker
+            // holds no write, delete or list capability at all.
+            publication_origin: Boolean(env.PUBLICATION_ORIGIN),
+            publication_write_capable_binding: false,
             private_ingestion_database: false,
             private_forecasting_database: false,
           },
-          publication_boundary: "fail_closed_v1",
+          publication_boundary: "fail_closed_v2_read_only_origin",
           live_bundle_valid: live.ok,
+          publication_freshness: live.ok ? (live.freshness ?? null) : null,
           generated_at_utc: live.ok ? live.bundle.generated_at_utc : null,
         },
         null,
@@ -199,8 +267,11 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
         "no-store",
       );
     }
+    const body = loaded.freshness
+      ? { ...loaded.bundle, publication_freshness: loaded.freshness }
+      : loaded.bundle;
     return withHeaders(
-      JSON.stringify(loaded.bundle, null, 2),
+      JSON.stringify(body, null, 2),
       200,
       "application/json; charset=utf-8",
       mode === "demo" ? "public, max-age=300" : "public, max-age=60",

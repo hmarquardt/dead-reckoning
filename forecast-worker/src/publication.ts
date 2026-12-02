@@ -214,6 +214,16 @@ export interface PublicationSnapshot {
     slot: number | null;
     block_time: number | null;
     verified: boolean;
+    /** Added at publication time; absent on the raw snapshot input. */
+    explorer_url?: string | null;
+    memo_fields?: {
+      round_id: string | null;
+      leaf_count: number | null;
+      merkle_root: string | null;
+      deadline_utc: number | null;
+    };
+    proof_scope?: string;
+    verification_command?: string | null;
   }[];
   attestation: {
     verified: number;
@@ -331,11 +341,54 @@ export function buildIndependentPublicArtifact(snap: PublicationSnapshot): Publi
         failed_attestations: snap.attestation.failed,
         last_attestation_signature: snap.attestation.lastSignature,
         last_attestation_utc: snap.attestation.lastVerifiedAtUtc,
-        commitments: snap.receipts,
+        commitments: snap.receipts.map((r) => ({
+          ...r,
+          explorer_url: r.signature
+            ? `https://explorer.solana.com/tx/${r.signature}?cluster=${r.cluster}`
+            : null,
+          memo_fields: parseMemoPayload(r.memo_payload),
+          proof_scope: RECEIPT_PROOF_SCOPE,
+          verification_command: r.signature
+            ? `python3 ops/verify_devnet_attestation.py --signature ${r.signature} --round-id ${r.round_id}`
+            : null,
+        })),
       },
     },
   };
 }
+
+/** Parse the committed memo `DR1|<round>|<leaves>|<root>|<deadline>` so a visitor can
+ *  compare the on-chain commitment against the published root without any private data. */
+export function parseMemoPayload(memo: string): {
+  version: string | null;
+  round_id: string | null;
+  leaf_count: number | null;
+  merkle_root: string | null;
+  deadline_utc: number | null;
+} {
+  const parts = String(memo ?? "").split("|");
+  if (parts.length !== 5 || parts[0] !== "DR1") {
+    return {
+      version: parts[0] ?? null,
+      round_id: null,
+      leaf_count: null,
+      merkle_root: null,
+      deadline_utc: null,
+    };
+  }
+  const leaves = Number(parts[2]);
+  const deadline = Number(parts[4]);
+  return {
+    version: parts[0],
+    round_id: parts[1],
+    leaf_count: Number.isFinite(leaves) ? leaves : null,
+    merkle_root: parts[3],
+    deadline_utc: Number.isFinite(deadline) ? deadline : null,
+  };
+}
+
+export const RECEIPT_PROOF_SCOPE =
+  "Verifiable publicly: the Devnet memo transaction signature, its cluster, the committed memo text (round id, leaf count, Merkle root, deadline) and the finality slot/block time. Individual per-forecast inclusion proofs and reveal material are deliberately not published.";
 
 /** Deterministic key ordering at every nesting level (a replacer array would silently prune it). */
 export function stableStringify(value: unknown): string {
@@ -397,6 +450,17 @@ export async function publishPublicArtifact(opts: {
     await opts.bucket.put("publication/manifest.json", manifest, {
       httpMetadata: { contentType: "application/json; charset=utf-8" },
     });
+    // Read the object back: the manifest and the live object are two separate writes,
+    // so a partial/stale refresh is only detectable by re-reading and re-hashing.
+    const readBack = await opts.bucket.get(key);
+    const observed = readBack
+      ? await sha256Hex(await readBack.text())
+      : "";
+    if (observed !== digest) {
+      throw new Error(
+        `publication_consistency_check_failed:${observed === "" ? "object_missing" : "digest_mismatch"}`,
+      );
+    }
     await opts.db
       .prepare(
         `INSERT INTO forecast_publication_log (at, artifact_id, target, sha256, bytes, status, detail)

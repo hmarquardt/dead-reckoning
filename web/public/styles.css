@@ -680,6 +680,7 @@ table.data-table tbody tr:hover {
   gap: 0.45rem;
   font-family: var(--font-mono);
   font-size: 0.77rem;
+  min-width: 0;
 }
 
 .verify-step {
@@ -687,6 +688,25 @@ table.data-table tbody tr:hover {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-hairline);
   background: var(--bg-subtle);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Phase 4 finding F10: the long verification-result badges ("VERIFICATION FAILED —
+   TAMPERING OR MISMATCH DETECTED") must wrap at 390px instead of forcing horizontal
+   overflow. Scoped to the verifier output so short status badges stay on one line. */
+#verify-output {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#verify-output .badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  line-height: 1.35;
+  text-align: left;
 }
 
 .verify-step.ok { border-color: rgba(16, 185, 129, 0.45); background: var(--accent-ok-soft); }

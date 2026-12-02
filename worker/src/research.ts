@@ -1,0 +1,564 @@
+/**
+ * Autonomous licensed research (Phase 4.1).
+ *
+ * Why this exists: the licensed research pipeline must not depend on the MacBook.
+ * Rather than porting the Python fitted-model stack, this module computes the
+ * *descriptive* research the assignment prioritises -- population ecology, cohort
+ * composition, lifecycle distribution, turnover, DEX concentration and data quality
+ * -- directly from the licensed D1 store inside the ingestion Worker cron.
+ *
+ * Boundaries enforced here:
+ *   - Licensed research gate (`DR_LICENSED_RESEARCH_ENABLED`) AND a live entitlement.
+ *   - Aggregates only: every value below is a count, rate, ratio or bounded summary.
+ *     No pool address, mint address, raw row or provider payload can be emitted.
+ *   - Output is written to the PRIVATE archive bucket under `preview/research/**`.
+ *     It never touches `publication/**`, so the independent publication writer and
+ *     this licensed writer cannot overwrite each other's authorized results.
+ *   - Horizons stay `insufficient_evidence` until the *archived* span and sample size
+ *     actually support them; nothing is extrapolated.
+ */
+
+import { bytesToHex, sha256Bytes, utcIso } from "./core.ts";
+import { type ArchiveBucket, type ArchiveEnv, DEFAULT_ARCHIVE_PREFIX } from "./archive.ts";
+import {
+  OWNER_INTERPRETATION_REFERENCE,
+  PRESERVED_RESTRICTIONS,
+  authorizedRetentionHours,
+  isEntitlementActive,
+  researchEnabled,
+} from "./licensing.ts";
+
+export const RESEARCH_SCHEMA_VERSION = "licensed-research/v1.0";
+export const RESEARCH_PREFIX = "preview/research";
+export const RESEARCH_ARTIFACT_CLASS = "restricted_derivatives";
+export const ATTRIBUTION =
+  "Data by Coingecko API - On-chain data provided by GeckoTerminal";
+
+/** Horizons in hours. A horizon is only supported when retention, archived span and
+ *  sample size all cover it: horizon + 1h lookback + 1h settlement margin. */
+export const RESEARCH_HORIZONS: readonly number[] = [1, 6, 24, 72];
+export const MIN_HORIZON_POOLS = 20;
+export const MIN_HORIZON_MINTS = 5;
+
+export interface ResearchEnv extends ArchiveEnv {
+  DR_RESEARCH_MIN_WINDOWS?: string;
+}
+
+export interface LifecycleClass {
+  state: string;
+  pools: number;
+  share: number;
+}
+
+export interface CohortRow {
+  discovery_day_utc: string;
+  pools: number;
+  share: number;
+  observed_pools: number;
+  mean_latest_liquidity: number | null;
+}
+
+export interface HorizonReadiness {
+  horizon: string;
+  status: "insufficient_evidence" | "evidence_available";
+  required_hours: number;
+  authorized_retention_hours: number;
+  archived_span_hours: number;
+  pools: number;
+  distinct_mints: number;
+  reason: string | null;
+}
+
+export interface LicensedResearch {
+  schema_version: string;
+  artifact_id: string;
+  generated_at_utc: string;
+  access_scope: "private_preview";
+  public_boundary: "blocked";
+  provenance_tier: string;
+  evidence_classification: string;
+  methodology_version: string;
+  licensing: Record<string, unknown>;
+  attribution: string;
+  observation_period: { start_utc: string | null; end_utc: string | null };
+  population: Record<string, unknown>;
+  cohorts: CohortRow[];
+  lifecycle: {
+    states: LifecycleClass[];
+    definition: string;
+    dominance_share: number;
+  };
+  turnover: Record<string, unknown>[];
+  dex_concentration: Record<string, unknown>[];
+  data_quality: Record<string, unknown>;
+  horizon_readiness: HorizonReadiness[];
+  limitations: string[];
+  reproducibility: { query_version: string; aggregates_digest: string };
+}
+
+function num(row: Record<string, unknown> | null, key: string): number {
+  return Number(row?.[key] ?? 0);
+}
+
+function round(value: number, digits = 4): number {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
+}
+
+/** Lifecycle classification, expressed once so the SQL stays auditable. */
+const LIFECYCLE_CASE = `
+  CASE
+    WHEN latest_slot IS NULL THEN 'unobserved'
+    WHEN latest_slot < ?2 THEN 'stale'
+    WHEN first_liquidity IS NULL OR first_liquidity <= 0 THEN 'unclassified'
+    WHEN trades_6h = 0 AND latest_liquidity <= first_liquidity * 0.5 THEN 'dormant'
+    WHEN latest_liquidity <= first_liquidity * 0.25 THEN 'distressed'
+    WHEN latest_liquidity <= first_liquidity * 0.75 THEN 'contracting'
+    WHEN latest_liquidity >= first_liquidity * 1.25 THEN 'expanding'
+    ELSE 'stable'
+  END`;
+
+interface PopulationRow {
+  total_pools: number | null;
+  selected_pools: number | null;
+  distinct_base_mints: number | null;
+  observations: number | null;
+  observations_6h: number | null;
+  windows_observed: number | null;
+  first_slot: number | null;
+  last_slot: number | null;
+  recorded_gaps: number | null;
+}
+
+export interface ResearchSnapshot {
+  population: PopulationRow;
+  states: Map<string, number>;
+  poolCount: number;
+  dominance: number;
+  cohorts: { day: string; pools: number; observed_pools: number }[];
+  dex: { dex: string; pools: number; selected_pools: number }[];
+  archived: { chunks: number; rows: number; first_slot: number; last_slot: number };
+  archivedSpanHours: number;
+}
+
+/** Every aggregate in one place: no entity identifier is ever selected. */
+export async function collectResearchSnapshot(
+  db: D1Database,
+  now: number,
+): Promise<ResearchSnapshot> {
+  const since6h = Math.trunc(now) - 6 * 3600;
+  const staleBefore = Math.trunc(now) - 2 * 3600;
+
+  const population = await db
+    .prepare(
+      `SELECT
+         (SELECT count(*) FROM pools) AS total_pools,
+         (SELECT count(*) FROM pools WHERE selected = 1) AS selected_pools,
+         (SELECT count(DISTINCT base) FROM pools WHERE selected = 1) AS distinct_base_mints,
+         (SELECT count(*) FROM observations) AS observations,
+         (SELECT count(*) FROM observations WHERE received > ?1) AS observations_6h,
+         (SELECT count(DISTINCT slot) FROM observations) AS windows_observed,
+         (SELECT min(slot) FROM observations) AS first_slot,
+         (SELECT max(slot) FROM observations) AS last_slot,
+         (SELECT count(*) FROM gaps) AS recorded_gaps`,
+    )
+    .bind(since6h)
+    .first<PopulationRow>();
+
+  const perPool = await db
+    .prepare(
+      `WITH firsts AS (
+         SELECT o.pool AS pool, o.slot AS first_slot, o.liquidity AS first_liquidity
+         FROM observations o
+         WHERE o.slot = (SELECT min(i.slot) FROM observations i WHERE i.pool = o.pool)
+       ),
+       latest AS (
+         SELECT o.pool AS pool, o.slot AS latest_slot, o.liquidity AS latest_liquidity
+         FROM observations o
+         WHERE o.slot = (SELECT max(i.slot) FROM observations i WHERE i.pool = o.pool)
+       ),
+       activity AS (
+         SELECT pool,
+                coalesce(sum(coalesce(buys_h1, 0) + coalesce(sells_h1, 0)), 0) AS trades_6h
+         FROM observations WHERE received > ?1 GROUP BY pool
+       )
+       SELECT l.pool AS pool, l.latest_slot AS latest_slot,
+              l.latest_liquidity AS latest_liquidity,
+              f.first_liquidity AS first_liquidity,
+              coalesce(a.trades_6h, 0) AS trades_6h,
+              ${LIFECYCLE_CASE} AS state
+       FROM latest l
+       LEFT JOIN firsts f ON f.pool = l.pool
+       LEFT JOIN activity a ON a.pool = l.pool
+       JOIN pools p ON p.pool = l.pool
+       -- Lifecycle describes the monitored panel, not the discovery frame: pools that
+       -- were enrolled but never selected for sampling have no lifecycle evidence.
+       WHERE coalesce(p.selected, 0) = 1`,
+    )
+    .bind(since6h, staleBefore)
+    .all<Record<string, unknown>>();
+
+  const states = new Map<string, number>();
+  let dominance = 0;
+  const poolRows = perPool.results ?? [];
+  for (const row of poolRows) {
+    const state = String(row.state ?? "unclassified");
+    states.set(state, (states.get(state) ?? 0) + 1);
+    if (state === "stable") dominance += 1;
+  }
+
+  const cohortRows = await db
+    .prepare(
+      `SELECT substr(datetime(first_seen, 'unixepoch'), 1, 10) AS day,
+              count(*) AS pools,
+              sum(CASE WHEN selected = 1 THEN 1 ELSE 0 END) AS observed_pools
+       FROM pools GROUP BY day ORDER BY day`,
+    )
+    .all<{ day: string; pools: number; observed_pools: number }>();
+
+  const dexRows = await db
+    .prepare(
+      `SELECT coalesce(dex, 'unknown') AS dex, count(*) AS pools,
+              sum(CASE WHEN selected = 1 THEN 1 ELSE 0 END) AS selected_pools
+       FROM pools GROUP BY dex ORDER BY pools DESC LIMIT 12`,
+    )
+    .all<{ dex: string; pools: number; selected_pools: number }>();
+
+  const archived = await db
+    .prepare(
+      `SELECT count(*) AS chunks, coalesce(sum(row_count), 0) AS rows,
+              coalesce(min(first_slot), 0) AS first_slot,
+              coalesce(max(last_slot), 0) AS last_slot
+       FROM archive_manifest`,
+    )
+    .first<{ chunks: number; rows: number; first_slot: number; last_slot: number }>();
+
+  const archivedSpanHours = round(
+    Math.max(0, Number(archived?.last_slot ?? 0) - Number(archived?.first_slot ?? 0)) /
+      3600,
+    2,
+  );
+
+  return {
+    population: population ?? {
+      total_pools: 0,
+      selected_pools: 0,
+      distinct_base_mints: 0,
+      observations: 0,
+      observations_6h: 0,
+      windows_observed: 0,
+      first_slot: 0,
+      last_slot: 0,
+      recorded_gaps: 0,
+    },
+    states,
+    poolCount: poolRows.length,
+    dominance,
+    cohorts: cohortRows.results ?? [],
+    dex: dexRows.results ?? [],
+    archived: {
+      chunks: Number(archived?.chunks ?? 0),
+      rows: Number(archived?.rows ?? 0),
+      first_slot: Number(archived?.first_slot ?? 0),
+      last_slot: Number(archived?.last_slot ?? 0),
+    },
+    archivedSpanHours,
+  };
+}
+
+export function buildResearchArtifact(
+  snapshot: ResearchSnapshot,
+  env: ResearchEnv,
+  now: number,
+  digest: string,
+): LicensedResearch {
+  const p = snapshot.population;
+  const retention = authorizedRetentionHours(env, now);
+  const distinctMints = Number(p.distinct_base_mints ?? 0);
+  const poolCount = snapshot.poolCount;
+
+  const horizonReadiness: HorizonReadiness[] = RESEARCH_HORIZONS.map((horizon) => {
+    const required = horizon + 2;
+    let reason: string | null = null;
+    if (retention < required) reason = "retention_window_too_short";
+    else if (snapshot.archivedSpanHours < required) reason = "archived_span_too_short";
+    else if (poolCount < MIN_HORIZON_POOLS) reason = "insufficient_pools";
+    else if (distinctMints < MIN_HORIZON_MINTS) reason = "insufficient_distinct_mints";
+    return {
+      horizon: `${horizon}h`,
+      status: reason === null ? "evidence_available" : "insufficient_evidence",
+      required_hours: required,
+      authorized_retention_hours: retention,
+      archived_span_hours: snapshot.archivedSpanHours,
+      pools: poolCount,
+      distinct_mints: distinctMints,
+      reason,
+    };
+  });
+
+  const states = [...snapshot.states.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([state, pools]) => ({
+      state,
+      pools,
+      share: poolCount === 0 ? 0 : round(pools / poolCount),
+    }));
+
+  const totalPools = Number(p.total_pools ?? 0);
+  const firstSlot = Number(p.first_slot ?? 0);
+  const lastSlot = Number(p.last_slot ?? 0);
+
+  return {
+    schema_version: RESEARCH_SCHEMA_VERSION,
+    artifact_id: `licensed-research-${utcIso(now).slice(0, 13).replace(":", "")}`,
+    generated_at_utc: utcIso(now),
+    access_scope: "private_preview",
+    public_boundary: "blocked",
+    provenance_tier: "coingecko_licensed_aggregates",
+    evidence_classification: RESEARCH_ARTIFACT_CLASS,
+    methodology_version: "observatory/phase4.1-worker-aggregates",
+    licensing: {
+      determination_ticket: "26850",
+      grant_reference: OWNER_INTERPRETATION_REFERENCE,
+      owner_interpretation: true,
+      explicit_written_approval_claimed: false,
+      raw_data_included: false,
+      publication_scope: "private_preview_only",
+      preserved_restrictions: Object.keys(PRESERVED_RESTRICTIONS).sort(),
+    },
+    attribution: ATTRIBUTION,
+    observation_period: {
+      start_utc: firstSlot > 0 ? utcIso(firstSlot) : null,
+      end_utc: lastSlot > 0 ? utcIso(lastSlot) : null,
+    },
+    population: {
+      total_pools: totalPools,
+      selected_pools: Number(p.selected_pools ?? 0),
+      distinct_base_mints: distinctMints,
+      observations: Number(p.observations ?? 0),
+      observations_6h: Number(p.observations_6h ?? 0),
+      windows_observed: Number(p.windows_observed ?? 0),
+      recorded_gaps: Number(p.recorded_gaps ?? 0),
+      monitored_pools_with_observations: poolCount,
+    },
+    cohorts: snapshot.cohorts.map((row) => ({
+      discovery_day_utc: row.day,
+      pools: Number(row.pools),
+      share: totalPools === 0 ? 0 : round(Number(row.pools) / totalPools),
+      observed_pools: Number(row.observed_pools),
+      mean_latest_liquidity: null,
+    })),
+    lifecycle: {
+      states,
+      definition:
+        "Per pool: latest sampled liquidity against the first sampled liquidity, plus 6h trade inactivity. stale > 2h; dormant = no trades and <= 50% of first; distressed <= 25%; contracting <= 75%; expanding >= 125%; else stable.",
+      dominance_share: poolCount === 0 ? 0 : round(snapshot.dominance / poolCount),
+    },
+    turnover: snapshot.cohorts.map((row) => ({
+      day_utc: row.day,
+      discovered_pools: Number(row.pools),
+    })),
+    dex_concentration: snapshot.dex.map((row) => ({
+      dex: row.dex,
+      pools: Number(row.pools),
+      selected_pools: Number(row.selected_pools),
+      share: totalPools === 0 ? 0 : round(Number(row.pools) / totalPools),
+    })),
+    data_quality: {
+      windows_expected_6h: 24,
+      windows_observed: Number(p.windows_observed ?? 0),
+      observations_6h: Number(p.observations_6h ?? 0),
+      recorded_gaps: Number(p.recorded_gaps ?? 0),
+      archived_chunks: snapshot.archived.chunks,
+      archived_rows: snapshot.archived.rows,
+      archived_span_hours: snapshot.archivedSpanHours,
+    },
+    horizon_readiness: horizonReadiness,
+    limitations: [
+      "Descriptive aggregates only: no fitted model is deployed and no predictive-skill claim is made.",
+      "Sampling is a bounded quota panel, not a probability sample of all Solana pools.",
+      "The operational D1 cache bounds the in-Worker window at 24h; longer spans come from the private archive.",
+      "Licensed aggregates are restricted derivatives and exist only inside the private boundary.",
+    ],
+    reproducibility: {
+      query_version: "worker-aggregates/v1",
+      aggregates_digest: digest,
+    },
+  };
+}
+
+/** Base58-shaped token: used only to *reject* an aggregate artifact that leaks one. */
+const BASE58_ENTITY_RE = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/;
+
+export const RESEARCH_WRITER = "licensed-research-writer";
+
+/** Acquire the research writer lease. Distinct from `collector_lease` (single-row,
+ *  owned by the collector) and from the forecast Worker's `forecast_lease`, so the
+ *  licensed writer and the independent writer can never block or overwrite each other. */
+export async function acquireWriterLease(
+  db: D1Database,
+  name: string,
+  now: number,
+  ttlSeconds = 300,
+): Promise<boolean> {
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO writer_lease (name, owner, expires_at, updated_at)
+       VALUES (?1, '', 0, ?2)`,
+    )
+    .bind(name, now)
+    .run();
+  const res = await db
+    .prepare(
+      `UPDATE writer_lease SET owner = ?1, expires_at = ?2, updated_at = ?3
+       WHERE name = ?4 AND expires_at <= ?3`,
+    )
+    .bind(name, now + ttlSeconds, now, name)
+    .run();
+  return res.meta?.changes === 1;
+}
+
+export async function releaseWriterLease(
+  db: D1Database,
+  name: string,
+  now: number,
+): Promise<void> {
+  await db
+    .prepare("UPDATE writer_lease SET expires_at = ?1, updated_at = ?1 WHERE name = ?2")
+    .bind(now, name)
+    .run();
+}
+
+/** Refuse to write anywhere but the private preview prefix of the archive bucket. */
+export function assertPrivatePrefix(key: string): void {
+  if (!key.startsWith(`${RESEARCH_PREFIX}/`)) {
+    throw new Error("research_artifact_outside_private_prefix");
+  }
+  if (key.startsWith("publication/") || key.startsWith("archive/licensed/")) {
+    throw new Error("research_artifact_would_collide_with_authorized_writer");
+  }
+}
+
+export interface ResearchPublishResult {
+  ran: boolean;
+  artifact_id: string;
+  key: string;
+  sha256: string;
+  bytes: number;
+  horizons: Record<string, string>;
+  reason?: string;
+}
+
+/**
+ * Build and write the licensed private preview, on the ingestion Worker cron.
+ *
+ * This is the answer to "how does licensed research run without the MacBook": the
+ * same Worker that already collects licensed data computes the aggregates and writes
+ * them into the private bucket. It never writes `publication/**` (owned by the
+ * independent forecast Worker) and never writes `archive/licensed/**` (owned by the
+ * archival copy pass), so no authorized result can be clobbered.
+ */
+export async function publishLicensedResearch(opts: {
+  db: D1Database;
+  bucket: ArchiveBucket | undefined;
+  env: ResearchEnv;
+  now: number;
+}): Promise<ResearchPublishResult> {
+  const { db, bucket, env, now } = opts;
+  if (!researchEnabled(env, now) || !isEntitlementActive(env, now)) {
+    return {
+      ran: false,
+      artifact_id: "",
+      key: "",
+      sha256: "",
+      bytes: 0,
+      horizons: {},
+      reason: "research_gate_closed",
+    };
+  }
+  if (!bucket) {
+    return {
+      ran: false,
+      artifact_id: "",
+      key: "",
+      sha256: "",
+      bytes: 0,
+      horizons: {},
+      reason: "archive_bucket_unbound",
+    };
+  }
+  if (!(await acquireWriterLease(db, RESEARCH_WRITER, now))) {
+    return {
+      ran: false,
+      artifact_id: "",
+      key: "",
+      sha256: "",
+      bytes: 0,
+      horizons: {},
+      reason: "writer_busy",
+    };
+  }
+  try {
+    const snapshot = await collectResearchSnapshot(db, now);
+    const aggregatesDigest = bytesToHex(
+      await sha256Bytes(
+        JSON.stringify({
+          population: snapshot.population,
+          states: [...snapshot.states.entries()].sort(),
+          cohorts: snapshot.cohorts,
+          dex: snapshot.dex,
+          archived: snapshot.archived,
+        }),
+      ),
+    );
+    const artifact = buildResearchArtifact(snapshot, env, now, aggregatesDigest);
+    const body = `${JSON.stringify(artifact, null, 2)}\n`;
+    // Safety net: an aggregate artifact may never carry an entity identifier.
+    if (BASE58_ENTITY_RE.test(body)) {
+      throw new Error("research_artifact_contains_entity_identifier");
+    }
+    const bytes = new TextEncoder().encode(body);
+    const digest = bytesToHex(await sha256Bytes(bytes));
+    const day = artifact.generated_at_utc.slice(0, 10).replace(/-/g, "/");
+    const key = `${RESEARCH_PREFIX}/${day}/${artifact.artifact_id}.json`;
+    assertPrivatePrefix(key);
+    await bucket.put(key, body, {
+      httpMetadata: { contentType: "application/json; charset=utf-8" },
+    });
+    // A separate, small index so an operator can find the newest preview without
+    // reading the whole prefix. Written only after the artifact itself lands.
+    const manifestKey = `${RESEARCH_PREFIX}/manifest.json`;
+    assertPrivatePrefix(manifestKey);
+    await bucket.put(
+      manifestKey,
+      `${JSON.stringify(
+        {
+          schema_version: RESEARCH_SCHEMA_VERSION,
+          latest_artifact_id: artifact.artifact_id,
+          latest_key: key,
+          generated_at_utc: artifact.generated_at_utc,
+          sha256: digest,
+          bytes: bytes.length,
+          access_scope: "private_preview",
+          public_boundary: "blocked",
+          attribution: artifact.attribution,
+        },
+        null,
+        2,
+      )}\n`,
+      { httpMetadata: { contentType: "application/json; charset=utf-8" } },
+    );
+    return {
+      ran: true,
+      artifact_id: artifact.artifact_id,
+      key,
+      sha256: digest,
+      bytes: bytes.length,
+      horizons: Object.fromEntries(
+        artifact.horizon_readiness.map((h) => [h.horizon, h.status]),
+      ),
+    };
+  } finally {
+    await releaseWriterLease(db, RESEARCH_WRITER, now);
+  }
+}

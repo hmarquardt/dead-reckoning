@@ -334,9 +334,114 @@ curl -s -X POST "$INGEST_URL/licensing" \
 Renewal: set `DR_ENTITLEMENT_EXPIRES_AT` to the newly granted boundary and record
 `DR_ENTITLEMENT_RENEWAL_REFERENCE`; no code change is required.
 
+### Autonomous licensed research (no laptop)
+
+Licensed research no longer depends on the MacBook. The **ingestion Worker cron** computes
+descriptive ecology, cohort composition, lifecycle distribution, turnover, DEX concentration and
+data quality directly from the licensed D1 store, and writes a private preview to
+`preview/research/<YYYY>/<MM>/<DD>/licensed-research-<hour>.json` in the licensed archive bucket
+plus a `preview/research/manifest.json` index. It runs hourly (`slot % 3600 === 0`).
+
+```sh
+# Run it now / read the newest preview (both authenticated)
+curl -s -X POST "$INGEST_URL/research" -H "Authorization: Bearer $DR_STATUS_TOKEN"
+curl -s        "$INGEST_URL/research" -H "Authorization: Bearer $DR_STATUS_TOKEN"
+```
+
+Boundaries this path enforces:
+
+- Licensed research gate + live entitlement; `DR_LICENSED_PUBLICATION_ENABLED` stays `0` because no
+  explicit written approval exists, so nothing licensed can reach the public artifact.
+- Aggregates only. An artifact containing a base58 entity identifier is rejected before it is written.
+- Writes only under `preview/research/**`; `assertPrivatePrefix()` refuses `publication/**` and
+  `archive/licensed/**`. The independent publication writer owns `publication/**` in the separate
+  publication bucket and never reads the licensed bucket, so neither writer can overwrite the other.
+- A dedicated `writer_lease` row (`licensed-research-writer`) prevents concurrent research runs
+  without touching the single-row `collector_lease`.
+- Horizons stay `insufficient_evidence` until the **archived span** and sample size actually cover
+  them (`horizon + 1h lookback + 1h settlement`), so 24h/72h remain unavailable at 22h of archive.
+
+Python remains available for local reproducibility (`python3 -m observatory research`), and
+`build_licensed_preview` / `validate_private_preview_artifact` in `observatory/publish.py` are the
+offline equivalents of the Worker path. Both refuse to emit entity identifiers or raw payloads.
+
+### Operator alert delivery
+
+`ops_alerts` rows are persisted by the forecast Worker with hourly dedupe keys, and are now also
+pushed to an operator webhook:
+
+```sh
+(cd forecast-worker && npx wrangler secret put DR_ALERT_WEBHOOK_URL)   # https:// only
+```
+
+- Only *newly inserted* alerts are sent, so the dedupe key throttles the channel.
+- Every attempt is recorded in `ops_alert_delivery` (`status` = HTTP status), so a silent channel
+  failure is itself observable.
+- With no secret configured the pipeline reports `alert_webhook_configured: false` in
+  `/diagnostics` and `delivery.reason = "not_configured"` in the tick result. It never pretends an
+  alert was delivered.
+
+### Public artifact read-only boundary
+
+The public Worker holds **no R2 binding at all**. It fetches
+`publication/live-bundle.json` and `publication/manifest.json` over HTTPS from the publication
+bucket's public origin (`PUBLICATION_ORIGIN`), so write/delete/list capability is impossible by
+infrastructure rather than by convention. It then:
+
+1. re-validates the artifact fail-closed,
+2. requires the served bytes to match the manifest's `sha256` and `artifact_id`
+   (`publication_manifest_inconsistent` otherwise), and
+3. refuses to serve anything older than `PUBLICATION_MAX_AGE_S` (default 3h) as live.
+
+The forecast Worker likewise re-reads its own write and re-hashes it, so a split
+bundle/manifest write is logged as `publication_consistency_check_failed` instead of being served.
+
 ## Retention, expiry and deletion
 
 Both Cloudflare D1 and local SQLite prune expired data on every tick (`DR_RAW_HOURS=6`, `DR_DATA_HOURS=24`) while retaining the `requests` and `credit_reconciliation` budget ledgers for 32 days and `collector_lease` indefinitely. Authorized longitudinal retention lives in a **separate** private archive (`.private/archive.sqlite`, R2 `archive/licensed/**`) and does not change those working-cache bounds.
+
+### Phase 4.1: archive-before-prune guarantee
+
+The ingestion Worker now runs archival **before** pruning on every tick and refuses to prune
+unless it can prove the archive already holds every row the prune would delete:
+
+- The archive scan pages on the composite key `(received, slot, pool, source)`. A batch writes
+  many rows with one `received` timestamp, so the previous numeric watermark could skip the
+  remainder of a tie group split across a chunk boundary.
+- Every chunk gets a persisted, monotonically increasing object key, so two ticks can never
+  derive the same key and silently overwrite a chunk.
+- `archive_slot_counts` records the archived row count per slot. Before pruning, the Worker
+  compares that with the live D1 count for exactly the `received` cutoff `pruneD1` deletes by.
+  Any deficit — a failed upload, a retry, a delayed record — **defers pruning** and raises a
+  durable `prune` gap row instead of deleting an unarchived licensed row.
+- A late record that landed behind the cursor is re-archived in full as a
+  `slot_reconciliation` chunk on the next tick, so the deficit clears without data loss.
+- `GET /licensing?verify_archive=1` re-reads the newest objects, recomputes their SHA-256, and
+  reports both digest integrity and completeness (`unarchived.slots`/`rows`).
+
+### Expired local licensed cache and backup policy
+
+The MacBook is no longer the licensed writer, but `.private/station.sqlite` still held a local
+copy of the licensed working cache. Its disposition is now an explicit, auditable action:
+
+```sh
+python3 ops/prune_local_cache.py                     # dry run: counts only, default
+python3 ops/prune_local_cache.py --apply \
+        --i-own-this DESTROY-EXPIRED-LICENSED-CACHE  # destroys expired rows
+```
+
+Policy enforced by the tool:
+
+| Data | Where | Retention | Disposition |
+|---|---|---|---|
+| Provider raw payloads | `raw` (local + D1) | 6h | destroyed; never archived |
+| Normalized observations, metadata, checkpoints, gaps | `observations`, `response_meta`, `checkpoints`, `gaps` | 24h working cache | destroyed after archival |
+| Authorized longitudinal archive | `.private/archive.sqlite`, R2 `archive/licensed/**` | entitled window | **never** pruned by this tool; licensing deletion only |
+| Independent Solana evidence | `.private/independent.sqlite` | project lifetime | out of scope; refused by name |
+| **Backups** | — | — | **none for the licensed cache.** It is display/working state, recoverable from the private archive; copying it would duplicate the licensed surface outside the authorized boundary. The archive itself is covered only by the operator-held encrypted copy and is destroyed at termination. D1 Time Travel retains 30 days of recoverable snapshots, so a *row* delete is not a *snapshot* delete — that requires deleting the database. |
+
+A 2026-12-02T20:04Z disposition run removed 11 raw payloads, 3 stream events, 66 observations and
+6 checkpoints from the local cache; the record is in `.private/licensed-cache-disposition.json`.
 
 At the effective entitlement boundary (default `2027-01-01T00:00:00Z`, override with `DR_ENTITLEMENT_EXPIRES_AT`), the first tick executes `expire_promotion` / `expirePromotionD1`, erasing mixed-source observations, pools, raw blobs, response metadata, stream events, checkpoints, gaps, and health once, then halting licensed collection entirely (no provider request is issued). Confirmed deletion of the archive is a separate, explicit operator action.
 

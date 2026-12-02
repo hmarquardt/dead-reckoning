@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -37,6 +38,41 @@ function makeMockAssets(overrides?: Record<string, string>): Fetcher {
       }
     },
   } as unknown as Fetcher;
+}
+
+
+/** Stand-in for the publication bucket's public read-only origin. */
+function stubPublicationOrigin(stored: () => Record<string, unknown> | null) {
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
+    if (!url.origin.startsWith("https://pub.example")) {
+      throw new Error(`unexpected_origin:${url.origin}`);
+    }
+    const obj = stored();
+    if (obj === null) return new Response("missing", { status: 404 });
+    if (url.pathname === "/publication/live-bundle.json") {
+      return new Response(JSON.stringify(obj), { status: 200 });
+    }
+    if (url.pathname === "/publication/manifest.json") {
+      const body = JSON.stringify(obj);
+      return new Response(
+        JSON.stringify({
+          artifact_id: (obj as Record<string, unknown>).artifact_id,
+          sha256: createHash("sha256").update(body).digest("hex"),
+          bytes: body.length,
+          generated_at_utc: (obj as Record<string, unknown>).generated_at_utc,
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response("missing", { status: 404 });
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = original;
+  };
 }
 
 test("validatePublicArtifact fails closed on credentials, restricted data, and mixed sources", () => {
@@ -138,52 +174,140 @@ test("client-side Web Crypto receipt verifier passes authentic demo receipts and
   assert.equal(badRes.ok, false);
 });
 
-test("published publication-bucket artifact takes precedence and fails closed when invalid", async () => {
+test("published artifact from the read-only public origin takes precedence and fails closed", async () => {
   const live = JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", "live-bundle.json"), "utf-8"));
-  const published = structuredClone(live);
+  let published: Record<string, unknown> | null = structuredClone(live) as Record<string, unknown>;
   published.artifact_id = "independent-public-2026-12-02T01";
   published.system_health = { publication: { status: "ok" } };
 
-  const store = new Map<string, string>([["publication/live-bundle.json", JSON.stringify(published)]]);
-  const r2 = {
-    get: async (key: string) =>
-      store.has(key) ? { text: async () => String(store.get(key)) } : null,
-  } as unknown as R2Bucket;
+  const restore = stubPublicationOrigin(() => published);
+  try {
+    const env: WebEnv = {
+      ASSETS: makeMockAssets(),
+      PUBLICATION_ORIGIN: "https://pub.example",
+      PUBLICATION_MAX_AGE_S: "999999999",
+    };
+    const rPub = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), env);
+    assert.equal(rPub.status, 200);
+    const pubJson = (await rPub.json()) as Record<string, unknown>;
+    assert.equal(pubJson.artifact_id, "independent-public-2026-12-02T01");
+    const fresh = pubJson.publication_freshness as Record<string, unknown>;
+    assert.equal(fresh.stale, false);
+    assert.match(String(fresh.sha256), /^[0-9a-f]{64}$/);
 
-  const env: WebEnv = { ASSETS: makeMockAssets(), PUBLICATION_R2: r2 };
-  const rPub = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), env);
-  assert.equal(rPub.status, 200);
-  const pubJson = (await rPub.json()) as Record<string, unknown>;
-  assert.equal(pubJson.artifact_id, "independent-public-2026-12-02T01");
+    // A published artifact carrying a credential key is never served (503, not the static bundle).
+    const tainted = structuredClone(live) as Record<string, unknown>;
+    tainted.dr_forecast_token = "leak";
+    published = tainted;
+    const rTainted = await handleWebRequest(
+      new Request("https://preview.local/api/snapshot?mode=live"),
+      env,
+    );
+    assert.equal(rTainted.status, 503);
+    assert.equal(
+      ((await rTainted.json()) as Record<string, unknown>).presentation_mode,
+      "temporarily_unavailable",
+    );
 
-  // A published artifact carrying a credential key is never served (503, not the static bundle).
-  const tainted = structuredClone(live) as Record<string, unknown>;
-  tainted.dr_forecast_token = "leak";
-  store.set("publication/live-bundle.json", JSON.stringify(tainted));
-  const rTainted = await handleWebRequest(
-    new Request("https://preview.local/api/snapshot?mode=live"),
-    env,
-  );
-  assert.equal(rTainted.status, 503);
-  const taintedBody = (await rTainted.json()) as Record<string, unknown>;
-  assert.equal(taintedBody.presentation_mode, "temporarily_unavailable");
-
-  // Demo mode never reads the publication bucket.
-  store.delete("publication/live-bundle.json");
-  const rDemo = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=demo"), env);
-  assert.equal(rDemo.status, 200);
-  assert.equal(((await rDemo.json()) as Record<string, unknown>).presentation_mode, "synthetic_demo");
+    // Demo mode never reads the publication origin.
+    published = null;
+    const rDemo = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=demo"), env);
+    assert.equal(rDemo.status, 200);
+    assert.equal(
+      ((await rDemo.json()) as Record<string, unknown>).presentation_mode,
+      "synthetic_demo",
+    );
+  } finally {
+    restore();
+  }
 });
 
-test("published live endpoint rejects demo, unknown lineage, self-issued grant and missing object", async () => {
+test("a stale or manifest-inconsistent published artifact is not served as live", async () => {
+  const live = JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", "live-bundle.json"), "utf-8"));
+  let published: Record<string, unknown> | null = structuredClone(live);
+  const restore = stubPublicationOrigin(() => published);
+  try {
+    // The bundled fixture is dated 2026-12-01, so a 60s freshness bound must reject it.
+    const staleEnv: WebEnv = {
+      ASSETS: makeMockAssets(),
+      PUBLICATION_ORIGIN: "https://pub.example",
+      PUBLICATION_MAX_AGE_S: "60",
+    };
+    const rStale = await handleWebRequest(
+      new Request("https://preview.local/api/snapshot?mode=live"),
+      staleEnv,
+    );
+    assert.equal(rStale.status, 503);
+    assert.match(String(((await rStale.json()) as Record<string, unknown>).error), /publication_stale/);
+
+    const healthStale = await handleWebRequest(new Request("https://preview.local/api/health"), staleEnv);
+    assert.equal(healthStale.status, 503);
+
+    // Freshness is irrelevant if the bytes disagree with the manifest, so serve a
+    // body whose digest cannot match and require a closed failure.
+    const freshEnv: WebEnv = {
+      ASSETS: makeMockAssets(),
+      PUBLICATION_ORIGIN: "https://pub.example",
+      PUBLICATION_MAX_AGE_S: "999999999",
+    };
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = new URL(
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+      );
+      if (url.pathname.endsWith("manifest.json")) {
+        return new Response(
+          JSON.stringify({ artifact_id: "other", sha256: "0".repeat(64) }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify(published), { status: 200 });
+    }) as typeof fetch;
+    try {
+      const rInconsistent = await handleWebRequest(
+        new Request("https://preview.local/api/snapshot?mode=live"),
+        freshEnv,
+      );
+      assert.equal(rInconsistent.status, 503);
+      assert.match(
+        String(((await rInconsistent.json()) as Record<string, unknown>).error),
+        /publication_manifest_inconsistent/,
+      );
+    } finally {
+      globalThis.fetch = original;
+    }
+  } finally {
+    restore();
+  }
+});
+
+test("read-only origin rejects demo, unknown lineage, self-issued grant and missing object", async () => {
   const read = (mode: string) => JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", mode + "-bundle.json"), "utf8"));
-  for (const obj of [read("demo"), {...read("live"), source_tiers: ["unknown"]},
-    {...read("live"), source_tiers: ["restricted_derivatives"], publication_authorization: {approved: true, grant_reference: "self"}},
-    null]) {
-    const env = {ASSETS: makeMockAssets(), PUBLICATION_R2: {
-      get: async () => obj && {text: async () => JSON.stringify(obj)}
-    } as unknown as R2Bucket};
-    assert.equal((await handleWebRequest(new Request("https://preview.local/api/snapshot"), env)).status, 503);
+  const cases: (Record<string, unknown> | null)[] = [
+    read("demo"),
+    { ...read("live"), source_tiers: ["unknown"] },
+    {
+      ...read("live"),
+      source_tiers: ["restricted_derivatives"],
+      publication_authorization: { approved: true, grant_reference: "self" },
+    },
+    null,
+  ];
+  for (const obj of cases) {
+    const restore = stubPublicationOrigin(() => obj);
+    try {
+      const env: WebEnv = {
+        ASSETS: makeMockAssets(),
+        PUBLICATION_ORIGIN: "https://pub.example",
+        PUBLICATION_MAX_AGE_S: "999999999",
+      };
+      assert.equal(
+        (await handleWebRequest(new Request("https://preview.local/api/snapshot"), env)).status,
+        503,
+      );
+    } finally {
+      restore();
+    }
   }
 });
 

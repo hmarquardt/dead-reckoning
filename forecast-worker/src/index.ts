@@ -23,6 +23,7 @@ import {
   type OperationalAlert,
   type OperationalMetrics,
   collectOperationalMetrics,
+  deliverOperationalAlerts,
   evaluateOperationalAlerts,
   persistOperationalAlerts,
 } from "./monitor.ts";
@@ -65,6 +66,8 @@ export interface ForecastEnv {
   DR_PUBLICATION_ENABLED?: string;
   DR_PUBLICATION_MIN_INTERVAL_S?: string;
   DR_FORECAST_TOKEN?: string;
+  /** Encrypted Worker secret: operator webhook for durable alert delivery. */
+  DR_ALERT_WEBHOOK_URL?: string;
 }
 
 function flag(env: string | undefined, fallback = false): boolean {
@@ -394,6 +397,13 @@ export async function runForecastTick(
     });
     const alerts = evaluateOperationalAlerts(metrics);
     const alertsWritten = await persistOperationalAlerts(env.FORECAST_DB, now, alerts);
+    const alertDelivery = await deliverOperationalAlerts({
+      db: env.FORECAST_DB,
+      now,
+      alerts,
+      webhookUrl: env.DR_ALERT_WEBHOOK_URL,
+      fetchImpl: deps?.fetchImpl,
+    });
 
     let publication: { ok: boolean; artifact_id: string; error?: string } | null = null;
     if (flag(env.DR_PUBLICATION_ENABLED, true) && env.PUBLICATION_R2) {
@@ -409,7 +419,11 @@ export async function runForecastTick(
       resolution: resolved,
       forecast_round: round,
       attestation: { ...(attestation ?? {}), endpoint_family: attestationEndpointFamily },
-      alerts: { evaluated: alerts.length, written: alertsWritten },
+      alerts: {
+        evaluated: alerts.length,
+        written: alertsWritten,
+        delivery: alertDelivery,
+      },
       publication,
     };
   } finally {
@@ -542,6 +556,8 @@ export async function handleForecastFetch(
             configured: env.DR_DEVNET_RPC_URL ?? "",
             mainnetSecret: env.SOLANA_RPC_URL ?? "",
           }).family,
+          alert_webhook_configured:
+            (env.DR_ALERT_WEBHOOK_URL ?? "").trim().length > 0,
           publication_enabled: flag(env.DR_PUBLICATION_ENABLED, true),
           publication_bucket_bound: Boolean(env.PUBLICATION_R2),
           rpc_endpoint_configured: (env.SOLANA_RPC_URL ?? "").trim().length > 0,
