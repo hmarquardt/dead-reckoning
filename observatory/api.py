@@ -1,11 +1,11 @@
 import os
 import random
 import time
-from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import httpx
 
+from .licensing import entitlement_expiry
 from .store import (
     Budget,
     Pacing,
@@ -15,7 +15,10 @@ from .store import (
     setting,
 )
 
-EXPIRY = datetime(2027, 1, 1, tzinfo=UTC).timestamp()
+#: Entitlement boundary (exclusive).  Resolved once at import from
+#: ``licensing.entitlement_expiry()`` so ``DR_ENTITLEMENT_EXPIRES_AT`` overrides
+#: the default while the exported name stays backwards compatible.
+EXPIRY = entitlement_expiry()
 PRO = "https://pro-api.coingecko.com/api/v3"
 PUBLIC = "https://api.geckoterminal.com/api/v2"
 
