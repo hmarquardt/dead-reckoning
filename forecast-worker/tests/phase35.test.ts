@@ -83,7 +83,7 @@ function makeSnapshot(overrides: Partial<PublicationSnapshot> = {}): Publication
       monthlyBudget: 100_000,
       calls24h: 480,
       throttled24h: 0,
-      blockedEndpointSkips24h: 0,
+      blockedEndpoints: 0,
       provider: "authenticated_keyed_solana_rpc",
     },
     models: [

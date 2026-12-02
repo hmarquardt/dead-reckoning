@@ -12,8 +12,8 @@
       "missing_windows_24h": 92,
       "presentation_mode": "live_authorized",
       "rpc": {
-        "blocked_endpoint_skips_24h": 0,
-        "calls_24h": 40,
+        "blocked_endpoints": 0,
+        "calls_24h": 12,
         "credits_used_day": 40,
         "credits_used_month": 40,
         "daily_budget": 5000,
@@ -102,7 +102,7 @@
     "provenance_tier": "independently_sourced_evidence",
     "publication": {
       "failures_24h": 0,
-      "last_refresh_utc": "2026-12-02T00:45:00.000Z",
+      "last_refresh_utc": null,
       "status": "ok"
     },
     "rpc_credit_headroom_pct": 99,

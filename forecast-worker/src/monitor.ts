@@ -25,6 +25,8 @@ export interface OperationalMetrics {
   failedWindows6h: number;
   rpcThrottled24h: number;
   rpcThrottled1h: number;
+  rpcCalls24h: number;
+  blockedEndpoints: number;
   creditsUsedDay: number;
   creditsUsedMonth: number;
   dailyBudget: number;
@@ -90,6 +92,14 @@ export async function collectOperationalMetrics(
       "SELECT count(*) AS n FROM indep_rpc_ledger WHERE at > ?1 AND status IN ('403','429')",
     )
     .bind(since1h)
+    .first<{ n: number }>();
+  const rpcCalls = await db
+    .prepare("SELECT count(*) AS n FROM indep_rpc_ledger WHERE at > ?1")
+    .bind(since24h)
+    .first<{ n: number }>();
+  const blocked = await db
+    .prepare("SELECT count(*) AS n FROM indep_rpc_endpoint_state WHERE blocked_until > ?1")
+    .bind(now)
     .first<{ n: number }>();
   const usage = await db
     .prepare("SELECT bucket, credits FROM indep_rpc_usage WHERE bucket IN (?1, ?2)")
@@ -160,6 +170,8 @@ export async function collectOperationalMetrics(
     failedWindows6h: Number(failedRes?.n ?? 0),
     rpcThrottled24h: Number(throttled24h?.n ?? 0),
     rpcThrottled1h: Number(throttled1h?.n ?? 0),
+    rpcCalls24h: Number(rpcCalls?.n ?? 0),
+    blockedEndpoints: Number(blocked?.n ?? 0),
     creditsUsedDay: usedDay,
     creditsUsedMonth: usedMonth,
     dailyBudget: budgets.dailyCredits,

@@ -212,7 +212,7 @@ export interface PublicationSnapshot {
     monthlyBudget: number;
     calls24h: number;
     throttled24h: number;
-    blockedEndpointSkips24h: number;
+    blockedEndpoints: number;
     provider: string;
   };
   models: {
@@ -319,7 +319,7 @@ export function buildIndependentPublicArtifact(snap: PublicationSnapshot): Publi
           monthly_budget: snap.rpc.monthlyBudget,
           calls_24h: snap.rpc.calls24h,
           throttled_24h: snap.rpc.throttled24h,
-          blocked_endpoint_skips_24h: snap.rpc.blockedEndpointSkips24h,
+          blocked_endpoints: snap.rpc.blockedEndpoints,
         },
       },
       proof_of_signal: {

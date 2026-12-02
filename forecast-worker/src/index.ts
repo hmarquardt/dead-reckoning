@@ -232,9 +232,9 @@ async function publishIndependentSnapshot(
       dailyBudget: metrics.dailyBudget,
       creditsUsedMonth: metrics.creditsUsedMonth,
       monthlyBudget: metrics.monthlyBudget,
-      calls24h: 0,
+      calls24h: metrics.rpcCalls24h,
       throttled24h: metrics.rpcThrottled24h,
-      blockedEndpointSkips24h: 0,
+      blockedEndpoints: metrics.blockedEndpoints,
       provider: "authenticated_keyed_solana_rpc",
     },
     models: models.results.map((m) => ({
