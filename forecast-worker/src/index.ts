@@ -8,28 +8,68 @@
  */
 
 import {
+  DEVNET_RPC_URL,
+  attestDevnetCommitment,
+  deriveDevnetEndpoint,
+  parseDevnetSignerSecret,
+} from "./attestation.ts";
+import {
   resolveMaturedIndependentChallenges,
   runIndependentForecastRound,
   sha256,
 } from "./forecast_engine.ts";
+import {
+  type OperationalAlert,
+  type OperationalMetrics,
+  collectOperationalMetrics,
+  evaluateOperationalAlerts,
+  persistOperationalAlerts,
+} from "./monitor.ts";
 import {
   type FetchLike,
   PROVENANCE_INDEPENDENT,
   SLOT,
   runIndependentPumpSwapTick,
 } from "./pumpswap.ts";
+import {
+  buildIndependentPublicArtifact,
+  publishPublicArtifact,
+  type PublicationSnapshot,
+} from "./publication.ts";
 
 export interface ForecastEnv {
   FORECAST_DB: D1Database;
+  PUBLICATION_R2?: R2Bucket;
+  /** Encrypted Worker secret ONLY. Never a plaintext Wrangler variable. */
   SOLANA_RPC_URL?: string;
   SOLANA_RPC_FALLBACK_URL?: string;
   DR_KILL_SWITCH?: string;
   DR_ALLOW_LICENSED_FORECASTING?: string;
   DR_MAX_RPC_CALLS_PER_TICK?: string;
+  DR_MIN_RPC_CALLS_PER_TICK?: string;
+  DR_RPC_CREDITS_PER_TICK?: string;
+  DR_RPC_DAILY_CREDITS?: string;
+  DR_RPC_MONTHLY_CREDITS?: string;
+  DR_RPC_MAX_CALLS_PER_SECOND?: string;
+  DR_RPC_ENDPOINT_COOLDOWN_S?: string;
+  DR_ALLOW_PUBLIC_RPC_FALLBACK?: string;
   DR_MAX_POOLS_TRACKED?: string;
   DR_MAX_CHALLENGES_PER_ROUND?: string;
   DR_AI_BUDGET_USD_DAY?: string;
+  DR_ATTEST_DEVNET?: string;
+  /** Encrypted Worker secret: `pubkeyBase58:seedBase58` for the Devnet-only signer. */
+  DR_DEVNET_SIGNER?: string;
+  DR_DEVNET_RPC_URL?: string;
+  DR_DEVNET_ATTEST_COOLDOWN_S?: string;
+  DR_PUBLICATION_ENABLED?: string;
+  DR_PUBLICATION_MIN_INTERVAL_S?: string;
   DR_FORECAST_TOKEN?: string;
+}
+
+function flag(env: string | undefined, fallback = false): boolean {
+  const v = (env ?? "").trim();
+  if (v === "") return fallback;
+  return v === "1" || v.toLowerCase() === "true";
 }
 
 function utcIso(epochSec: number): string {
@@ -82,6 +122,165 @@ async function releaseForecastLease(db: D1Database, now: number): Promise<void> 
     .run();
 }
 
+async function publishIndependentSnapshot(
+  env: ForecastEnv,
+  now: number,
+  metrics: OperationalMetrics,
+  alerts: OperationalAlert[],
+): Promise<{ ok: boolean; artifact_id: string; error?: string }> {
+  const bucket = env.PUBLICATION_R2;
+  if (!bucket) {
+    return { ok: false, artifact_id: "", error: "publication_bucket_unbound" };
+  }
+  const minInterval = intEnv(env.DR_PUBLICATION_MIN_INTERVAL_S, 900, 60, 86_400);
+  const last = await env.FORECAST_DB.prepare(
+    "SELECT at, artifact_id FROM forecast_publication_log WHERE status = 'ok' ORDER BY at DESC LIMIT 1",
+  ).first<{ at: number; artifact_id: string }>();
+  if (last && now - Number(last.at) < minInterval) {
+    return { ok: true, artifact_id: String(last.artifact_id) };
+  }
+
+  const counts = await env.FORECAST_DB.prepare(
+    `SELECT
+       (SELECT count(*) FROM indep_pools) AS independent_pools,
+       (SELECT count(*) FROM indep_snapshots) AS independent_snapshots,
+       (SELECT count(*) FROM forecast_rounds) AS rounds,
+       (SELECT count(*) FROM forecast_challenges) AS challenges,
+       (SELECT count(*) FROM forecast_records) AS forecasts,
+       (SELECT count(*) FROM forecast_records WHERE probability_ppm IS NULL) AS abstentions,
+       (SELECT count(*) FROM forecast_resolutions) AS resolutions,
+       (SELECT count(*) FROM forecast_resolutions WHERE status = 'resolved_positive') AS resolved_positive,
+       (SELECT count(*) FROM forecast_resolutions WHERE status = 'resolved_negative') AS resolved_negative,
+       (SELECT count(*) FROM forecast_resolutions WHERE status = 'censored_incomplete_coverage') AS censored,
+       (SELECT count(*) FROM forecast_resolutions WHERE status = 'ineligible_at_origin') AS ineligible,
+       (SELECT count(*) FROM forecast_commitments) AS commitments,
+       (SELECT count(*) FROM forecast_commitments WHERE verified = 1) AS verified_commitments`,
+  ).first<Record<string, number | null>>();
+
+  const models = await env.FORECAST_DB.prepare(
+    `SELECT model_id, model_revision, tier, count(*) AS submitted,
+            sum(CASE WHEN probability_ppm IS NULL THEN 1 ELSE 0 END) AS abstained
+     FROM forecast_records GROUP BY model_id, model_revision, tier ORDER BY model_id`,
+  ).all<{
+    model_id: string;
+    model_revision: string;
+    tier: string;
+    submitted: number;
+    abstained: number | null;
+  }>();
+
+  const receipts = await env.FORECAST_DB.prepare(
+    `SELECT round_id, merkle_root, leaf_count, memo_payload, cluster, tx_signature,
+            finalized_slot, block_time, verified
+     FROM forecast_commitments ORDER BY created_at DESC LIMIT 12`,
+  ).all<{
+    round_id: string;
+    merkle_root: string;
+    leaf_count: number;
+    memo_payload: string;
+    cluster: string;
+    tx_signature: string | null;
+    finalized_slot: number | null;
+    block_time: number | null;
+    verified: number;
+  }>();
+
+  const coverage = await env.FORECAST_DB.prepare(
+    `SELECT tracked_pools, snapshotted_pools, coverage_ratio, discovery_skipped_backpressure
+     FROM indep_coverage_log ORDER BY slot DESC LIMIT 1`,
+  ).first<{
+    tracked_pools: number;
+    snapshotted_pools: number;
+    coverage_ratio: number;
+    discovery_skipped_backpressure: number;
+  }>();
+
+  const n = (key: string): number => Number(counts?.[key] ?? 0);
+  const snapshot: PublicationSnapshot = {
+    generatedAtUtc: new Date(now * 1000).toISOString(),
+    counts: {
+      independentPools: n("independent_pools"),
+      independentSnapshots: n("independent_snapshots"),
+      rounds: n("rounds"),
+      challenges: n("challenges"),
+      forecasts: n("forecasts"),
+      abstentions: n("abstentions"),
+      resolutions: n("resolutions"),
+      resolvedPositive: n("resolved_positive"),
+      resolvedNegative: n("resolved_negative"),
+      censoredIncompleteCoverage: n("censored"),
+      ineligibleAtOrigin: n("ineligible"),
+      commitments: n("commitments"),
+      verifiedCommitments: n("verified_commitments"),
+    },
+    coverage: {
+      trackedPools: Number(coverage?.tracked_pools ?? 0),
+      snapshottedPools: Number(coverage?.snapshotted_pools ?? 0),
+      coverageRatio: Number(coverage?.coverage_ratio ?? 0),
+      discoverySkippedBackpressure: Number(coverage?.discovery_skipped_backpressure ?? 0) === 1,
+      windowsObserved24h: metrics.windowsObserved24h,
+      windowsExpected24h: metrics.windowsExpected24h,
+      missingWindows24h: metrics.missingWindows24h,
+      lastSnapshotUtc:
+        metrics.lastSnapshot === null
+          ? null
+          : new Date(Number(metrics.lastSnapshot) * 1000).toISOString(),
+      stale: metrics.stale,
+    },
+    rpc: {
+      creditsUsedDay: metrics.creditsUsedDay,
+      dailyBudget: metrics.dailyBudget,
+      creditsUsedMonth: metrics.creditsUsedMonth,
+      monthlyBudget: metrics.monthlyBudget,
+      calls24h: 0,
+      throttled24h: metrics.rpcThrottled24h,
+      blockedEndpointSkips24h: 0,
+      provider: "authenticated_keyed_solana_rpc",
+    },
+    models: models.results.map((m) => ({
+      model_id: m.model_id,
+      model_revision: m.model_revision,
+      tier: m.tier,
+      submitted: Number(m.submitted),
+      abstained: Number(m.abstained ?? 0),
+    })),
+    receipts: receipts.results.map((r) => ({
+      round_id: r.round_id,
+      merkle_root: r.merkle_root,
+      leaf_count: Number(r.leaf_count),
+      memo_payload: r.memo_payload,
+      cluster: r.cluster,
+      signature: r.tx_signature,
+      slot: r.finalized_slot,
+      block_time: r.block_time,
+      verified: Number(r.verified) === 1,
+    })),
+    attestation: {
+      verified: metrics.attestationVerified24h,
+      failed: metrics.attestationFailed24h,
+      lastSignature: metrics.lastAttestationSignature,
+      lastVerifiedAtUtc:
+        metrics.lastAttestationAt === null
+          ? null
+          : new Date(Number(metrics.lastAttestationAt) * 1000).toISOString(),
+      cluster: "devnet",
+    },
+    publication: {
+      lastStatus: metrics.publicationStatus,
+      lastAtUtc:
+        metrics.publicationAt === null
+          ? null
+          : new Date(Number(metrics.publicationAt) * 1000).toISOString(),
+      artifactId: metrics.publicationArtifactId,
+      failures24h: metrics.publicationFailures24h,
+    },
+    alerts: alerts.map((a) => ({ kind: a.kind, severity: a.severity, detail: a.detail })),
+  };
+
+  const artifact = buildIndependentPublicArtifact(snapshot);
+  return publishPublicArtifact({ bucket, db: env.FORECAST_DB, artifact, now });
+}
+
 export async function runForecastTick(
   env: ForecastEnv,
   deps?: { nowFn?: () => number; fetchImpl?: FetchLike },
@@ -100,23 +299,42 @@ export async function runForecastTick(
   }
 
   try {
-    const rpcUrls = [
-      (env.SOLANA_RPC_URL ?? "https://solana-rpc.publicnode.com").trim(),
-      (env.SOLANA_RPC_FALLBACK_URL ?? "https://api.mainnet-beta.solana.com").trim(),
-    ].filter((u) => u.length > 0);
+    // The authenticated endpoint is supplied ONLY via the encrypted SOLANA_RPC_URL secret.
+    // No plaintext variable, hardcoded public host, or template default can be used as a stand-in.
+    const rpcUrls = [env.SOLANA_RPC_URL ?? "", env.SOLANA_RPC_FALLBACK_URL ?? ""]
+      .map((u) => u.trim())
+      .filter((u) => u.length > 0);
     const maxRpc = intEnv(env.DR_MAX_RPC_CALLS_PER_TICK, 12, 1, 30);
+    const rpcCreditsPerTick = intEnv(env.DR_RPC_CREDITS_PER_TICK, 24, 1, 60);
+    const dailyCredits = intEnv(env.DR_RPC_DAILY_CREDITS, 5_000, 1, 1_000_000);
+    const monthlyCredits = intEnv(env.DR_RPC_MONTHLY_CREDITS, 100_000, 1, 10_000_000);
+    const maxCallsPerSecond = intEnv(env.DR_RPC_MAX_CALLS_PER_SECOND, 5, 1, 50);
+    const cooldownSeconds = intEnv(env.DR_RPC_ENDPOINT_COOLDOWN_S, 900, 60, 86_400);
     const maxPools = intEnv(env.DR_MAX_POOLS_TRACKED, 20, 1, 50);
     const maxChallenges = intEnv(env.DR_MAX_CHALLENGES_PER_ROUND, 10, 1, 25);
 
-    const obs = await runIndependentPumpSwapTick(
-      env.FORECAST_DB,
-      rpcUrls,
-      slot,
-      now,
-      maxRpc,
-      maxPools,
-      deps?.fetchImpl,
-    );
+    let obs: Awaited<ReturnType<typeof runIndependentPumpSwapTick>> | null = null;
+    let observationError: string | null = null;
+    try {
+      obs = await runIndependentPumpSwapTick({
+        db: env.FORECAST_DB,
+        rpcUrls,
+        slot,
+        now,
+        maxRpcCalls: maxRpc,
+        creditsPerTick: rpcCreditsPerTick,
+        dailyCredits,
+        monthlyCredits,
+        maxCallsPerSecond,
+        allowPublicHosts: flag(env.DR_ALLOW_PUBLIC_RPC_FALLBACK, false),
+        endpointCooldownSeconds: cooldownSeconds,
+        maxPoolsTracked: maxPools,
+        fetchImpl: deps?.fetchImpl ?? ((...args) => fetch(...args)),
+      });
+    } catch (err) {
+      observationError = err instanceof Error ? err.message : String(err);
+    }
+
     const resolved = await resolveMaturedIndependentChallenges(env.FORECAST_DB, now);
     const round = await runIndependentForecastRound(
       env.FORECAST_DB,
@@ -124,13 +342,56 @@ export async function runForecastTick(
       now,
       maxChallenges,
     );
+
+    let attestation: Awaited<ReturnType<typeof attestDevnetCommitment>> | null = null;
+    let attestationEndpointFamily = "disabled";
+    if (flag(env.DR_ATTEST_DEVNET, true)) {
+      try {
+        const devnetEndpoint = deriveDevnetEndpoint({
+          configured: env.DR_DEVNET_RPC_URL ?? "",
+          mainnetSecret: env.SOLANA_RPC_URL ?? "",
+        });
+        attestationEndpointFamily = devnetEndpoint.family;
+        attestation = await attestDevnetCommitment({
+          db: env.FORECAST_DB,
+          signer: parseDevnetSignerSecret(env.DR_DEVNET_SIGNER),
+          rpcUrl: devnetEndpoint.url,
+          now,
+          fetchImpl: deps?.fetchImpl ?? ((...args) => fetch(...args)),
+          cooldownSeconds: intEnv(env.DR_DEVNET_ATTEST_COOLDOWN_S, 900, 60, 86_400),
+        });
+      } catch (err) {
+        attestation = {
+          attempted: false,
+          skipped_reason: err instanceof Error ? err.message : String(err),
+          outcomes: [],
+        };
+      }
+    }
+
+    const metrics = await collectOperationalMetrics(env.FORECAST_DB, now, {
+      dailyCredits,
+      monthlyCredits,
+    });
+    const alerts = evaluateOperationalAlerts(metrics);
+    const alertsWritten = await persistOperationalAlerts(env.FORECAST_DB, now, alerts);
+
+    let publication: { ok: boolean; artifact_id: string; error?: string } | null = null;
+    if (flag(env.DR_PUBLICATION_ENABLED, true) && env.PUBLICATION_R2) {
+      publication = await publishIndependentSnapshot(env, now, metrics, alerts);
+    }
+
     return {
       ran: true,
       slot,
       provenance_tier: PROVENANCE_INDEPENDENT,
       observation: obs,
+      observation_error: observationError,
       resolution: resolved,
       forecast_round: round,
+      attestation: { ...(attestation ?? {}), endpoint_family: attestationEndpointFamily },
+      alerts: { evaluated: alerts.length, written: alertsWritten },
+      publication,
     };
   } finally {
     await releaseForecastLease(env.FORECAST_DB, nowFn());
@@ -186,7 +447,8 @@ export async function handleForecastFetch(
          (SELECT count(*) FROM forecast_records) AS forecasts,
          (SELECT count(*) FROM forecast_records WHERE probability_ppm IS NULL) AS abstentions,
          (SELECT count(*) FROM forecast_resolutions) AS resolutions,
-         (SELECT count(*) FROM forecast_commitments) AS commitments`,
+         (SELECT count(*) FROM forecast_commitments) AS commitments,
+         (SELECT count(*) FROM forecast_commitments WHERE verified = 1) AS verified_commitments`,
     ).first<Record<string, number | null>>(),
     env.FORECAST_DB.prepare(
       `SELECT method, status, count(*) AS calls, round(avg(latency_ms), 1) AS avg_ms
@@ -213,6 +475,30 @@ export async function handleForecastFetch(
   ]);
 
   const lastSnap = counts?.last_snapshot ?? null;
+  const [metrics, alerts, attestations, publication, endpoints, rpcUsage] = await Promise.all([
+    collectOperationalMetrics(env.FORECAST_DB, now, {
+      dailyCredits: intEnv(env.DR_RPC_DAILY_CREDITS, 5_000, 1, 1_000_000),
+      monthlyCredits: intEnv(env.DR_RPC_MONTHLY_CREDITS, 100_000, 1, 10_000_000),
+    }),
+    env.FORECAST_DB.prepare(
+      "SELECT at, kind, severity, detail FROM ops_alerts WHERE at > ?1 ORDER BY at DESC LIMIT 20",
+    )
+      .bind(now - 86_400)
+      .all(),
+    env.FORECAST_DB.prepare(
+      `SELECT round_id, cluster, signer, tx_signature, finalized_slot, block_time, verified, reason, created_at
+       FROM forecast_attestations ORDER BY created_at DESC LIMIT 5`,
+    ).all(),
+    env.FORECAST_DB.prepare(
+      "SELECT at, artifact_id, target, sha256, bytes, status, detail FROM forecast_publication_log ORDER BY at DESC LIMIT 5",
+    ).all(),
+    env.FORECAST_DB.prepare(
+      `SELECT host, last_status, consecutive_failures, blocked_until, last_error, updated_at
+       FROM indep_rpc_endpoint_state ORDER BY updated_at DESC LIMIT 10`,
+    ).all(),
+    env.FORECAST_DB.prepare("SELECT bucket, credits, calls, updated_at FROM indep_rpc_usage ORDER BY bucket DESC LIMIT 4").all(),
+  ]);
+
   return new Response(
     JSON.stringify(
       {
@@ -227,6 +513,19 @@ export async function handleForecastFetch(
           ai_budget_usd_day: Number(env.DR_AI_BUDGET_USD_DAY ?? "0"),
           max_rpc_calls_per_tick: intEnv(env.DR_MAX_RPC_CALLS_PER_TICK, 12, 1, 30),
           max_pools_tracked: intEnv(env.DR_MAX_POOLS_TRACKED, 20, 1, 50),
+          rpc_credits_per_tick: intEnv(env.DR_RPC_CREDITS_PER_TICK, 24, 1, 60),
+          rpc_daily_credits: intEnv(env.DR_RPC_DAILY_CREDITS, 5_000, 1, 1_000_000),
+          rpc_monthly_credits: intEnv(env.DR_RPC_MONTHLY_CREDITS, 100_000, 1, 10_000_000),
+          allow_public_rpc_fallback: flag(env.DR_ALLOW_PUBLIC_RPC_FALLBACK, false),
+          attest_devnet_enabled: flag(env.DR_ATTEST_DEVNET, true),
+          devnet_signer_configured: (env.DR_DEVNET_SIGNER ?? "").trim().length > 0,
+          devnet_endpoint_family: deriveDevnetEndpoint({
+            configured: env.DR_DEVNET_RPC_URL ?? "",
+            mainnetSecret: env.SOLANA_RPC_URL ?? "",
+          }).family,
+          publication_enabled: flag(env.DR_PUBLICATION_ENABLED, true),
+          publication_bucket_bound: Boolean(env.PUBLICATION_R2),
+          rpc_endpoint_configured: (env.SOLANA_RPC_URL ?? "").trim().length > 0,
         },
         last_independent_snapshot: lastSnap ? utcIso(lastSnap) : null,
         stale: !lastSnap || now - lastSnap > 1800,
@@ -236,6 +535,25 @@ export async function handleForecastFetch(
         latest_coverage: latestCov ?? null,
         latest_commitment: latestCommit ?? null,
         rpc_24h: rpcRes.results,
+        rpc_budget: {
+          credits_used_day: metrics.creditsUsedDay,
+          daily_budget: metrics.dailyBudget,
+          credits_used_month: metrics.creditsUsedMonth,
+          monthly_budget: metrics.monthlyBudget,
+          buckets: rpcUsage.results,
+          endpoints: endpoints.results,
+        },
+        missingness: {
+          windows_observed_24h: metrics.windowsObserved24h,
+          windows_expected_24h: metrics.windowsExpected24h,
+          missing_windows_24h: metrics.missingWindows24h,
+          failed_windows_6h: metrics.failedWindows6h,
+          overdue_challenges: metrics.overdueChallenges,
+        },
+        attestations: attestations.results,
+        publication: publication.results,
+        alerts: alerts.results,
+        alert_status: metrics,
       },
       null,
       2,

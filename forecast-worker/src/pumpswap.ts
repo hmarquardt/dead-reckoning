@@ -3,6 +3,8 @@
  * Provenance: strictly `independently_sourced_evidence` (zero CoinGecko dependency).
  */
 
+import { createRpcClient, methodCreditWeight } from "./rpc.ts";
+
 export const PUMPSWAP_PROGRAM_ID = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
 export const PUMPSWAP_DISCRIMINATOR_HEX = "f19a6d0411b16dbc";
 export const PROVENANCE_INDEPENDENT = "independently_sourced_evidence";
@@ -201,97 +203,78 @@ export function classifyPumpSwapTx(txResult: unknown): ClassifiedTx | null {
 
 export type FetchLike = typeof fetch;
 
-export async function runIndependentPumpSwapTick(
-  db: D1Database,
-  rpcUrlOrList: string | string[],
-  slot: number,
-  now: number,
-  maxRpcCalls: number,
-  maxPoolsTracked: number,
-  fetchImpl: FetchLike = (...args) => fetch(...args),
-): Promise<{
+export interface IndependentTickOptions {
+  db: D1Database;
+  rpcUrls: string[];
+  slot: number;
+  now: number;
+  maxRpcCalls: number;
+  creditsPerTick: number;
+  dailyCredits: number;
+  monthlyCredits: number;
+  maxCallsPerSecond: number;
+  allowPublicHosts: boolean;
+  endpointCooldownSeconds: number;
+  maxPoolsTracked: number;
+  fetchImpl: FetchLike;
+}
+
+export interface IndependentTickResult {
   rpcCalls: number;
+  rpcCredits: number;
+  rpcCreditsLimit: number;
+  throttled: number;
+  blockedSkipped: number;
   discovered: number;
   snapshotted: number;
   trackedPools: number;
   coverageRatio: number;
   discoverySkippedBackpressure: boolean;
-  endpointHost: string;
-}> {
-  const rpcUrls = (Array.isArray(rpcUrlOrList) ? rpcUrlOrList : rpcUrlOrList.split(","))
-    .map((u) => u.trim())
-    .filter((u) => u.length > 0);
-  if (rpcUrls.length === 0) {
-    rpcUrls.push("https://solana-rpc.publicnode.com", "https://api.mainnet-beta.solana.com");
-  }
+  endpointHost: string | null;
+  permittedHosts: string[];
+  budgetExhausted: string | null;
+  discoveryError: string | null;
+  snapshotError: string | null;
+  observationStatus: "ok" | "partial" | "failed";
+}
 
-  let rpcCalls = 0;
-  let activeUrlIdx = 0;
-  let lastEndpointHost = new URL(rpcUrls[0]).host;
+export async function runIndependentPumpSwapTick(
+  opts: IndependentTickOptions,
+): Promise<IndependentTickResult> {
+  const { db, slot, now, maxRpcCalls, maxPoolsTracked, fetchImpl } = opts;
+  const client = await createRpcClient({
+    db,
+    urls: opts.rpcUrls,
+    now,
+    maxCallsPerTick: maxRpcCalls,
+    creditsPerTick: opts.creditsPerTick,
+    dailyCredits: opts.dailyCredits,
+    monthlyCredits: opts.monthlyCredits,
+    maxCallsPerSecond: opts.maxCallsPerSecond,
+    allowPublicHosts: opts.allowPublicHosts,
+    cooldownSeconds: opts.endpointCooldownSeconds,
+    fetchImpl,
+  });
+  const rpc = client.call;
 
-  const rpc = async (method: string, params: unknown[]): Promise<Record<string, unknown>> => {
-    let lastErr: Error | null = null;
-    for (let attempt = 0; attempt < rpcUrls.length; attempt++) {
-      if (rpcCalls >= maxRpcCalls) {
-        throw new Error("rpc_budget_exceeded");
-      }
-      const idx = (activeUrlIdx + attempt) % rpcUrls.length;
-      const url = rpcUrls[idx];
-      const host = new URL(url).host;
-      rpcCalls += 1;
-      const t0 = Date.now();
-      let status = "transport";
-      try {
-        const res = await fetchImpl(url, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "User-Agent": "DeadReckoningObservatory/1.0",
-          },
-          body: JSON.stringify({ jsonrpc: "2.0", id: rpcCalls, method, params }),
-        });
-        status = String(res.status);
-        if (!res.ok) {
-          const retryable = res.status === 403 || res.status === 429 || res.status >= 500;
-          lastErr = new Error(`rpc_http_${res.status}`);
-          if (retryable && attempt + 1 < rpcUrls.length && rpcCalls < maxRpcCalls) {
-            continue;
-          }
-          throw lastErr;
-        }
-        const body = (await res.json()) as Record<string, unknown>;
-        if (body.error) {
-          status = "rpc_error";
-          throw new Error("rpc_error");
-        }
-        activeUrlIdx = idx;
-        lastEndpointHost = host;
-        return body;
-      } catch (err) {
-        if (!lastErr) lastErr = err instanceof Error ? err : new Error(String(err));
-        if (attempt + 1 >= rpcUrls.length || rpcCalls >= maxRpcCalls) {
-          throw lastErr;
-        }
-      } finally {
-        await db
-          .prepare(
-            "INSERT INTO indep_rpc_ledger (at, method, status, latency_ms) VALUES (?1, ?2, ?3, ?4)",
-          )
-          .bind(now, method, status, Date.now() - t0)
-          .run();
-      }
-    }
-    throw lastErr ?? new Error("rpc_failed");
-  };
+  let discoveryError: string | null = null;
 
-  // Reserve 2 RPC calls upfront for snapshotting tracked pools so open horizons are never starved
+  // Reserve credits upfront for snapshotting tracked pools so open horizons are never starved.
   const existingRes = await db
     .prepare("SELECT pool FROM indep_pools")
     .all<{ pool: string }>();
   const existingSet = new Set(existingRes.results.map((r) => r.pool));
-  const reservedForSnapshots = existingSet.size > 0 ? 2 : 0;
-  const discoveryCap = Math.max(0, maxRpcCalls - reservedForSnapshots);
-  const discoverySkippedBackpressure = existingSet.size > 0 && discoveryCap < 3;
+  const snapshotCreditWeight = methodCreditWeight("getMultipleAccounts") * 2;
+  const discoveryCreditCap = Math.max(
+    0,
+    opts.creditsPerTick - (existingSet.size > 0 ? snapshotCreditWeight : 0),
+  );
+  const discoverySkippedBackpressure = existingSet.size > 0 && discoveryCreditCap < 3;
+  const snapshotReserve = existingSet.size > 0 ? snapshotCreditWeight : 0;
+  const canSpend = (weight: number): boolean =>
+    client.remainingCredits() >= weight + snapshotReserve;
+  const canSpendTracked = (): boolean =>
+    client.remainingCredits() >= methodCreditWeight("getMultipleAccounts") * 2;
 
   const activity = new Map<
     string,
@@ -299,19 +282,20 @@ export async function runIndependentPumpSwapTick(
   >();
   let discovered = 0;
 
-  if (!discoverySkippedBackpressure && rpcCalls < discoveryCap) {
-    // 1. Discover recent finalized PumpSwap transactions (bounded within discoveryCap)
-    const sigResp = await rpc("getSignaturesForAddress", [
-      PUMPSWAP_PROGRAM_ID,
-      { limit: 8, commitment: "finalized" },
-    ]);
-    const sigs = Array.isArray(sigResp.result)
-      ? (sigResp.result as Record<string, unknown>[]).filter((s) => s.err === null)
-      : [];
+  if (!discoverySkippedBackpressure && discoveryCreditCap >= 2) {
+    try {
+      // 1. Discover recent finalized PumpSwap transactions (bounded within discoveryCreditCap)
+      const sigResp = await rpc("getSignaturesForAddress", [
+        PUMPSWAP_PROGRAM_ID,
+        { limit: 8, commitment: "finalized" },
+      ]);
+      const sigs = Array.isArray(sigResp.result)
+        ? (sigResp.result as Record<string, unknown>[]).filter((s) => s.err === null)
+        : [];
 
-    for (const s of sigs.slice(0, 6)) {
-      if (rpcCalls + 2 + reservedForSnapshots > maxRpcCalls) break;
-      try {
+      for (const s of sigs.slice(0, 6)) {
+        if (!canSpend(methodCreditWeight("getTransaction"))) break;
+        try {
         const txResp = await rpc("getTransaction", [
           s.signature,
           {
@@ -344,7 +328,7 @@ export async function runIndependentPumpSwapTick(
       .filter((p) => !existingSet.has(p))
       .slice(0, Math.min(room, 4));
 
-    if (newCandidates.length > 0 && rpcCalls + 2 + reservedForSnapshots <= maxRpcCalls) {
+    if (newCandidates.length > 0 && canSpend(methodCreditWeight("getMultipleAccounts"))) {
       const accResp = await rpc("getMultipleAccounts", [
         newCandidates,
         { encoding: "base64", commitment: "finalized" },
@@ -362,7 +346,7 @@ export async function runIndependentPumpSwapTick(
           continue;
         }
       }
-      if (decoded.length > 0 && rpcCalls + 1 + reservedForSnapshots <= maxRpcCalls) {
+      if (decoded.length > 0 && canSpend(methodCreditWeight("getMultipleAccounts"))) {
         const mintResp = await rpc("getMultipleAccounts", [
           decoded.map((d) => d.baseMint),
           { encoding: "jsonParsed", commitment: "finalized" },
@@ -418,6 +402,9 @@ export async function runIndependentPumpSwapTick(
         if (stmts.length > 0) await db.batch(stmts);
       }
     }
+    } catch (err) {
+      discoveryError = err instanceof Error ? err.message : String(err);
+    }
   }
 
   // 3. Fair round-robin snapshot of tracked independent pools (2 batched RPC calls for up to 20 pools!)
@@ -444,12 +431,14 @@ export async function runIndependentPumpSwapTick(
     }>();
   const tracked = trackedRes.results;
   let snapshotted = 0;
+  let snapshotError: string | null = null;
 
-  if (tracked.length > 0 && rpcCalls + 2 <= maxRpcCalls) {
-    const pResp = await rpc("getMultipleAccounts", [
-      tracked.map((t) => t.pool),
-      { encoding: "base64", commitment: "finalized" },
-    ]);
+  if (tracked.length > 0 && canSpendTracked()) {
+    try {
+      const pResp = await rpc("getMultipleAccounts", [
+        tracked.map((t) => t.pool),
+        { encoding: "base64", commitment: "finalized" },
+      ]);
     const vaultAddrs: string[] = [];
     for (const t of tracked) {
       vaultAddrs.push(t.base_vault, t.quote_vault);
@@ -516,19 +505,23 @@ export async function runIndependentPumpSwapTick(
       );
       snapshotted += 1;
     }
-    if (stmts.length > 0) await db.batch(stmts);
+      if (stmts.length > 0) await db.batch(stmts);
+    } catch (err) {
+      snapshotError = err instanceof Error ? err.message : String(err);
+    }
   }
 
   const coverageRatio =
     totalTracked > 0 ? Math.round((snapshotted / totalTracked) * 10000) / 10000 : 1.0;
+  const stats = client.stats();
 
   await db
     .prepare(
       `INSERT OR REPLACE INTO indep_coverage_log
          (slot, tracked_pools, snapshotted_pools, coverage_ratio,
           discovery_skipped_backpressure, rpc_calls_used, rpc_budget,
-          endpoint_host, recorded_at)
-       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
+          endpoint_host, recorded_at, rpc_credits_used)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)`,
     )
     .bind(
       slot,
@@ -536,20 +529,40 @@ export async function runIndependentPumpSwapTick(
       snapshotted,
       coverageRatio,
       discoverySkippedBackpressure ? 1 : 0,
-      rpcCalls,
+      stats.calls,
       maxRpcCalls,
-      lastEndpointHost,
+      stats.endpointHost ?? stats.permittedHosts[0] ?? "none",
       now,
+      stats.credits,
     )
     .run();
 
+  const observationStatus: IndependentTickResult["observationStatus"] =
+    stats.budgetExhausted === "no_permitted_endpoint"
+      ? "failed"
+      : totalTracked > 0 && snapshotted === totalTracked
+        ? "ok"
+        : snapshotted > 0
+          ? "partial"
+          : "failed";
+
   return {
-    rpcCalls,
+    rpcCalls: stats.calls,
+    rpcCredits: stats.credits,
+    rpcCreditsLimit: stats.creditsLimit,
+    throttled: stats.throttled,
+    blockedSkipped: stats.blockedSkipped,
     discovered,
     snapshotted,
     trackedPools: totalTracked,
     coverageRatio,
     discoverySkippedBackpressure,
-    endpointHost: lastEndpointHost,
+    endpointHost: stats.endpointHost,
+    permittedHosts: stats.permittedHosts,
+    budgetExhausted: stats.budgetExhausted,
+    discoveryError,
+    snapshotError,
+    observationStatus,
   };
 }
+

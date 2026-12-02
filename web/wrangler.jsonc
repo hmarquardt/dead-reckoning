@@ -22,6 +22,14 @@
       "/og/*"
     ]
   },
+  // Read-only-by-convention access to the dedicated publication bucket only. The public Worker
+  // still has ZERO bindings to the private ingestion or forecasting D1 databases.
+  "r2_buckets": [
+    {
+      "binding": "PUBLICATION_R2",
+      "bucket_name": "dead-reckoning-publication"
+    }
+  ],
   "vars": {
     "CANONICAL_ORIGIN": "https://deadreckoning.elasticbanana.com",
     "PUBLIC_ANALYTICS_BEACON_TOKEN": ""

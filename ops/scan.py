@@ -16,6 +16,8 @@ RULES = {
     "provider token": rb"(?:gh[pousr]_|github_pat_|sk-(?:proj-|ant-)?|AKIA|AIza)[a-zA-Z0-9_-]{16,}",
     "private key": rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----",
     "assigned secret": rb"""(?im)^\s*(?:export\s+)?\w*(?:API_KEY|SECRET_KEY|ACCESS_TOKEN|PASSWORD)[ \t]*=[ \t]*['"]?[a-z0-9_./+=-]{10,}""",
+    "solana provider rpc url": rb"(?i)https?://[a-z0-9.-]*(?:helius-rpc|quiknode|shyft|quicknode|alchemy)[a-z0-9.-]*/[^\s\"']*(?:api[-_]?key|token)=",
+    "coingecko pro host with key": rb"(?i)x-cg-pro-api-key['\"]?\s*[:=]\s*['\"]?[a-z0-9-]{16,}",
 }
 PRIVATE = {
     ".private",

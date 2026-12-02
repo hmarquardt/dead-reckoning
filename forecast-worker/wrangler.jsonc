@@ -18,14 +18,33 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "PUBLICATION_R2",
+      "bucket_name": "dead-reckoning-publication"
+    }
+  ],
+  // SOLANA_RPC_URL is intentionally absent: it is managed EXCLUSIVELY as an encrypted Worker
+  // secret (`wrangler secret put SOLANA_RPC_URL`). No plaintext default, template value, or
+  // fallback endpoint is provided, and deployment never overwrites the existing secret.
   "vars": {
-    "SOLANA_RPC_URL": "https://solana-rpc.publicnode.com",
-    "SOLANA_RPC_FALLBACK_URL": "https://api.mainnet-beta.solana.com",
     "DR_KILL_SWITCH": "0",
     "DR_ALLOW_LICENSED_FORECASTING": "0",
     "DR_MAX_RPC_CALLS_PER_TICK": "12",
+    "DR_RPC_CREDITS_PER_TICK": "24",
+    "DR_RPC_DAILY_CREDITS": "5000",
+    "DR_RPC_MONTHLY_CREDITS": "100000",
+    "DR_RPC_MAX_CALLS_PER_SECOND": "5",
+    "DR_RPC_ENDPOINT_COOLDOWN_S": "900",
+    "DR_ALLOW_PUBLIC_RPC_FALLBACK": "0",
     "DR_MAX_POOLS_TRACKED": "20",
     "DR_MAX_CHALLENGES_PER_ROUND": "10",
-    "DR_AI_BUDGET_USD_DAY": "0"
+    "DR_AI_BUDGET_USD_DAY": "0",
+    "DR_ATTEST_DEVNET": "1",
+    "DR_DEVNET_RPC_URL": "https://api.devnet.solana.com",
+    "DR_DEVNET_ATTEST_COOLDOWN_S": "900",
+    "DR_PUBLICATION_ENABLED": "1",
+    "DR_PUBLICATION_MIN_INTERVAL_S": "900"
   }
 }
+

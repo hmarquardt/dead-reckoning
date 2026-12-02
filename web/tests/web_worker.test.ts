@@ -137,3 +137,40 @@ test("client-side Web Crypto receipt verifier passes authentic demo receipts and
   const badRes = await verifyReceiptLocally(tampered);
   assert.equal(badRes.ok, false);
 });
+
+test("published publication-bucket artifact takes precedence and fails closed when invalid", async () => {
+  const live = JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", "live-bundle.json"), "utf-8"));
+  const published = structuredClone(live);
+  published.artifact_id = "independent-public-2026-12-02T01";
+  published.system_health = { publication: { status: "ok" } };
+
+  const store = new Map<string, string>([["publication/live-bundle.json", JSON.stringify(published)]]);
+  const r2 = {
+    get: async (key: string) =>
+      store.has(key) ? { text: async () => String(store.get(key)) } : null,
+  } as unknown as R2Bucket;
+
+  const env: WebEnv = { ASSETS: makeMockAssets(), PUBLICATION_R2: r2 };
+  const rPub = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), env);
+  assert.equal(rPub.status, 200);
+  const pubJson = (await rPub.json()) as Record<string, unknown>;
+  assert.equal(pubJson.artifact_id, "independent-public-2026-12-02T01");
+
+  // A published artifact carrying a credential key is never served (503, not the static bundle).
+  const tainted = structuredClone(live) as Record<string, unknown>;
+  tainted.dr_forecast_token = "leak";
+  store.set("publication/live-bundle.json", JSON.stringify(tainted));
+  const rTainted = await handleWebRequest(
+    new Request("https://preview.local/api/snapshot?mode=live"),
+    env,
+  );
+  assert.equal(rTainted.status, 503);
+  const taintedBody = (await rTainted.json()) as Record<string, unknown>;
+  assert.equal(taintedBody.presentation_mode, "temporarily_unavailable");
+
+  // Demo mode never reads the publication bucket.
+  store.delete("publication/live-bundle.json");
+  const rDemo = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=demo"), env);
+  assert.equal(rDemo.status, 200);
+  assert.equal(((await rDemo.json()) as Record<string, unknown>).presentation_mode, "synthetic_demo");
+});

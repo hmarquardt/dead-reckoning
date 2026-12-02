@@ -1,0 +1,111 @@
+{
+  "artifact_id": "independent-public-2026-12-02T01",
+  "evidence_classification": "independently_sourced_evidence",
+  "feature_version": "features/v1.0",
+  "generated_at_utc": "2026-12-02T01:00:00.000Z",
+  "methodology_version": "observatory/v2.0",
+  "mixed_source_contributed": false,
+  "panels": {
+    "data_quality": {
+      "coverage_ratio": 1,
+      "evidence_classification": "independently_sourced_evidence",
+      "missing_windows_24h": 92,
+      "presentation_mode": "live_authorized",
+      "rpc": {
+        "blocked_endpoint_skips_24h": 0,
+        "calls_24h": 40,
+        "credits_used_day": 40,
+        "credits_used_month": 40,
+        "daily_budget": 5000,
+        "monthly_budget": 100000,
+        "throttled_24h": 0
+      },
+      "snapshotted_pools": 5,
+      "stale": false,
+      "tracked_pools": 5,
+      "windows_expected_24h": 96,
+      "windows_observed_24h": 4
+    },
+    "observatory": {
+      "discovery_skipped_backpressure": false,
+      "evidence_classification": "independently_sourced_evidence",
+      "independent_pools": 5,
+      "independent_snapshots": 6,
+      "last_snapshot_utc": "2026-12-02T00:15:48.000Z",
+      "presentation_mode": "live_authorized",
+      "presentation_note": "Independent PumpSwap on-chain evidence only. Licensed CoinGecko ecology panels remain gated pending written clarification."
+    },
+    "proof_of_signal": {
+      "abstentions": 0,
+      "censored_incomplete_coverage": 0,
+      "challenges": 2,
+      "evidence_classification": "independently_sourced_evidence",
+      "forecasts_issued": 6,
+      "ineligible_at_origin": 0,
+      "models": [
+        {
+          "abstained": 0,
+          "model_id": "tier1_persistence",
+          "model_revision": "persistence/v1.0",
+          "submitted": 2,
+          "tier": "tier1_baseline"
+        }
+      ],
+      "presentation_mode": "insufficient_evidence",
+      "resolutions": 0,
+      "resolved_negative": 0,
+      "resolved_positive": 0,
+      "rounds": 1
+    },
+    "receipt_book": {
+      "attestation_cluster": "devnet",
+      "commitments": [
+        {
+          "block_time": 1796169650,
+          "cluster": "devnet",
+          "leaf_count": 6,
+          "memo_payload": "DR1|indep-1796169600-1h|6|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|1796169708",
+          "merkle_root": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "round_id": "indep-1796169600-1h",
+          "signature": "5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555",
+          "slot": 401234567,
+          "verified": true
+        }
+      ],
+      "evidence_classification": "independently_sourced_evidence",
+      "failed_attestations": 0,
+      "last_attestation_signature": "5555555555555555555555555555555555555555555555555555555555555555555555555555555555555555",
+      "last_attestation_utc": "2026-12-02T00:16:00.000Z",
+      "presentation_mode": "live_authorized",
+      "verified_attestations": 1
+    }
+  },
+  "presentation_mode": "live_authorized",
+  "provenance_tier": "independently_sourced_evidence",
+  "publication_authorization": {
+    "approved": true,
+    "coingecko_licensing_status": "clarification_pending_written_response",
+    "grant_reference": null,
+    "scope": "public_independent_onchain_evidence"
+  },
+  "schema_version": "public-bundle/v1.0",
+  "source_tiers": [
+    "independently_sourced_evidence"
+  ],
+  "system_health": {
+    "ai_inference_enabled": false,
+    "alerts": [],
+    "attestation_cluster": "devnet",
+    "licensed_forecasting_enabled": false,
+    "licensed_inputs": false,
+    "mainnet_spend_usd": 0,
+    "provenance_tier": "independently_sourced_evidence",
+    "publication": {
+      "failures_24h": 0,
+      "last_refresh_utc": "2026-12-02T00:45:00.000Z",
+      "status": "ok"
+    },
+    "rpc_credit_headroom_pct": 99,
+    "rpc_provider": "authenticated_keyed_solana_rpc"
+  }
+}

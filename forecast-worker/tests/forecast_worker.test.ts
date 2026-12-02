@@ -27,6 +27,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SCHEMA = [
   join(HERE, "..", "migrations", "0001_forecast_init.sql"),
   join(HERE, "..", "migrations", "0002_coverage_and_fairness.sql"),
+  join(HERE, "..", "migrations", "0003_rpc_governance_and_publication.sql"),
 ];
 
 function makePoolAccountBase64(opts: {
@@ -261,6 +262,8 @@ test("full PumpSwap tick -> forecast round -> Merkle batch -> idempotent resolut
     const { fetchImpl } = makeMockRpcFetch(rpcState);
     const env: ForecastEnv = {
       FORECAST_DB: db,
+      SOLANA_RPC_URL: "https://mock-rpc.example",
+      DR_RPC_MAX_CALLS_PER_SECOND: "50",
       DR_KILL_SWITCH: "0",
       DR_MAX_RPC_CALLS_PER_TICK: "12",
       DR_MAX_POOLS_TRACKED: "20",
@@ -317,6 +320,8 @@ test("resolution distinguishes resolved_negative and censored_incomplete_coverag
     const { fetchImpl } = makeMockRpcFetch(rpcState);
     const env: ForecastEnv = {
       FORECAST_DB: db,
+      SOLANA_RPC_URL: "https://mock-rpc.example",
+      DR_RPC_MAX_CALLS_PER_SECOND: "50",
       DR_KILL_SWITCH: "0",
     };
 
@@ -429,41 +434,87 @@ test("RPC failover on HTTP 403 and snapshot-first backpressure coverage log", as
       return fetchImpl(input, init);
     };
 
-    const r1 = await runIndependentPumpSwapTick(
+    const r1 = await runIndependentPumpSwapTick({
       db,
-      ["https://blocked.example", "https://fallback.example"],
-      1800000000,
-      1800000010,
-      12,
-      20,
-      failoverFetch,
-    );
+      rpcUrls: ["https://blocked.example", "https://fallback.example"],
+      slot: 1_800_000_000,
+      now: 1_800_000_010,
+      maxRpcCalls: 12,
+      creditsPerTick: 24,
+      dailyCredits: 5_000,
+      monthlyCredits: 100_000,
+      maxCallsPerSecond: 50,
+      allowPublicHosts: false,
+      endpointCooldownSeconds: 900,
+      maxPoolsTracked: 20,
+      fetchImpl: failoverFetch,
+    });
     assert.equal(r1.discovered, 1);
     assert.equal(r1.snapshotted, 1);
     assert.equal(r1.endpointHost, "fallback.example");
     assert.equal(r1.coverageRatio, 1);
     assert.ok(urlsHit.some((u) => u.includes("blocked.example")));
 
-    // Tight RPC budget (maxRpcCalls=4 -> 2 reserved for snapshots -> discoveryCap=2 < 3 -> backpressure skips discovery!)
-    const r2 = await runIndependentPumpSwapTick(
+    // Persisted circuit breaker: a 403 endpoint is not retried inside its cooldown window.
+    const blockedState = await db
+      .prepare("SELECT blocked_until, consecutive_failures FROM indep_rpc_endpoint_state WHERE host = ?1")
+      .bind("blocked.example")
+      .first<{ blocked_until: number; consecutive_failures: number }>();
+    assert.ok(Number(blockedState?.blocked_until ?? 0) > 1_800_000_010);
+    urlsHit.length = 0;
+    const rBlocked = await runIndependentPumpSwapTick({
       db,
-      ["https://fallback.example"],
-      1800000900,
-      1800000910,
-      4,
-      20,
-      failoverFetch,
-    );
+      rpcUrls: ["https://blocked.example", "https://fallback.example"],
+      slot: 1_800_000_900,
+      now: 1_800_000_910,
+      maxRpcCalls: 12,
+      creditsPerTick: 24,
+      dailyCredits: 5_000,
+      monthlyCredits: 100_000,
+      maxCallsPerSecond: 50,
+      allowPublicHosts: false,
+      endpointCooldownSeconds: 900,
+      maxPoolsTracked: 20,
+      fetchImpl: failoverFetch,
+    });
+    assert.ok(!urlsHit.some((u) => u.includes("blocked.example")));
+    assert.equal(rBlocked.endpointHost, "fallback.example");
+
+    // Tight provider credit budget (4 credits -> 2 reserved for snapshots -> discovery skipped)
+    const r2 = await runIndependentPumpSwapTick({
+      db,
+      rpcUrls: ["https://fallback.example"],
+      slot: 1_800_009_000,
+      now: 1_800_009_010,
+      maxRpcCalls: 4,
+      creditsPerTick: 4,
+      dailyCredits: 5_000,
+      monthlyCredits: 100_000,
+      maxCallsPerSecond: 50,
+      allowPublicHosts: false,
+      endpointCooldownSeconds: 900,
+      maxPoolsTracked: 20,
+      fetchImpl: failoverFetch,
+    });
     assert.equal(r2.discoverySkippedBackpressure, true);
     assert.equal(r2.snapshotted, 1);
     assert.equal(r2.coverageRatio, 1);
     assert.equal(r2.rpcCalls, 2);
+    assert.equal(r2.rpcCredits, 2);
 
     const covRow = await db
-      .prepare("SELECT * FROM indep_coverage_log WHERE slot = 1800000900")
+      .prepare("SELECT * FROM indep_coverage_log WHERE slot = 1800009000")
       .first<Record<string, unknown>>();
     assert.equal(covRow?.discovery_skipped_backpressure, 1);
     assert.equal(covRow?.coverage_ratio, 1);
+    assert.equal(covRow?.rpc_credits_used, 2);
+
+    // Weighted credit spend is persisted for both the UTC day and UTC month buckets.
+    const usage = await db
+      .prepare("SELECT bucket, credits, calls FROM indep_rpc_usage ORDER BY bucket")
+      .all<{ bucket: string; credits: number; calls: number }>();
+    assert.ok(usage.results.length >= 2);
+    assert.ok(usage.results.every((u) => Number(u.credits) >= 2));
   } finally {
     adapter.close();
   }

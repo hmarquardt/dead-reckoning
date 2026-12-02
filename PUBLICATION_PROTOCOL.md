@@ -8,7 +8,7 @@ Dead Reckoning enforces a strict, fail-closed publication boundary separating pr
 
 1. **Zero CoinGecko API credentials** (`COINGECKO_API_KEY`, `COINGECKO_DEMO_API_KEY` never bound).
 2. **Zero AI inference credentials** (`OPENAI_API_KEY`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY` never bound).
-3. **Zero direct D1 or R2 database bindings** to `dead-reckoning-ingest` or `dead-reckoning-forecast`.
+3. **Zero direct D1 bindings** to `dead-reckoning-ingest` or `dead-reckoning-forecast`. The only non-asset binding is a read-only-by-convention handle to the dedicated publication bucket `dead-reckoning-publication` (`PUBLICATION_R2`), which contains exclusively sanitized, already-validated artifacts — never private databases or licensed observations.
 4. **Zero direct unvalidated asset reads:** `/data/*.json` is blocked with `HTTP 403` (`use_validated_api_endpoint`), forcing every API read through `/api/snapshot`, `/api/receipts`, and `/api/editions`.
 5. **Fail-closed edge validation:** `web/src/publication.ts:validatePublicArtifact()` mirrors `observatory/publish.py:validate_public_artifact()` on every request and returns `HTTP 503` (`presentation_mode: "temporarily_unavailable"`) if any artifact is malformed, unapproved, or violates licensing/secret rules.
 
@@ -50,12 +50,24 @@ Both Python (`observatory/publish.py`) and TypeScript (`web/src/publication.ts`)
 
 ## 5. Publication Refresh & Editorial Workflow
 
+**Production (automated, no redeploy, no laptop):** `dead-reckoning-forecast` rebuilds the live
+artifact from its independent-evidence D1 database every `DR_PUBLICATION_MIN_INTERVAL_S` (15 min),
+validates it fail-closed, and writes `publication/live-bundle.json` + `publication/manifest.json` into
+the private bucket `dead-reckoning-publication`. `dead-reckoning-web` reads that object first and
+re-validates it at the edge; a rejected artifact is written nowhere and served nowhere (`HTTP 503`).
+Only independent on-chain evidence, operational metadata, and public Devnet receipt data are
+published — licensed CoinGecko panels stay `licensing_restricted` in the reviewed static bundle.
+
+**Reviewed static bundles (manual, for release snapshots and the synthetic demo):**
+
 ```sh
 # 1. Generate and validate public bundles from sanitized live diagnostics + deterministic demo fixtures
 uv run --locked python -m observatory.publish --out web/public/bundles --fetch-live
 
-# 2. Verify all 4 test suites + secret/history scan
+# 2. Verify all test suites + secret/history scan
 uv run --locked pytest -q
+(cd worker && npm run typecheck && npm test)
+(cd forecast-worker && npm run typecheck && npm test)
 (cd web && npm run typecheck && npm test)
 python3 ops/scan.py --history
 ```

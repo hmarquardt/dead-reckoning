@@ -72,9 +72,30 @@ Resolution enforces full coverage (`4 * H` 15-minute slots) before recording `re
 - Local independent state lives in `.private/independent.sqlite` (gitignored, mode `0600`), completely separate from `.private/observatory.sqlite`.
 - Production independent state lives in Cloudflare D1 `dead-reckoning-forecast`, completely separate from `dead-reckoning-ingest`, with zero CoinGecko credentials or bindings.
 
+## Phase 3.5 — Provider-Governed Production Collection
+
+- **Authenticated endpoint as a secret only:** `SOLANA_RPC_URL` is an encrypted Worker secret. It is
+  absent from `wrangler.jsonc`, absent from all templates, never logged, never returned by
+  `/diagnostics`, and never published. Deployment preserves it (verified by `wrangler secret list`
+  before and after deploy).
+- **Blocked public endpoints are refused by policy and by a persisted circuit breaker:** the keyless
+  hosts that produced `403`/`429` became a documented empirical finding rather than a retry loop —
+  `indep_rpc_endpoint_state` blocks a host on `403`/`429` (or three consecutive failures) for
+  `DR_RPC_ENDPOINT_COOLDOWN_S`, and no later tick retries it inside that window.
+- **Weighted credit budget:** every method carries a Helius-compatible credit weight, and spend is
+  persisted per UTC day/month in `indep_rpc_usage` with hard per-tick, daily and monthly ceilings. An
+  exhausted budget stops the window cleanly (no calls, no spend) and raises
+  `rpc_credit_budget_pressure`.
+- **Rate limiting:** requests are paced under `DR_RPC_MAX_CALLS_PER_SECOND` before the provider is
+  contacted.
+- **Reporting:** each window records `indep_coverage_log.rpc_credits_used`, and `/diagnostics` exposes
+  `rpc_budget`, `missingness` (`windows_observed_24h` / `windows_expected_24h` / `missing_windows_24h`),
+  `latest_coverage` and deduplicated `alerts` so missingness, coverage and RPC consumption are explicit
+  rather than inferred.
+
 ## Known Limitations
 
-- Public Solana RPC (`api.mainnet-beta.solana.com`) is rate-limited and un-SLA'd; sampling `getSignaturesForAddress` every 15 minutes (`limit=8`) captures a bounded, non-exhaustive sample of active PumpSwap pools rather than every swap on Solana.
+- Provider rate limits and free-tier credit ceilings still bound sampling: `getSignaturesForAddress` every 15 minutes (`limit=8`) captures a bounded, non-exhaustive sample of active PumpSwap pools rather than every swap on Solana.
 - For complete historical swap counts across high-throughput windows, per-pool signature pagination or a dedicated RPC / Geyser stream would be required (out of scope for $0 incremental infrastructure cost).
 
 ## Related Documents

@@ -14,10 +14,10 @@ Dead Reckoning runs **two physically isolated private Cloudflare Workers**, both
 2. **Independent Solana Evidence & Proof of Signal Forecasting (`forecast-worker/`):**
    - **Worker:** `dead-reckoning-forecast` (`forecast-worker/`, TypeScript/V8, Cron Trigger `*/15 * * * *` UTC)
    - **Database:** Dedicated Cloudflare D1 `dead-reckoning-forecast` (`<d1-forecast-database-id>`, region `ENAM`) — **zero CoinGecko bindings or secrets**
-   - **Secrets (Wrangler encrypted):** `DR_FORECAST_TOKEN` (local copy mode `0600` in `.private/forecast-status.token`)
-   - **Protected status endpoints:** `GET https://<private-forecast-worker>.workers.dev/health` and `/diagnostics` (`Authorization: Bearer <DR_FORECAST_TOKEN>`)
-   - **Safety switches (`forecast-worker/wrangler.jsonc`):** `DR_KILL_SWITCH="0"` (set `"1"` and deploy to halt immediately), `DR_ALLOW_LICENSED_FORECASTING="0"`, `DR_AI_BUDGET_USD_DAY="0"`, `DR_MAX_RPC_CALLS_PER_TICK="12"`, `DR_MAX_POOLS_TRACKED="20"`, `DR_MAX_CHALLENGES_PER_ROUND="10"`.
-
+   - **Publication bucket:** R2 `dead-reckoning-publication` (private; bound as `PUBLICATION_R2`, write-only from this Worker and read-only-by-convention from `dead-reckoning-web`)
+   - **Secrets (Wrangler encrypted):** `DR_FORECAST_TOKEN` (local copy mode `0600` in `.private/forecast-status.token`), `SOLANA_RPC_URL` (authenticated Solana Mainnet provider endpoint — secret only, never a plaintext variable or template default), `DR_DEVNET_SIGNER` (`<pubkeyBase58>:<seedBase58>`, Devnet-only attestation signer)
+   - **Protected status endpoints:** `GET https://<private-forecast-worker>.workers.dev/health` and `/diagnostics` (`Authorization: Bearer <DR_FORECAST_TOKEN>`); `/diagnostics` now also reports `rpc_budget`, `missingness`, `attestations`, `publication` and deduplicated `alerts`.
+   - **Safety switches (`forecast-worker/wrangler.jsonc`):** `DR_KILL_SWITCH="0"` (set `"1"` and deploy to halt immediately), `DR_ALLOW_LICENSED_FORECASTING="0"`, `DR_AI_BUDGET_USD_DAY="0"`, `DR_MAX_RPC_CALLS_PER_TICK="12"`, `DR_RPC_CREDITS_PER_TICK="24"`, `DR_RPC_DAILY_CREDITS="5000"`, `DR_RPC_MONTHLY_CREDITS="100000"`, `DR_RPC_MAX_CALLS_PER_SECOND="5"`, `DR_RPC_ENDPOINT_COOLDOWN_S="900"`, `DR_ALLOW_PUBLIC_RPC_FALLBACK="0"`, `DR_MAX_POOLS_TRACKED="20"`, `DR_MAX_CHALLENGES_PER_ROUND="10"`, `DR_ATTEST_DEVNET="1"`, `DR_PUBLICATION_ENABLED="1"`, `DR_PUBLICATION_MIN_INTERVAL_S="900"`.
 3. **Public Observatory Worker (`web/` — NOT deployed publicly yet):**
    - **Worker:** `dead-reckoning-web` (`web/`, static assets + fail-closed publication validator)
    - **Isolation:** Zero CoinGecko secrets, zero AI secrets, zero D1/R2 bindings.
@@ -27,6 +27,33 @@ Dead Reckoning runs **two physically isolated private Cloudflare Workers**, both
      (cd web && npm run typecheck && npm test && npm run dev)
      ```
    - **Public deployment (ONLY after explicit release authorization):** Bind `deadreckoning.elasticbanana.com` route in `web/wrangler.jsonc` and run `(cd web && npx --no-install wrangler deploy)`.
+
+### Phase 3.5 RPC provider governance (`dead-reckoning-forecast`)
+
+The authenticated Solana Mainnet RPC endpoint is an **encrypted Worker secret only**. It is never a
+`vars` entry, never a template default, and never printed by diagnostics, logs, alerts, or published
+artifacts. Deploying the Worker does not overwrite it.
+
+```sh
+# Set or rotate the provider secret (value is read from stdin and never echoed)
+printf '%s' "$SOLANA_RPC_URL" | (cd forecast-worker && npx --no-install wrangler secret put SOLANA_RPC_URL -c wrangler.local.jsonc)
+
+# Confirm the secret survives deployment (names only; values are never retrievable)
+(cd forecast-worker && npx --no-install wrangler secret list -c wrangler.local.jsonc)
+```
+
+| Control | Effect |
+|---|---|
+| `DR_ALLOW_PUBLIC_RPC_FALLBACK="0"` | Public/keyless hosts (`solana-rpc.publicnode.com`, `api.mainnet-beta.solana.com`, `rpc.ankr.com`, …) are refused by policy. Only the keyed secret endpoint is used. |
+| `DR_RPC_CREDITS_PER_TICK` / `DR_RPC_DAILY_CREDITS` / `DR_RPC_MONTHLY_CREDITS` | Weighted credit ceilings (Helius-compatible weights: `getTransaction`, `getMultipleAccounts`, `getSignaturesForAddress`, `getLatestBlockhash`, `sendTransaction` = 1; unknown = 5; `getProgramAccounts` = 25). Spend is persisted per UTC day and month in `indep_rpc_usage`. |
+| `DR_RPC_MAX_CALLS_PER_SECOND="5"` | Paces requests below the provider's published per-second allowance. |
+| `DR_RPC_ENDPOINT_COOLDOWN_S="900"` | Circuit breaker: a `403`/`429` (or three consecutive failures) blocks that host in `indep_rpc_endpoint_state` for 15 minutes, and no later tick retries it inside the window. |
+| `DR_MAX_RPC_CALLS_PER_TICK="12"` | Hard per-tick call ceiling on top of the weighted credit ceiling. |
+
+Healthy shape: `rpc_budget.credits_used_day` rises by ~8–12 per 15-minute window, `rpc_24h` contains
+only `status: "200"` rows, and `rpc_budget.endpoints` shows the keyed host with `blocked_until = 0`.
+If the budget is exhausted, collection stops cleanly for the window (no retries, no spend) and an
+`rpc_credit_budget_pressure` alert is recorded.
 
 ## Configuration variables
 
@@ -44,6 +71,74 @@ Both local Python (`.env`) and Cloudflare (`worker/wrangler.jsonc` `vars` + Wran
 | `DR_COLLECTOR_ID` | `cloudflare-worker` in Worker config; matched against `collector_lease.owner`. |
 | `DR_R2_ARCHIVE_ENABLED` | `0` (disabled/gated pending CoinGecko archive license confirmation). |
 | `DR_WS_SECONDS` | Local-only (`6`s, `0–10`); Cloudflare production runs REST-only (`ws_coverage_mode: "out_of_band_sampled_only"`). |
+
+### Automated publication refresh (private bucket → public Worker)
+
+The forecasting Worker writes only sanitized independent-evidence artifacts into the dedicated
+private R2 bucket `dead-reckoning-publication` every `DR_PUBLICATION_MIN_INTERVAL_S` (default 15 min):
+
+```
+publication/live-bundle.json   # validated, sanitized live artifact (aggregates + Devnet receipts)
+publication/manifest.json      # artifact_id, SHA-256, byte size, provenance tier
+```
+
+- Every artifact is rebuilt from the independent forecasting D1 database alone — no CoinGecko
+  observation, credential, database identifier, or pool/mint address is ever included.
+- The fail-closed validator runs immediately before the write; a rejected artifact writes **nothing**
+  and records `status='failed'` in `forecast_publication_log` plus a `publication_failure` alert.
+- `dead-reckoning-web` keeps **zero** bindings to the ingestion or forecasting D1 databases. It holds
+  only a read binding to this bucket (plus static assets) and re-validates the artifact at the edge; an
+  invalid published artifact returns `503` rather than serving stale or partial data.
+
+```sh
+# Publication ledger + object metadata (no redeploy needed)
+(cd forecast-worker && npx --no-install wrangler d1 execute dead-reckoning-forecast --remote -c wrangler.local.jsonc --command \
+  "SELECT datetime(at,'unixepoch') AS utc, artifact_id, status, bytes, substr(detail,1,80) AS detail FROM forecast_publication_log ORDER BY at DESC LIMIT 10;")
+(cd forecast-worker && npx --no-install wrangler r2 object get dead-reckoning-publication/publication/manifest.json --file .private/publication-manifest.json)
+```
+
+### Devnet attestation operations (mainnet spending prohibited)
+
+`DR_DEVNET_SIGNER` (`<pubkeyBase58>:<seedBase58>`) is an encrypted Worker secret for the Devnet-only
+signer `6opBRnfeinTk5aeTErx59XPjNqZgof4pAtErQmUSTB48`. Each tick attests at most one unverified
+commitment (15-minute cooldown per commitment) against `https://api.devnet.solana.com`, verifies the
+finalized transaction (payload equality, slot, `blockTime`, precedence before the resolution horizon)
+and records it in `forecast_attestations` with `cluster='devnet'`. Any `mainnet` endpoint is rejected
+in code before a transaction is built, so mainnet expenditure is structurally impossible.
+
+```sh
+# Local Devnet submission + verification (uses the local 0600 keypair, never prints the seed)
+uv run --locked python -c '
+from pathlib import Path
+from observatory.attestation import submit_devnet_memo
+payload = "DR1|selftest|1|" + "0" * 64 + "|1800000000"
+out = submit_devnet_memo(payload, Path(".private/devnet-signer.json"))
+print({k: out.get(k) for k in ("submitted", "signature", "finalized", "finalizedSlot", "blockTime")})
+'
+
+# Cloudflare-side attestation audit trail
+(cd forecast-worker && npx --no-install wrangler d1 execute dead-reckoning-forecast --remote -c wrangler.local.jsonc --command \
+  "SELECT round_id, cluster, verified, reason, block_time, substr(tx_signature,1,16) AS sig_prefix FROM forecast_attestations ORDER BY created_at DESC LIMIT 10;")
+```
+
+### Operational alert catalogue
+
+Alerts are derived from persisted D1 state, deduplicated hourly in `ops_alerts`, and surfaced in
+`/diagnostics.alerts` (last 24 h) plus the published `system_health.alerts`.
+
+| Alert kind | Severity | Trigger |
+|---|---|---|
+| `no_independent_observations` | critical | No independent snapshot has ever been persisted. |
+| `stale_observations` | critical | Last independent snapshot older than 1800 s. |
+| `failed_collection_windows` | warning | Any collection window in the last 6 h persisted zero snapshots. |
+| `rpc_throttling` | warning / critical | Provider `403`/`429` responses (critical at ≥ 3 per hour). |
+| `rpc_credit_budget_pressure` | critical | ≥ 90 % of the UTC day or month weighted credit budget consumed. |
+| `forecast_issuance_failure` | warning | Fresh observations but no forecast round in 24 h. |
+| `forecast_resolution_failure` | warning | Challenges past horizon + 30 min without a resolution. |
+| `attestation_failure` | warning | Latest Devnet attestation attempt did not verify. |
+| `publication_failure` | critical | Latest publication refresh failed validation or write. |
+
+CoinGecko ingestion alerting is unchanged and remains on the licensed ingestion Worker's `/health`.
 
 ## Production monitoring (Cloudflare)
 
@@ -101,9 +196,14 @@ python3 ops/scan.py --history
 (cd worker && npx --no-install wrangler secret put DR_STATUS_TOKEN)
 
 # 3. Independent forecasting Worker (dead-reckoning-forecast)
-(cd forecast-worker && npx --no-install wrangler d1 migrations apply dead-reckoning-forecast --remote)
-(cd forecast-worker && npx --no-install wrangler deploy)
-(cd forecast-worker && npx --no-install wrangler secret put DR_FORECAST_TOKEN)
+#    `wrangler.local.jsonc` carries the real private D1 id and is gitignored; the tracked
+#    `wrangler.jsonc` template is redacted (placeholder database id, no RPC URL variable).
+(cd forecast-worker && npx --no-install wrangler d1 migrations apply dead-reckoning-forecast --remote -c wrangler.local.jsonc)
+(cd forecast-worker && npx --no-install wrangler deploy -c wrangler.local.jsonc)
+(cd forecast-worker && npx --no-install wrangler secret put DR_FORECAST_TOKEN -c wrangler.local.jsonc)
+#    Set once, then never again unless rotating: SOLANA_RPC_URL (authenticated provider endpoint)
+#    and DR_DEVNET_SIGNER (Devnet-only memo signer) are encrypted secrets, not variables.
+(cd forecast-worker && npx --no-install wrangler secret list -c wrangler.local.jsonc)   # names only
 ```
 
 ### Monitoring `dead-reckoning-forecast` and running local Phase 2 tools

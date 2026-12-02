@@ -12,6 +12,8 @@ import { type PublicBundle, validatePublicArtifact } from "./publication.ts";
 
 export interface WebEnv {
   ASSETS: Fetcher;
+  /** Read-only-by-convention binding to the dedicated private publication bucket. */
+  PUBLICATION_R2?: R2Bucket;
   CANONICAL_ORIGIN?: string;
   PUBLIC_ANALYTICS_BEACON_TOKEN?: string;
 }
@@ -55,6 +57,30 @@ async function loadValidatedBundle(
   mode: "live" | "demo",
   origin: string,
 ): Promise<{ ok: true; bundle: PublicBundle } | { ok: false; error: string }> {
+  // Published LIVE artifacts are refreshed hourly by the private forecasting Worker into the
+  // dedicated publication bucket. The public Worker holds a read-only-by-convention binding to
+  // that bucket only — never to the ingestion or forecasting databases — and still re-validates
+  // every artifact fail-closed at the edge. The bundled snapshot stays as a static fallback.
+  if (mode === "live" && env.PUBLICATION_R2) {
+    try {
+      const object = await env.PUBLICATION_R2.get("publication/live-bundle.json");
+      if (object) {
+        try {
+          const published = validatePublicArtifact(JSON.parse(await object.text()));
+          return { ok: true, bundle: published };
+        } catch (err) {
+          // A published artifact that fails validation is never served, not even partially.
+          return {
+            ok: false,
+            error: `publication_r2_invalid:${err instanceof Error ? err.message : "unknown"}`,
+          };
+        }
+      }
+    } catch {
+      // Bucket read failure falls back to the reviewed static bundle below.
+    }
+  }
+
   const assetPath = mode === "demo" ? "/bundles/demo-bundle.json" : "/bundles/live-bundle.json";
   const res = await env.ASSETS.fetch(new Request(`${origin}${assetPath}`, { method: "GET" }));
   if (!res.ok) {
@@ -135,6 +161,12 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
           service: "dead-reckoning-web",
           status: live.ok ? "ok" : "temporarily_unavailable",
           has_private_bindings: false,
+          bindings: {
+            assets: true,
+            publication_bucket: Boolean(env.PUBLICATION_R2),
+            private_ingestion_database: false,
+            private_forecasting_database: false,
+          },
           publication_boundary: "fail_closed_v1",
           live_bundle_valid: live.ok,
           generated_at_utc: live.ok ? live.bundle.generated_at_utc : null,
