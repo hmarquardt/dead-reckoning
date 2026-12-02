@@ -134,7 +134,7 @@ export async function collectOperationalMetrics(
   const attestCounts = await db
     .prepare(
       `SELECT sum(CASE WHEN verified = 1 THEN 1 ELSE 0 END) AS verified,
-              sum(CASE WHEN verified = 0 THEN 1 ELSE 0 END) AS failed
+              sum(CASE WHEN verified = 0 AND reason NOT IN ('commitment_window_elapsed') THEN 1 ELSE 0 END) AS failed
        FROM forecast_attestations WHERE created_at > ?1`,
     )
     .bind(since24h)
@@ -264,7 +264,16 @@ export function evaluateOperationalAlerts(m: OperationalMetrics): OperationalAle
       dedupe_key: `forecast_resolution_failure:${hourKey}`,
     });
   }
-  if (m.attestationFailed24h > 0 && m.lastAttestationReason !== "verified") {
+  const benignAttestationReasons = new Set([
+    "verified",
+    "commitment_window_elapsed",
+    "no_unverified_commitment",
+    "attestation_cooldown",
+  ]);
+  if (
+    m.attestationFailed24h > 0 &&
+    !benignAttestationReasons.has(String(m.lastAttestationReason))
+  ) {
     alerts.push({
       kind: "attestation_failure",
       severity: "warning",

@@ -545,6 +545,15 @@ test("operational alerts escalate on stale data, credit pressure and publication
       )
       .bind(now - 60, "artifact-x", "publication/live-bundle.json")
       .run();
+    // An elapsed (skipped) attestation window is not a failure and must not alert.
+    await db
+      .prepare(
+        `INSERT INTO forecast_attestations
+           (round_id, cluster, signer, memo_payload, verified, reason, created_at)
+         VALUES (?1,'devnet',?2,?3,0,'commitment_window_elapsed',?4)`,
+      )
+      .bind("round-elapsed", "signer-x", "DR1|round-elapsed|1|" + "0".repeat(64) + "|1", now - 30)
+      .run();
 
     // A challenge inside its resolution horizon is NOT overdue; one past maturity + grace is.
     await db
@@ -583,6 +592,7 @@ test("operational alerts escalate on stale data, credit pressure and publication
     assert.ok(kinds.includes("stale_observations"));
     assert.ok(kinds.includes("rpc_credit_budget_pressure"));
     assert.ok(kinds.includes("publication_failure"));
+    assert.ok(!kinds.includes("attestation_failure"));
     assert.ok(kinds.includes("forecast_resolution_failure"));
 
     const firstWrite = await persistOperationalAlerts(db, now, alerts);

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import httpx
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from observatory.attestation import (
     build_merkle_batch,
     generate_merkle_proof,
@@ -41,7 +43,7 @@ def _devnet_rpc(method: str, params: list) -> dict:
 def _records_from_d1(round_id: str) -> list[dict]:
     command = (
         "SELECT f.challenge_id, f.model_id, f.model_revision, f.decision_utc, "
-        "f.origin_utc, f.probability_ppm, f.nonce_hex, f.sequence, f.commitment_digest, "
+        "c.origin_utc, f.probability_ppm, f.nonce_hex, f.sequence, f.commitment_digest, "
         "c.target, c.horizon_hours, c.deadline_utc, c.round_id "
         "FROM forecast_records f JOIN forecast_challenges c ON c.challenge_id=f.challenge_id "
         f"WHERE c.round_id = '{round_id}' ORDER BY f.challenge_id, f.model_id"
