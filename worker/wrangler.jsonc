@@ -18,6 +18,12 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Private licensed archive bucket. DELIBERATELY UNBOUND until provisioning:
+  //   wrangler r2 bucket create dead-reckoning-licensed-archive
+  // then uncomment the binding below and set DR_R2_ARCHIVE_ENABLED=1.
+  // "r2_buckets": [
+  //   { "binding": "ARCHIVE_R2", "bucket_name": "dead-reckoning-licensed-archive" }
+  // ],
   "vars": {
     "DR_PROVIDER": "auto",
     "DR_DAILY_CREDITS": "1200",
@@ -28,6 +34,15 @@
     "DR_STRATUM_QUOTA": "2",
     "DR_MAX_MONITORED_POOLS": "100",
     "DR_COLLECTOR_ID": "cloudflare-worker",
-    "DR_R2_ARCHIVE_ENABLED": "0"
+    "DR_R2_ARCHIVE_ENABLED": "0",
+    // Licensing activation gates (ticket #26850). Each requires an explicit
+    // "1" *and* a live entitlement; all default closed.
+    "DR_HISTORICAL_ARCHIVE_ENABLED": "0",
+    "DR_LICENSED_RESEARCH_ENABLED": "0",
+    "DR_LICENSED_PUBLICATION_ENABLED": "0",
+    // Archival cadence/bounds (inert while DR_R2_ARCHIVE_ENABLED=0).
+    "DR_ARCHIVE_MIN_AGE_HOURS": "1",
+    "DR_ARCHIVE_CHUNK_ROWS": "2000",
+    "DR_ARCHIVE_MAX_CHUNKS_PER_TICK": "4"
   }
 }

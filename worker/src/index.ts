@@ -10,6 +10,16 @@
 
 import { type ApiEnv, type FetchLike, WorkerAPI } from "./api.ts";
 import {
+  type ArchiveBucket,
+  type ArchiveEnv,
+  CONFIRMATION_PHRASE,
+  archiveTick,
+  deletionPlan,
+  executeDeletion,
+  licensedStorageInventory,
+  verifyArchive,
+} from "./archive.ts";
+import {
   EXPIRY,
   NET,
   SLOT,
@@ -32,9 +42,12 @@ import {
   recordGap,
   releaseLease,
 } from "./db.ts";
+import { entitlementExpiry, isEntitlementActive, licensingState } from "./licensing.ts";
 
-export interface Env extends ApiEnv {
+export interface Env extends ApiEnv, ArchiveEnv {
   DB: D1Database;
+  /** Private licensed archive bucket; unbound until the R2 bucket is provisioned. */
+  ARCHIVE_R2?: ArchiveBucket;
   DR_DAILY_CREDITS?: string;
   DR_MONTHLY_CREDITS?: string;
   DR_PER_MINUTE?: string;
@@ -132,12 +145,32 @@ export async function runTick(
   }
 
   try {
-    if (now >= EXPIRY) {
-      await expirePromotionD1(env.DB, now);
+    if (now >= entitlementExpiry(env)) {
+      await expirePromotionD1(env.DB, now, entitlementExpiry(env));
+    }
+    // Licensed archival must run *before* pruning removes the working cache.
+    const archived = await archiveTick(env.DB, env.ARCHIVE_R2, env, now);
+    if (archived.enabled) {
+      logEvent("archive", {
+        chunks: archived.chunks,
+        rows: archived.rows,
+        bytes: archived.bytes,
+        reason: archived.reason ?? null,
+      });
     }
     await pruneD1(env.DB, now, limits.rawHours, limits.dataHours);
 
     const api = new WorkerAPI(env.DB, env, limits, deps);
+    if (!isEntitlementActive(env, now)) {
+      // Entitlement lapsed: collection is suspended, working state is pruned and
+      // no provider request is ever issued.  Deletion stays an explicit operator
+      // step (`POST /licensing` with the confirmation phrase).
+      logEvent("collection_suspended", {
+        reason: "entitlement_expired",
+        slot,
+      });
+      return { ran: true, healthy: true, slot, reason: "entitlement_expired" };
+    }
     if (api.provider === "public" && now >= EXPIRY) {
       logEvent("offline", { reason: "premium_window_closed", slot });
       return { ran: true, healthy: true, slot, reason: "premium_window_closed" };
@@ -274,7 +307,9 @@ export async function handleFetch(
     "X-Content-Type-Options": "nosniff",
   };
 
-  if (request.method !== "GET") {
+  const url = new URL(request.url);
+  const isDeletionRequest = url.pathname === "/licensing" && request.method === "POST";
+  if (request.method !== "GET" && !isDeletionRequest) {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
       status: 405,
       headers: securityHeaders,
@@ -297,10 +332,60 @@ export async function handleFetch(
     });
   }
 
-  const url = new URL(request.url);
   const limits = parseLimits(env);
   const collectorId = (env.DR_COLLECTOR_ID ?? "cloudflare-worker").trim();
   const r2Enabled = (env.DR_R2_ARCHIVE_ENABLED ?? "0").trim() === "1";
+
+  if (url.pathname === "/licensing") {
+    const now = nowFn();
+    const body: Record<string, unknown> = {
+      at: utcIso(now),
+      event: "licensing",
+      state: licensingState(env, now),
+      inventory: await licensedStorageInventory(env.DB, env, now),
+    };
+    if (isDeletionRequest) {
+      const confirm = request.headers.get("X-Confirm-Delete") ?? "";
+      try {
+        body["deletion"] =
+          confirm === CONFIRMATION_PHRASE
+            ? await executeDeletion(
+                env.DB,
+                env.ARCHIVE_R2,
+                env,
+                confirm,
+                nowFn(),
+              )
+            : { executed: false, reason: "confirmation_phrase_required" };
+        if (confirm !== CONFIRMATION_PHRASE) {
+          return new Response(JSON.stringify(body, null, 2), {
+            status: 400,
+            headers: securityHeaders,
+          });
+        }
+      } catch (err) {
+        return new Response(
+          JSON.stringify({
+            error: "deletion_failed",
+            reason: err instanceof Error ? err.message : "unknown",
+          }),
+          { status: 409, headers: securityHeaders },
+        );
+      }
+    } else {
+      body["deletion_plan"] = await deletionPlan(env.DB, env, now);
+      if (url.searchParams.get("verify_archive") === "1") {
+        body["archive_verification"] = await verifyArchive(
+          env.DB,
+          env.ARCHIVE_R2,
+        );
+      }
+    }
+    return new Response(JSON.stringify(body, null, 2), {
+      status: 200,
+      headers: securityHeaders,
+    });
+  }
 
   if (url.pathname === "/health") {
     const report = await getHealthReport(

@@ -307,14 +307,22 @@ def aggregate_mint_panel(
 
 def load_population_from_db(
     db,
+    *,
+    pools_table: str = "pools",
+    observations_table: str = "observations",
 ) -> tuple[list[TradingPool], list[ObservationRecord], list[CohortMembership]]:
-    """Load typed TradingPool, ObservationRecord, and CohortMembership objects from SQLite."""
+    """Load typed TradingPool, ObservationRecord, and CohortMembership objects.
+
+    ``pools_table``/``observations_table`` let the same loader read either the
+    operational working store or the private longitudinal archive, whose table
+    names share these columns by design.
+    """
     page_by_pool = {}
     for r in db.execute(
-        """
+        f"""
         SELECT o.pool, min(o.source) AS src
-        FROM observations o
-        JOIN pools p ON p.pool = o.pool AND p.frame = o.slot
+        FROM {observations_table} o
+        JOIN {pools_table} p ON p.pool = o.pool AND p.frame = o.slot
         WHERE o.source LIKE 'discovery%'
         GROUP BY o.pool
         """
@@ -322,7 +330,7 @@ def load_population_from_db(
         page_by_pool[r["pool"]] = r["src"]
 
     selected_counts: dict[tuple[int, str], int] = defaultdict(int)
-    pool_rows = list(db.execute("SELECT * FROM pools ORDER BY frame, pool"))
+    pool_rows = list(db.execute(f"SELECT * FROM {pools_table} ORDER BY frame, pool"))
     for r in pool_rows:
         if r["selected"]:
             selected_counts[(r["frame"], r["stratum"])] += 1
@@ -378,6 +386,8 @@ def load_population_from_db(
             buys_h1=r["buys_h1"],
             sells_h1=r["sells_h1"],
         )
-        for r in db.execute("SELECT * FROM observations ORDER BY slot, pool, source")
+        for r in db.execute(
+            f"SELECT * FROM {observations_table} ORDER BY slot, pool, source"
+        )
     ]
     return pools, observations, cohorts

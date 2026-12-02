@@ -581,8 +581,9 @@ export async function pruneD1(
 export async function expirePromotionD1(
   db: D1Database,
   now: number,
+  expiry: number = EXPIRY,
 ): Promise<boolean> {
-  if (now < EXPIRY) {
+  if (now < expiry) {
     return false;
   }
   const closed = await db
