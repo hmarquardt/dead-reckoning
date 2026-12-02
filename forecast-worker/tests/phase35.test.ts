@@ -546,18 +546,44 @@ test("operational alerts escalate on stale data, credit pressure and publication
       .bind(now - 60, "artifact-x", "publication/live-bundle.json")
       .run();
 
+    // A challenge inside its resolution horizon is NOT overdue; one past maturity + grace is.
+    await db
+      .prepare(
+        `INSERT INTO forecast_challenges
+           (challenge_id, round_id, subject_id, cluster_id, stratum, lifecycle_state,
+            origin_utc, cutoff_utc, deadline_utc, horizon_hours, target,
+            provenance_tier, evidence_hash, evidence_json, eligible)
+         VALUES (?1,?2,?3,?4,'s','independent_chain_native',?5,?5,?5,1,'quote_reserve_drop_50',
+                 'independently_sourced_evidence','h','{}',1)`,
+      )
+      .bind("ch-in-horizon", "r-1", "p-1", "m-1", now - 1_800)
+      .run();
+    await db
+      .prepare(
+        `INSERT INTO forecast_challenges
+           (challenge_id, round_id, subject_id, cluster_id, stratum, lifecycle_state,
+            origin_utc, cutoff_utc, deadline_utc, horizon_hours, target,
+            provenance_tier, evidence_hash, evidence_json, eligible)
+         VALUES (?1,?2,?3,?4,'s','independent_chain_native',?5,?5,?5,1,'quote_reserve_drop_50',
+                 'independently_sourced_evidence','h','{}',1)`,
+      )
+      .bind("ch-overdue", "r-2", "p-2", "m-2", now - 7_200)
+      .run();
+
     const metrics = await collectOperationalMetrics(db, now, {
       dailyCredits: 5_000,
       monthlyCredits: 100_000,
     });
     assert.equal(metrics.stale, true);
     assert.equal(metrics.creditsUsedDay, 4_800);
+    assert.equal(metrics.overdueChallenges, 1);
 
     const alerts = evaluateOperationalAlerts(metrics);
     const kinds = alerts.map((a) => a.kind);
     assert.ok(kinds.includes("stale_observations"));
     assert.ok(kinds.includes("rpc_credit_budget_pressure"));
     assert.ok(kinds.includes("publication_failure"));
+    assert.ok(kinds.includes("forecast_resolution_failure"));
 
     const firstWrite = await persistOperationalAlerts(db, now, alerts);
     assert.ok(firstWrite >= 3);
