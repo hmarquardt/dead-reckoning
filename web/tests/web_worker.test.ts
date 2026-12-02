@@ -105,6 +105,9 @@ test("dead-reckoning-web serves validated APIs, RSS, sitemap, robots, OG SVG & b
   const env: WebEnv = {
     ASSETS: makeMockAssets(),
     CANONICAL_ORIGIN: "https://deadreckoning.elasticbanana.com",
+    // The bundled fallback is dated 2026-12-01, so the freshness bound is widened here;
+    // the bound itself is exercised by the dedicated staleness test below.
+    PUBLICATION_MAX_AGE_S: "999999999",
   };
 
   // Live & Demo snapshots succeed with strict security headers
@@ -150,6 +153,7 @@ test("dead-reckoning-web serves validated APIs, RSS, sitemap, robots, OG SVG & b
   // Corrupted artifact fails closed with HTTP 503
   const badEnv: WebEnv = {
     ASSETS: makeMockAssets({ "/bundles/live-bundle.json": JSON.stringify({ api_key: "oops" }) }),
+    PUBLICATION_MAX_AGE_S: "999999999",
   };
   const rFail = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), badEnv);
   assert.equal(rFail.status, 503);
@@ -276,6 +280,14 @@ test("a stale or manifest-inconsistent published artifact is not served as live"
     } finally {
       globalThis.fetch = original;
     }
+    // The bundled fallback obeys the same bound, so an unconfigured origin cannot serve
+    // stale data as live.
+    const fallback = await handleWebRequest(
+      new Request("https://preview.local/api/snapshot?mode=live"),
+      { ASSETS: makeMockAssets(), PUBLICATION_MAX_AGE_S: "60" },
+    );
+    assert.equal(fallback.status, 503);
+    assert.match(String(((await fallback.json()) as Record<string, unknown>).error), /publication_stale/);
   } finally {
     restore();
   }

@@ -19,6 +19,7 @@ Work performed 2026-12-02 19:50–21:00 UTC. Production code paths were exercise
 | New R2 bucket | `dead-reckoning-licensed-archive` (created 2026-12-02T19:57:44Z, private) |
 | Regression suites | 78 Python · 33 ingest Worker · 22 forecast Worker · 7 web Worker = **140** |
 | Lint / security | `ruff check` clean, `ruff format --check` clean, `ops/scan.py` and `--history` clean |
+| Hosted CI | [run 46968517886](https://github.com/hmarquardt/dead-reckoning/actions/runs/46968517886) — all five jobs green on `63c38a5` |
 | Incremental spend | **$0.00** — free tiers only, credit ceilings unchanged (1,200/day, 30,000/31d) |
 
 ---
@@ -133,7 +134,7 @@ from the licensed D1 store and writes a private preview hourly:
 | Infrastructure-enforced read-only public artifact access | **Closed (code + infrastructure); deploy held** | `web/wrangler.jsonc` now has **no `r2_buckets` binding at all**. The Worker fetches the artifact over HTTPS from the publication bucket's public origin, so it holds no write/delete/list capability. Under `workerd`: `/api/health` reports `publication_write_capable_binding: false`, `publication_boundary: fail_closed_v2_read_only_origin`. |
 | Actual operator alert delivery | **Mechanism closed; endpoint pending owner action** | Webhook transport implemented, deduped, with per-attempt receipts in `ops_alert_delivery`; a failed delivery is recorded, not swallowed. Production reports `alert_webhook_configured: false` and `delivery.reason = "not_configured"` instead of pretending. One `wrangler secret put DR_ALERT_WEBHOOK_URL` completes it. |
 | Expired local licensed cache disposition and backup policy | **Closed** | `ops/prune_local_cache.py` (dry run by default; refuses the independent and archive stores; requires an acknowledgement phrase to delete). Executed at 20:04 UTC: 11 raw payloads, 3 stream events, 66 observations, 6 checkpoints destroyed; record in `.private/licensed-cache-disposition.json`. Policy and backup rule documented in `RUNBOOK.md`. |
-| Production artifact freshness and consistency | **Closed** | The writer re-reads and re-hashes its own write (`publication_consistency_check_failed` on mismatch). The reader requires manifest `sha256` **and** `artifact_id` to match the served bytes, and refuses anything older than `PUBLICATION_MAX_AGE_S` (3h) as live. Live check: served digest `b53ddf68…` equals the D1 publication-ledger digest at 1796244348. |
+| Production artifact freshness and consistency | **Closed** | The writer re-reads and re-hashes its own write (`publication_consistency_check_failed` on mismatch). The reader requires manifest `sha256` **and** `artifact_id` to match the served bytes, and refuses anything older than `PUBLICATION_MAX_AGE_S` (3h) as live. The bundled fallback is held to the same bound, so an unconfigured origin cannot serve a stale snapshot as live. Live check under `workerd`: digest `b53ddf68…` equals the D1 publication-ledger digest at 1796244348, `age_seconds: 610`, `stale: false`. |
 | Proof-bearing public receipts where authorized | **Closed (bounded)** | Every published receipt now carries `explorer_url`, the parsed on-chain memo fields (`DR1|round|leaves|root|deadline`), an explicit `proof_scope` and a reproducible `verification_command`. What a visitor can verify is stated exactly; per-forecast inclusion proofs and reveal material stay private. |
 | Material mobile rendering defects | **Closed and verified** | At 390px in Chromium and WebKit: 6 routes with `?mode=demo` plus the tamper-test state all show **0 px** horizontal overflow and 0 console errors; the previously overflowing failure badge now wraps inside the viewport. |
 
@@ -142,9 +143,9 @@ from the licensed D1 store and writes a private preview hourly:
 1. **Public deployment stays on hold.** `dead-reckoning-web` was not deployed and no custom domain
    was attached; its read-only-boundary and freshness changes are verified locally under `workerd`
    only. `deadreckoning.elasticbanana.com` still has no DNS answer.
-2. **First v2 settlement not yet observed.** The 20:00 UTC round matures at ~20:55 UTC; settlement,
-   censoring and the resulting eligible cohort appear on the 21:00 tick. Until then the v2 evaluation
-   cohort is empty — the correct state, not a defect.
+2. **First v2 settlement pending.** The 20:00 UTC round matures at ~20:55 UTC but settlement requires
+   origin + 1h + the 20-minute settlement margin, so the earliest eligible settlement is the 21:15 UTC
+   tick. Until then the v2 evaluation cohort is empty — the correct state, not a defect.
 3. **Operator webhook endpoint** still needs one secret (`DR_ALERT_WEBHOOK_URL`).
 4. **`r2.dev` origin** is Cloudflare's development endpoint (rate-limited). Replace it with a custom
    domain on the publication bucket before any public launch; the Worker only needs

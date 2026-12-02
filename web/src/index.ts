@@ -156,6 +156,29 @@ async function loadValidatedBundle(
     const raw = await res.json();
     const bundle = validatePublicArtifact(raw);
     if ((mode === "demo") !== (bundle.presentation_mode === "synthetic_demo")) throw new Error("unexpected_artifact_mode");
+    if (mode === "live") {
+      // The bundled snapshot is only a fallback. It must obey the same freshness bound as
+      // the published artifact, otherwise an unconfigured origin would serve stale data
+      // as if it were live.
+      const maxAge = Number(env.PUBLICATION_MAX_AGE_S ?? "10800");
+      const ageSeconds = Math.max(
+        0,
+        Math.floor(Date.now() / 1000 - Date.parse(bundle.generated_at_utc) / 1000),
+      );
+      if (!Number.isFinite(maxAge) || ageSeconds > maxAge) {
+        return { ok: false, error: `publication_stale_${ageSeconds}s` };
+      }
+      return {
+        ok: true,
+        bundle,
+        freshness: {
+          age_seconds: ageSeconds,
+          stale: false,
+          max_age_seconds: maxAge,
+          source: "bundled_fallback",
+        },
+      };
+    }
     return { ok: true, bundle };
   } catch (err) {
     return {
