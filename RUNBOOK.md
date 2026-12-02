@@ -381,6 +381,26 @@ pushed to an operator webhook:
   `/diagnostics` and `delivery.reason = "not_configured"` in the tick result. It never pretends an
   alert was delivered.
 
+### Public launch (Phase 4.2)
+
+| Component | Value |
+|---|---|
+| Public site | `https://deadreckoning.elasticbanana.com` (Worker custom domain, DNS + TLS managed by Cloudflare) |
+| Artifact host | `https://deadreckoning-artifacts.elasticbanana.com` (R2 custom domain on `dead-reckoning-publication`, min TLS 1.2) |
+| Private archive | `dead-reckoning-licensed-archive` — no custom domain, r2.dev disabled |
+
+`r2.dev` is disabled on the publication bucket; the custom host and the Worker are the only public
+paths. The Worker reads only `publication/live-bundle.json` + `publication/manifest.json` and
+`publication/licensed-edition.json` + `publication/licensed-manifest.json`; any other key on that host
+is a 404, and the private bucket is unreachable by object URL.
+
+Writer ownership is unchanged and enforced: the forecast Worker owns `publication/live-bundle.json`,
+the ingestion Worker owns `publication/licensed-edition.json`. Neither touches the other's key.
+
+Operator webhook: `(cd forecast-worker && npx wrangler secret put DR_ALERT_WEBHOOK_URL)` with an
+`https://` endpoint. Until it is set, `/diagnostics` reports `alert_webhook_configured: false` and
+each tick reports `delivery.reason: not_configured`.
+
 ### Public artifact read-only boundary
 
 The public Worker holds **no R2 binding at all**. It fetches

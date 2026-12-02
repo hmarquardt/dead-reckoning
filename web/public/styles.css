@@ -785,3 +785,32 @@ table.data-table tbody tr:hover {
 }
 
 .notice .mono { overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------------------
+   Phase 4.2 mobile guard: an intrinsic-width child (a wide table, the horizontal
+   nav strip, a long mono badge) must never widen the document. The nav and table
+   wrappers keep their own `overflow-x: auto`, so content still scrolls in place.
+   --------------------------------------------------------------------------- */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.container,
+.main-shell,
+.primary-nav,
+.nav-scroll,
+.section-head,
+.panel > *,
+.grid > *,
+.grid-2 > *,
+.grid-3 > *,
+.grid-4 > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-wrap {
+  max-width: 100%;
+}

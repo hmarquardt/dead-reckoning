@@ -159,7 +159,8 @@ function renderObservatory(bundle) {
       <section class="panel"><h2>Independent PumpSwap observations</h2>
       <p>${fmtNum(obs.independent_pools)} tracked pools · ${fmtNum(obs.independent_snapshots)} finalized balance snapshots</p>
       <p>Latest snapshot <time>${esc(fmtUtc(obs.last_snapshot_utc))}</time>. The latest collection read ${fmtNum(q?.snapshotted_pools)} of ${fmtNum(q?.tracked_pools)} tracked pools. Transaction sampling is incomplete.</p>
-      <p>${esc(obs.presentation_note)}</p><a href="/proof-of-signal" data-nav="/proof-of-signal">See forecast activity</a></section>`;
+      <p>${esc(obs.presentation_note)}</p><a href="/proof-of-signal" data-nav="/proof-of-signal">See forecast activity</a></section>
+      ${renderLicensedResearch(bundle)}`;
   }
   const df = obs.discovery_frame || {};
   const mc = obs.monitored_cohort || {};
@@ -321,104 +322,120 @@ function renderLicensedResearch(bundle) {
   if (!panel) return "";
 
   const population = panel.population || {};
-  const distribution = Object.entries(panel.lifecycle_distribution || {}).map(
-    ([state, count]) => ({ state, count }),
-  );
+  const lifecycle = Object.entries(panel.lifecycle_distribution || {})
+    .filter(([, count]) => Number(count) > 0)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .map(([state, count]) => ({ state, count }));
   const dex = Object.entries(panel.dex_concentration || {}).map(([id, row]) => ({
     dex: id,
     ...row,
   }));
-  const incidence = panel.liquidity_distress_incidence || {};
-  const dormancy = panel.dormancy_and_revival || {};
+  const cohorts = panel.cohorts || [];
   const quality = panel.data_quality || {};
-  const evaluations = panel.forecast_evaluation || [];
+  const horizons = panel.horizons || [];
+  const incidence = panel.distress_incidence || {};
+  const edition = panel.edition || {};
+  const basis = bundle.licensed_edition || {};
 
   return `
     <section class="panel" id="licensed-research">
       <div class="panel-header">
         <div>
-          <h2 class="panel-title">Licensed CoinGecko Population Research</h2>
+          <h2 class="panel-title">CoinGecko Population Research</h2>
           <div class="panel-meta">
-            Observation period ${fmtUtc(panel.observation_period?.start_utc)} → ${fmtUtc(panel.observation_period?.end_utc)}
-            &middot; retention ${fmtNum(quality.retention_hours)}h
+            Dated edition ${esc(edition.edition_date_utc || basis.edition_date_utc || "—")}
+            &middot; observation period ${fmtUtc(panel.observation_period?.start_utc)} → ${fmtUtc(panel.observation_period?.end_utc)}
+            &middot; ${fmtNum(quality.retention_hours_authorized)}h authorized retention
           </div>
         </div>
         ${modeBadge(panel.presentation_mode)}
       </div>
       <div class="panel-foot" style="margin-bottom:0.9rem">
-        <span>${esc(panel.attribution)}</span>
-        <span>Aggregates only — no raw observations are published</span>
+        <span>${esc(panel.attribution || "")}</span>
+        <span>Aggregate figures only — no raw observations, datasets or pool identities are published</span>
       </div>
+
+      <p class="section-lead" style="margin-top:0">
+        Long-tail Solana tokens live or die market by market: a pool can hold liquidity for months, drift into
+        dormancy, revive, or fail outright. This panel summarises that ecology across a bounded panel of pools
+        using CoinGecko-licensed market observations, independently of the Solana on-chain evidence elsewhere on
+        this site. It is descriptive research, not a survival guarantee for any individual token.
+      </p>
 
       <div class="grid grid-2">
         <div>
           <h3 class="panel-title" style="font-size:0.95rem">Population &amp; coverage</h3>
           <table class="data-table">
             <tbody>
-              <tr><td>Monitored pools</td><td class="num">${fmtNum(population.selected_pools ?? population.total_pools)}</td></tr>
+              <tr><td>Monitored pools</td><td class="num">${fmtNum(population.monitored_pools)}</td></tr>
+              <tr><td>Discovery frame pools</td><td class="num">${fmtNum(population.total_pools)}</td></tr>
               <tr><td>Distinct base mints (clusters)</td><td class="num">${fmtNum(population.distinct_base_mints)}</td></tr>
-              <tr><td>Cohort frames</td><td class="num">${fmtNum(population.cohorts)}</td></tr>
-              <tr><td>Archived observations</td><td class="num">${fmtNum(quality.observation_count)}</td></tr>
-              <tr><td>Liquidity distress incidence</td><td class="num">${fmtNum(incidence.events)} events / ${fmtNum(incidence.n_subjects)} subjects</td></tr>
-              <tr><td>End-of-window distress survival</td><td class="num">${incidence.final_survival === null || incidence.final_survival === undefined ? "—" : fmtNum(incidence.final_survival * 100, 1) + "%"}</td></tr>
-              <tr><td>Revival given dormancy</td><td class="num">${dormancy.revived_given_dormant?.rate === null || dormancy.revived_given_dormant?.rate === undefined ? "—" : fmtNum(dormancy.revived_given_dormant.rate * 100, 1) + "%"} <span class="mono">(n=${fmtNum(dormancy.revived_given_dormant?.n)})</span></td></tr>
+              <tr><td>Observed collection windows</td><td class="num">${fmtNum(quality.windows_observed)}</td></tr>
+              <tr><td>Archived observations</td><td class="num">${fmtNum(quality.archived_rows)}</td></tr>
+              <tr><td>Recorded gaps</td><td class="num">${fmtNum(quality.recorded_gaps)}</td></tr>
+              <tr><td>Dormant or distressed now</td><td class="num">${fmtNum(incidence.events)} / ${fmtNum(incidence.n_subjects)}</td></tr>
             </tbody>
           </table>
         </div>
         <div>
           <h3 class="panel-title" style="font-size:0.95rem">Lifecycle distribution</h3>
-          ${renderHorizontalBars(distribution, {
-            labelKey: "state",
-            valueKey: "count",
-          })}
+          ${renderHorizontalBars(lifecycle, { labelKey: "state", valueKey: "count" })}
+          <p class="panel-meta" style="margin-top:0.5rem">${esc(panel.lifecycle_definition || "")}</p>
           <h3 class="panel-title" style="font-size:0.95rem;margin-top:0.8rem">DEX concentration</h3>
           ${renderHorizontalBars(dex, {
             labelKey: "dex",
             valueKey: "pools_discovered",
-            subFn: (r) => `${fmtNum(r.selected_pools)} monitored · ${fmtNum(r.monitored_distressed)} distressed`,
+            subFn: (r) => `${fmtNum(r.selected_pools)} monitored`,
           })}
         </div>
       </div>
 
       <div class="panel-header" style="margin-top:1rem">
-        <h3 class="panel-title" style="font-size:0.95rem">Held-out forecast evaluation (proper scoring rules)</h3>
-        <span class="panel-meta">Temporal split with embargo &middot; cluster-level bootstrap CI &middot; minimum n=${fmtNum(quality.min_sample_size)}</span>
+        <h3 class="panel-title" style="font-size:0.95rem">Cohorts and horizon evidence</h3>
+        <span class="panel-meta">A horizon appears as evidence only when the archived span and sample size support it</span>
       </div>
       <div class="table-wrap">
         <table class="data-table">
           <thead>
-            <tr>
-              <th>Target / horizon</th><th>Model</th><th class="num">n</th>
-              <th class="num">Brier</th><th class="num">Brier skill</th><th class="num">Log loss</th><th>Status</th>
-            </tr>
+            <tr><th>Discovery cohort (UTC)</th><th class="num">Pools</th><th class="num">Share of frame</th><th class="num">Monitored</th></tr>
           </thead>
           <tbody>
-            ${evaluations
-              .map((entry) => {
-                if (entry.status !== "live_authorized") {
-                  return `<tr>
-                    <td class="mono">${esc(entry.target_horizon)}</td>
-                    <td colspan="5">Insufficient resolved evidence (${esc(entry.reason)}) — suppressed rather than approximated.</td>
-                    <td><span class="badge badge-insufficient">Collecting</span></td>
-                  </tr>`;
-                }
-                return (entry.models || [])
-                  .map(
-                    (m) => `<tr>
-                      <td class="mono">${esc(entry.target_horizon)}</td>
-                      <td class="mono">${esc(m.model_id)}</td>
-                      <td class="num">${fmtNum(m.scored_n)}</td>
-                      <td class="num">${m.brier_score === null ? "—" : fmtNum(m.brier_score, 4)}</td>
-                      <td class="num">${m.brier_skill_vs_baseline === null ? "—" : fmtNum(m.brier_skill_vs_baseline, 4)}</td>
-                      <td class="num">${m.clipped_log_loss === null ? "—" : fmtNum(m.clipped_log_loss, 4)}</td>
-                      <td>${m.unstable ? '<span class="badge badge-insufficient">Preliminary</span>' : '<span class="badge badge-ok">Qualified</span>'}</td>
-                    </tr>`,
-                  )
-                  .join("");
-              })
+            ${cohorts
+              .map(
+                (c) => `<tr><td class="mono">${esc(c.discovery_day_utc)}</td><td class="num">${fmtNum(c.pools)}</td><td class="num">${fmtNum((c.share || 0) * 100, 1)}%</td><td class="num">${fmtNum(c.observed_pools)}</td></tr>`,
+              )
               .join("")}
           </tbody>
         </table>
+      </div>
+      <div class="table-wrap" style="margin-top:0.8rem">
+        <table class="data-table">
+          <thead><tr><th>Horizon</th><th>Status</th><th class="num">Required hours</th><th>Reason</th></tr></thead>
+          <tbody>
+            ${horizons
+              .map(
+                (h) => `<tr>
+                  <td class="mono">${esc(h.horizon)}</td>
+                  <td>${h.status === "evidence_available" ? '<span class="badge badge-ok">Evidence available</span>' : '<span class="badge badge-insufficient">Insufficient evidence</span>'}</td>
+                  <td class="num">${fmtNum(h.required_hours)}</td>
+                  <td class="mono">${esc(h.reason || "—")}</td>
+                </tr>`,
+              )
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="notice" style="margin-top:1rem">
+        <div class="notice-title">Authorization basis</div>
+        <p style="margin:0 0 0.4rem">
+          Published under the owner-approved interpretation of CoinGecko support ticket #26850 and the hackathon
+          Analyst entitlement (${esc(basis.authority_source || "owner_approved_interpretation")}).
+          This is an interpretation of the applicable research terms, <strong>not</strong> explicit written approval
+          of every use. Raw observations, reusable datasets, per-pool records and private previews are never published,
+          and external AI transfer, LLM training and permanent on-chain commitments of licensed data remain disabled.
+        </p>
+        <p class="panel-meta" style="margin:0">Edition digest <span class="mono">${esc((basis.sha256 || "").slice(0, 16))}…</span> &middot; refreshed ${fmtUtc(basis.generated_at_utc)}</p>
       </div>
       <div class="panel-foot">
         <span>${esc((panel.limitations || [])[0] || "")}</span>
@@ -1081,6 +1098,43 @@ function bindViewEvents(bundle) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Shared research context: every route must state what this is and what it is not.
+// ---------------------------------------------------------------------------
+function renderResearchContext() {
+  return `
+    <section class="panel" id="research-context">
+      <div class="panel-header">
+        <h2 class="panel-title">How to read this observatory</h2>
+        <span class="badge badge-insufficient">Experimental · no predictive advantage demonstrated</span>
+      </div>
+      <div class="grid grid-2">
+        <div>
+          <h3 class="panel-title" style="font-size:0.9rem">What Dead Reckoning measures</h3>
+          <p>Liquidity, trading activity and lifecycle state for long-tail Solana liquidity pools, sampled on a fixed 15-minute schedule.</p>
+          <h3 class="panel-title" style="font-size:0.9rem;margin-top:0.7rem">Why long-tail ecology matters</h3>
+          <p>Most tokens never reach a major venue. Their pools are where price discovery, dormancy and failure actually happen, and that behaviour is rarely measured in public.</p>
+        </div>
+        <div>
+          <h3 class="panel-title" style="font-size:0.9rem">Two evidence lanes, never pooled</h3>
+          <p><strong>CoinGecko-licensed observations</strong> describe multisource market state for a bounded panel. <strong>Solana on-chain evidence</strong> is read directly from RPC by a separate collector with no CoinGecko credentials. They answer different questions and are evaluated separately.</p>
+          <h3 class="panel-title" style="font-size:0.9rem;margin-top:0.7rem">How forecasts are made and judged</h3>
+          <p>Simple baselines and a small statistical model issue probabilities before an outcome window opens. Resolution compares exact units from the same vault, censors anything the transaction sample cannot witness, and scores with proper rules once enough eligible events exist.</p>
+        </div>
+      </div>
+      <div class="grid grid-2" style="margin-top:0.5rem">
+        <div>
+          <h3 class="panel-title" style="font-size:0.9rem">How receipts prove commitment</h3>
+          <p>Each round commits a Merkle root to a Solana Devnet memo transaction before the outcome exists. The memo carries the round id, leaf count, root and deadline, so a reader can check that the commitment predates the result.</p>
+        </div>
+        <div>
+          <h3 class="panel-title" style="font-size:0.9rem">What has and has not been established</h3>
+          <p>Established: the pipeline collects, commits and settles honestly, and incomplete evidence is censored rather than guessed. <strong>Not established: any predictive skill, calibration guarantee, or population life expectancy.</strong> Insufficient evidence is a research state, not a fault.</p>
+        </div>
+      </div>
+    </section>`;
+}
+
 function renderCurrentView(bundle) {
   const main = document.getElementById("main-content");
   if (!main) return;
@@ -1119,7 +1173,7 @@ function renderCurrentView(bundle) {
   }
 
   document.title = `${pageTitle} — Dead Reckoning | Elastic Banana Research`;
-  main.innerHTML = html;
+  main.innerHTML = html + renderResearchContext();
   bindViewEvents(bundle);
 }
 

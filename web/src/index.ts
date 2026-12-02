@@ -22,6 +22,8 @@ export interface WebEnv {
   PUBLICATION_ORIGIN?: string;
   /** Maximum accepted age of the published artifact before it is treated as stale. */
   PUBLICATION_MAX_AGE_S?: string;
+  /** Maximum accepted age of the licensed research edition. */
+  PUBLICATION_EDITION_MAX_AGE_S?: string;
   CANONICAL_ORIGIN?: string;
   PUBLIC_ANALYTICS_BEACON_TOKEN?: string;
 }
@@ -32,7 +34,9 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "Content-Security-Policy":
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    // Cloudflare injects its own Web Analytics beacon at the edge for this zone; the
+    // CSP allows exactly that host and nothing else.
+    "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
 };
 
 function withHeaders(
@@ -65,6 +69,129 @@ async function sha256HexBytes(bytes: ArrayBuffer): Promise<string> {
   return [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
+}
+
+const LIVE_MAX_AGE_DEFAULT = 10800;
+const EDITION_MAX_AGE_DEFAULT = 21600;
+
+async function fetchPublishedArtifact(
+  base: string,
+  key: string,
+  manifestKey: string,
+  maxAge: number,
+): Promise<
+  | { ok: true; artifact: Record<string, unknown>; sha256: string; ageSeconds: number }
+  | { ok: false; error: string }
+> {
+  let bundleRes: Response;
+  let manifestRes: Response;
+  try {
+    [bundleRes, manifestRes] = await Promise.all([
+      fetch(`${base}/${key}`, { cf: { cacheTtl: 30, cacheEverything: true } } as RequestInit),
+      fetch(`${base}/${manifestKey}`, {
+        cf: { cacheTtl: 30, cacheEverything: true },
+      } as RequestInit),
+    ]);
+  } catch {
+    return { ok: false, error: "publication_origin_unavailable" };
+  }
+  if (!bundleRes.ok || !manifestRes.ok) {
+    return { ok: false, error: `publication_object_missing_${bundleRes.status}/${manifestRes.status}` };
+  }
+  const rawBytes = await bundleRes.arrayBuffer();
+  let artifact: Record<string, unknown>;
+  try {
+    artifact = JSON.parse(new TextDecoder().decode(rawBytes)) as Record<string, unknown>;
+    validatePublicArtifact(artifact);
+  } catch (err) {
+    return {
+      ok: false,
+      error: `publication_invalid:${err instanceof Error ? err.message : "unknown"}`,
+    };
+  }
+  const manifest = (await manifestRes.json()) as Record<string, unknown>;
+  const observedDigest = await sha256HexBytes(rawBytes);
+  if (
+    String(manifest.sha256 ?? "") !== observedDigest ||
+    String(manifest.artifact_id ?? "") !== String(artifact.artifact_id ?? "")
+  ) {
+    return { ok: false, error: "publication_manifest_inconsistent" };
+  }
+  const ageSeconds = Math.max(
+    0,
+    Math.floor(Date.now() / 1000 - Date.parse(String(artifact.generated_at_utc)) / 1000),
+  );
+  if (!Number.isFinite(maxAge) || ageSeconds > maxAge) {
+    return { ok: false, error: `publication_stale_${ageSeconds}s` };
+  }
+  return { ok: true, artifact, sha256: observedDigest, ageSeconds };
+}
+
+/**
+ * Licensed research edition: a separate, independently validated public artifact.
+ *
+ * The two writers never share a key: the forecast Worker owns
+ * `publication/live-bundle.json`, the ingestion Worker owns
+ * `publication/licensed-edition.json`. Each is validated on its own terms, so a
+ * failure in one can never weaken the other.
+ */
+async function loadLicensedEdition(
+  env: WebEnv,
+): Promise<
+  | { ok: true; edition: Record<string, unknown>; sha256: string; ageSeconds: number }
+  | { ok: false; error: string }
+> {
+  if (!env.PUBLICATION_ORIGIN) return { ok: false, error: "publication_origin_not_configured" };
+  const base = env.PUBLICATION_ORIGIN.replace(/\/+$/, "");
+  const maxAge = Number(env.PUBLICATION_EDITION_MAX_AGE_S ?? String(EDITION_MAX_AGE_DEFAULT));
+  const res = await fetchPublishedArtifact(
+    base,
+    "publication/licensed-edition.json",
+    "publication/licensed-manifest.json",
+    maxAge,
+  );
+  if (!res.ok) return res;
+  return { ok: true, edition: res.artifact, sha256: res.sha256, ageSeconds: res.ageSeconds };
+}
+
+/** Attach the validated edition panels without re-labelling the independent artifact. */
+function mergeEdition(
+  bundle: PublicBundle,
+  edition: Record<string, unknown>,
+  sha256: string,
+  ageSeconds: number,
+): PublicBundle {
+  const panels = {
+    ...bundle.panels,
+    ...((edition.panels as Record<string, Record<string, unknown>>) ?? {}),
+  };
+  const auth = (edition.publication_authorization as Record<string, unknown>) ?? {};
+  return {
+    ...bundle,
+    panels,
+    mixed_source_contributed: true,
+    source_tiers: Array.from(
+      new Set([...(bundle.source_tiers ?? []), "restricted_derivatives"]),
+    ),
+    publication_authorization: {
+      ...bundle.publication_authorization,
+      grant_reference: (auth.grant_reference as string) ?? null,
+      coingecko_licensing_status:
+        (auth.coingecko_licensing_status as string) ??
+        bundle.publication_authorization.coingecko_licensing_status,
+    },
+    licensing: edition.licensing as PublicBundle["licensing"],
+    licensed_edition: {
+      artifact_id: String(edition.artifact_id ?? ""),
+      edition_date_utc: String(edition.edition_date_utc ?? ""),
+      generated_at_utc: String(edition.generated_at_utc ?? ""),
+      sha256,
+      age_seconds: ageSeconds,
+      authority_source: String(auth.authority_source ?? ""),
+      explicit_written_approval_claimed: auth.explicit_written_approval_claimed === true,
+      scope: String(auth.scope ?? ""),
+    },
+  };
 }
 
 async function loadValidatedBundle(
@@ -244,7 +371,10 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
 
   // Public sanitized health endpoint (never exposes private tokens, DB IDs, or credentials)
   if (url.pathname === "/api/health") {
-    const live = await loadValidatedBundle(env, "live", url.origin);
+    const [live, edition] = await Promise.all([
+      loadValidatedBundle(env, "live", url.origin),
+      loadLicensedEdition(env),
+    ]);
     return withHeaders(
       JSON.stringify(
         {
@@ -263,6 +393,13 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
           publication_boundary: "fail_closed_v2_read_only_origin",
           live_bundle_valid: live.ok,
           publication_freshness: live.ok ? (live.freshness ?? null) : null,
+          licensed_edition: {
+            status: edition.ok ? "live_authorized" : "temporarily_unavailable",
+            error: edition.ok ? null : edition.error,
+            artifact_id: edition.ok ? String(edition.edition.artifact_id ?? "") : null,
+            age_seconds: edition.ok ? edition.ageSeconds : null,
+            sha256: edition.ok ? edition.sha256 : null,
+          },
           generated_at_utc: live.ok ? live.bundle.generated_at_utc : null,
         },
         null,
@@ -290,9 +427,28 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
         "no-store",
       );
     }
-    const body = loaded.freshness
+    let body: Record<string, unknown> = loaded.freshness
       ? { ...loaded.bundle, publication_freshness: loaded.freshness }
-      : loaded.bundle;
+      : { ...loaded.bundle };
+    if (mode === "live") {
+      // The licensed research edition is a separate artifact with its own manifest,
+      // freshness bound and validation. It is merged only after it passes on its own
+      // terms; a stale or invalid edition degrades to independent-only, never to a
+      // fabricated panel.
+      const edition = await loadLicensedEdition(env);
+      body = edition.ok
+        ? {
+            ...mergeEdition(loaded.bundle, edition.edition, edition.sha256, edition.ageSeconds),
+            publication_freshness: loaded.freshness ?? null,
+          }
+        : {
+            ...body,
+            licensed_edition_status: {
+              presentation_mode: "temporarily_unavailable",
+              error: edition.error,
+            },
+          };
+    }
     return withHeaders(
       JSON.stringify(body, null, 2),
       200,
@@ -320,6 +476,41 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
           presentation_mode: loaded.bundle.presentation_mode,
           generated_at_utc: loaded.bundle.generated_at_utc,
           receipt_book: loaded.bundle.panels.receipt_book,
+        },
+        null,
+        2,
+      ),
+      200,
+      "application/json; charset=utf-8",
+      "public, max-age=60",
+    );
+  }
+
+  // Licensed CoinGecko aggregate research edition (validated separately)
+  if (url.pathname === "/api/research") {
+    const edition = await loadLicensedEdition(env);
+    if (!edition.ok) {
+      return withHeaders(
+        JSON.stringify({
+          presentation_mode: "temporarily_unavailable",
+          error: edition.error,
+          message:
+            "Licensed research edition is unavailable or failed validation; independent evidence is unaffected.",
+        }),
+        503,
+        "application/json; charset=utf-8",
+        "no-store",
+      );
+    }
+    return withHeaders(
+      JSON.stringify(
+        {
+          ...edition.edition,
+          publication_freshness: {
+            age_seconds: edition.ageSeconds,
+            sha256: edition.sha256,
+            source: "licensed_edition",
+          },
         },
         null,
         2,

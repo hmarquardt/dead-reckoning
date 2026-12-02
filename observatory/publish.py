@@ -42,6 +42,7 @@ from .evaluation import build_leaderboard
 from .features import FEATURE_VERSION
 from .governance import (
     ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
+    ARTIFACT_LICENSED_OBSERVATIONS,
     ARTIFACT_OPERATIONAL_METADATA,
     ARTIFACT_ORIGINAL_RESEARCH,
     ARTIFACT_RESTRICTED_DERIVATIVES,
@@ -66,6 +67,11 @@ from .models import (
 from .store import utc
 
 PUBLICATION_SCHEMA_VERSION = "public-bundle/v1.0"
+# The licensed research edition is a separate artifact with its own schema id.
+PUBLIC_EDITION_SCHEMA_VERSION = "public-edition/v1.0"
+VALID_PUBLICATION_SCHEMAS = frozenset(
+    {PUBLICATION_SCHEMA_VERSION, PUBLIC_EDITION_SCHEMA_VERSION}
+)
 PRIVATE_PREVIEW_SCHEMA_VERSION = "private-preview/v1.0"
 METHODOLOGY_VERSION = "observatory/v2.0"
 
@@ -115,6 +121,33 @@ FORBIDDEN_PUBLIC_KEYS = frozenset(
 
 _BASE58_ENTITY_RE = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
 
+# --- Narrowly scoped public aggregate-research permission (Phase 4.2) ---------
+# Authorization basis: the owner's approved interpretation of CoinGecko support
+# ticket #26850 plus the hackathon Analyst entitlement. It is NOT an explicit
+# written approval of every use, and every artifact must say so.
+OWNER_INTERPRETATION_GRANT = (
+    "coingecko-support-ticket-26850-owner-approved-interpretation"
+)
+PUBLIC_AGGREGATE_SCOPE = "dated_attributed_aggregate_research"
+PUBLIC_AGGREGATE_AUTHORITY = "owner_approved_interpretation"
+# Only these panels may carry the restricted-derivatives class in public.
+PUBLIC_RESTRICTED_PANELS = frozenset(
+    {
+        "licensed_research",
+        "lifecycle_atlas",
+        "daily_reckoning",
+        "observatory",
+    }
+)
+_MUST_STAY_CLOSED = (
+    "raw_data_redistribution",
+    "llm_training_on_licensed_observations",
+    "external_ai_transfer_of_licensed_evidence",
+    "permanent_blockchain_commitment_of_licensed_data",
+    "live_ai_inference_spending",
+    "mainnet_transaction_expenditure",
+)
+
 
 class PublicationAuthorizationError(PermissionError):
     """Raised when an artifact fails closed at the public publication boundary."""
@@ -134,6 +167,91 @@ def _walk_keys(obj: Any, path: str = "$") -> list[tuple[str, str]]:
         for idx, item in enumerate(obj):
             found.extend(_walk_keys(item, f"{path}[{idx}]"))
     return found
+
+
+def _validate_public_aggregate_research(
+    artifact: dict[str, Any], auth: dict[str, Any], panels: dict[str, Any]
+) -> None:
+    """Enforce the narrow permission for original, dated, attributed aggregate research.
+
+    Authorization basis: the owner-approved interpretation of ticket #26850. This is
+    deliberately stricter than a general grant: fixed scope, mandatory honest
+    authority record, aggregate-only panels, an explicit panel allow-list, and a
+    hard ban on entity-level identifiers and raw payloads. Everything else that the
+    Phase 4 audit closed stays closed.
+    """
+    if auth.get("grant_reference") != OWNER_INTERPRETATION_GRANT:
+        raise PublicationAuthorizationError(
+            "Mixed-source or restricted publication requires the recorded ticket #26850 "
+            "owner interpretation before live_authorized publication"
+        )
+    if auth.get("authority_source") != PUBLIC_AGGREGATE_AUTHORITY:
+        raise PublicationAuthorizationError(
+            "Restricted publication must record the owner-approved interpretation as its basis"
+        )
+    if auth.get("scope") != PUBLIC_AGGREGATE_SCOPE:
+        raise PublicationAuthorizationError(
+            f"Restricted publication scope must be {PUBLIC_AGGREGATE_SCOPE}"
+        )
+    # The basis is an interpretation, not written approval of every use.
+    if auth.get("explicit_written_approval_claimed") is not False:
+        raise PublicationAuthorizationError(
+            "Restricted publication must not claim explicit written approval"
+        )
+    if artifact.get("presentation_mode") == "synthetic_demo":
+        raise PublicationAuthorizationError(
+            "Restricted publication cannot be presented as a synthetic demo"
+        )
+    restricted_panels = [
+        name
+        for name, panel in panels.items()
+        if isinstance(panel, dict)
+        and panel.get("evidence_classification") == ARTIFACT_RESTRICTED_DERIVATIVES
+    ]
+    if not restricted_panels:
+        raise PublicationAuthorizationError(
+            "Restricted publication must declare its restricted aggregate panel"
+        )
+    for name in restricted_panels:
+        panel = panels[name]
+        if name not in PUBLIC_RESTRICTED_PANELS:
+            raise PublicationAuthorizationError(
+                f"Panel {name} is not authorized for restricted public aggregates"
+            )
+        if panel.get("aggregate_only") is not True:
+            raise PublicationAuthorizationError(
+                f"Panel {name} must declare aggregate_only == True"
+            )
+        if not str(panel.get("attribution") or "").strip():
+            raise PublicationAuthorizationError(
+                f"Panel {name} must carry CoinGecko attribution"
+            )
+        serialized = json.dumps(panel)
+        for forbidden in ("raw_payload", "raw_json", "raw_body", "observations_raw"):
+            if forbidden in serialized:
+                raise PublicationAuthorizationError(
+                    f"Panel {name} contains raw licensed payload key {forbidden}"
+                )
+        entity = _BASE58_ENTITY_RE.search(serialized)
+        if entity:
+            raise PublicationAuthorizationError(
+                f"Panel {name} contains an entity identifier: {entity.group(0)[:8]}…"
+            )
+    # Preserved restrictions must be recorded as still closed.
+    licensing_block = artifact.get("licensing") or {}
+    recorded = licensing_block.get("preserved_restrictions")
+    if isinstance(recorded, dict):
+        for key in _MUST_STAY_CLOSED:
+            if recorded.get(key) is True:
+                raise PublicationAuthorizationError(
+                    f"Preserved restriction {key} cannot be released by this permission"
+                )
+    elif isinstance(recorded, list):
+        missing = [k for k in _MUST_STAY_CLOSED if k not in recorded]
+        if missing:
+            raise PublicationAuthorizationError(
+                f"Restricted publication must record preserved restrictions: {missing[:2]}"
+            )
 
 
 def validate_public_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
@@ -157,7 +275,7 @@ def validate_public_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
             f"Missing required publication metadata fields: {missing}"
         )
 
-    if artifact["schema_version"] != PUBLICATION_SCHEMA_VERSION:
+    if artifact["schema_version"] not in VALID_PUBLICATION_SCHEMAS:
         raise PublicationAuthorizationError(
             f"Unsupported publication schema_version: {artifact['schema_version']}"
         )
@@ -185,31 +303,55 @@ def validate_public_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
         ARTIFACT_OPERATIONAL_METADATA,
         ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
     }
-    if cls not in allowed:
-        raise PublicationAuthorizationError(
-            "Restricted class requires independently approved grant_reference"
-        )
     sources = artifact.get("source_tiers")
-    if (
-        artifact.get("provenance_tier") not in allowed
-        or not isinstance(sources, list)
-        or not sources
-        or any(t not in allowed for t in sources)
-    ):
-        raise PublicationAuthorizationError(
-            "Mixed-source or unknown provenance lacks approval"
-        )
-    demo = mode == "synthetic_demo"
-    if demo != (artifact.get("synthetic") is True):
-        raise PublicationAuthorizationError("Inconsistent synthetic mode")
     panels = artifact.get("panels")
     if not isinstance(panels, dict):
         raise PublicationAuthorizationError("Invalid panels")
-    for name, panel in panels.items():
+
+    restricted_used = (
+        cls == ARTIFACT_RESTRICTED_DERIVATIVES
+        or (isinstance(sources, list) and ARTIFACT_RESTRICTED_DERIVATIVES in sources)
+        or any(
+            isinstance(p, dict)
+            and p.get("evidence_classification") == ARTIFACT_RESTRICTED_DERIVATIVES
+            for p in panels.values()
+        )
+    )
+    if cls == ARTIFACT_LICENSED_OBSERVATIONS:
+        raise PublicationAuthorizationError(
+            "Raw licensed observations are never published, with or without a grant_reference"
+        )
+    if not restricted_used:
+        if cls not in allowed:
+            raise PublicationAuthorizationError(
+                "Restricted class requires independently approved grant_reference"
+            )
         if (
-            not isinstance(panel, dict)
-            or panel.get("evidence_classification") not in allowed
+            artifact.get("provenance_tier") not in allowed
+            or not isinstance(sources, list)
+            or not sources
+            or any(t not in allowed for t in sources)
         ):
+            raise PublicationAuthorizationError(
+                "Mixed-source or unknown provenance lacks approval"
+            )
+    else:
+        _validate_public_aggregate_research(artifact, auth, panels)
+
+    demo = mode == "synthetic_demo"
+    if demo != (artifact.get("synthetic") is True):
+        raise PublicationAuthorizationError("Inconsistent synthetic mode")
+    for name, panel in panels.items():
+        pcls = panel.get("evidence_classification") if isinstance(panel, dict) else None
+        # A restricted aggregate panel is acceptable only when the narrow
+        # permission above already validated it (aggregate-only, allow-listed,
+        # attributed, no entity identifiers, no raw payloads).
+        restricted_ok = (
+            restricted_used
+            and pcls == ARTIFACT_RESTRICTED_DERIVATIVES
+            and name in PUBLIC_RESTRICTED_PANELS
+        )
+        if not isinstance(panel, dict) or (pcls not in allowed and not restricted_ok):
             raise PublicationAuthorizationError(
                 f"Panel {name} lacks live_authorized source approval"
             )
@@ -438,6 +580,7 @@ def _licensed_research_panels(research: dict[str, Any]) -> dict[str, Any]:
     return {
         "presentation_mode": "live_authorized",
         "evidence_classification": ARTIFACT_RESTRICTED_DERIVATIVES,
+        "aggregate_only": True,
         "licensing_authorization": authorization,
         "observation_period": {
             "start_utc": (artifact.get("observation_period") or {}).get("start_utc"),
@@ -593,11 +736,14 @@ def _activate_licensed_research(
     bundle["publication_authorization"] = publication_authorization()
     bundle["licensing"] = {
         "determination_ticket": "26850",
-        "publication_scope": "dated_attributed_aggregate_research",
+        "publication_scope": PUBLIC_AGGREGATE_SCOPE,
+        "authority_source": PUBLIC_AGGREGATE_AUTHORITY,
+        "explicit_written_approval_claimed": False,
         "raw_data_redistribution": False,
         "llm_training": False,
         "external_ai_transfer": False,
         "permanent_onchain_commitment": False,
+        "preserved_restrictions": sorted(PRESERVED_RESTRICTIONS),
     }
     panels = bundle["panels"]
     panels["licensed_research"] = panel
@@ -626,6 +772,8 @@ def _activate_licensed_research(
         {
             "presentation_mode": "live_authorized",
             "evidence_classification": ARTIFACT_RESTRICTED_DERIVATIVES,
+            "aggregate_only": True,
+            "attribution": panel["attribution"],
             "sample_size": panel["sample_size"],
             "survival_curves": {"all": survival.get("primary") or {}, "by_stratum": {}},
             "age_conditioned": [],

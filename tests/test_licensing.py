@@ -36,11 +36,11 @@ from observatory.forecast import HORIZONS, retention_resolvability
 from observatory.governance import ARTIFACT_RESTRICTED_DERIVATIVES
 from observatory.licensing import EntitlementExpired
 from observatory.publish import (
-    PublicationAuthorizationError,
     build_licensed_edition,
     build_licensed_preview,
     generate_live_public_bundle,
     validate_private_preview_artifact,
+    validate_public_artifact,
     write_private_preview,
 )
 from observatory.research import (
@@ -460,39 +460,110 @@ def test_publication_stays_fail_closed_then_publishes_authorized_aggregates(
         in closed["publication_authorization"]["coingecko_licensing_notice"]
     )
 
-    # Gate open: the licensed aggregates ARE built, but the Phase 4 public
-    # boundary still refuses every restricted class (no written approval was
-    # obtained, only the owner interpretation), so nothing licensed can reach the
-    # public bucket.  This is the integrated Phase 4.1 policy: public stays
-    # fail-closed, and the aggregates live in the private preview boundary.
+    # Gate open: the owner-approved interpretation now permits *limited* public
+    # aggregate research. The narrow permission is what makes this pass, and the
+    # artifact must record the real basis of authorization.
     monkeypatch.setenv("DR_LICENSED_PUBLICATION_ENABLED", "1")
-    with pytest.raises(PublicationAuthorizationError):
-        generate_live_public_bundle(
-            ingest_diag=None, forecast_diag=None, licensed_research=research
-        )
+    live = generate_live_public_bundle(
+        ingest_diag=None, forecast_diag=None, licensed_research=research
+    )
+    validate_public_artifact(live)
 
-    preview = build_licensed_preview(research, now=NOW)
-    assert preview["access_scope"] == "private_preview"
-    assert preview["public_boundary"] == "blocked"
-    assert preview["licensing"]["raw_data_included"] is False
-
-    panel = preview["panels"]["licensed_research"]
+    panel = live["panels"]["licensed_research"]
     assert panel["presentation_mode"] == "live_authorized"
     assert panel["evidence_classification"] == ARTIFACT_RESTRICTED_DERIVATIVES
+    assert panel["aggregate_only"] is True
     assert panel["attribution"].startswith("Data by Coingecko API")
     assert panel["forecast_evaluation"]
 
-    assert preview["mixed_source_contributed"] is False
-    assert preview["licensing"]["grant_reference"] == (
-        licensing.OWNER_INTERPRETATION_REFERENCE
-    )
+    assert live["mixed_source_contributed"] is True
+    assert ARTIFACT_RESTRICTED_DERIVATIVES in live["source_tiers"]
+    auth = live["publication_authorization"]
+    assert auth["grant_reference"] == licensing.OWNER_INTERPRETATION_REFERENCE
+    assert auth["scope"] == "dated_attributed_aggregate_research"
+    assert auth["authority_source"] == "owner_approved_interpretation"
+    # Honest record: this is an interpretation, not written approval of every use.
+    assert auth["explicit_written_approval_claimed"] is False
 
     # No raw payloads, no credentials, no per-entity identifiers may appear.
-    serialized = json.dumps(preview)
+    serialized = json.dumps(live)
     assert "raw_payload" not in serialized
     assert "raw_json" not in serialized
     assert "TestPool" not in serialized
     assert not re.search(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b", json.dumps(panel))
+
+    # The private preview boundary is unchanged and still available.
+    preview = build_licensed_preview(research, now=NOW)
+    assert preview["access_scope"] == "private_preview"
+    assert preview["public_boundary"] == "blocked"
+    assert preview["licensing"]["raw_data_included"] is False
+    assert preview["panels"]["licensed_research"]["forecast_evaluation"]
+
+
+def test_narrow_public_permission_still_fails_closed_on_abuse(
+    gates, tmp_path, monkeypatch
+):
+    """The Phase 4.2 permission is narrow: every escalation must still be refused."""
+    store = _seed_store(tmp_path / "station.sqlite", pools=20, hours=24)
+    research = run_licensed_research(store, now=NOW, config=_research_config())
+    monkeypatch.setenv("DR_LICENSED_PUBLICATION_ENABLED", "1")
+    live = generate_live_public_bundle(
+        ingest_diag=None, forecast_diag=None, licensed_research=research
+    )
+
+    # 1. A different (self-issued) grant reference is not accepted.
+    wrong_grant = json.loads(json.dumps(live))
+    wrong_grant["publication_authorization"]["grant_reference"] = "self-issued"
+    with pytest.raises(PermissionError, match="owner interpretation"):
+        validate_public_artifact(wrong_grant)
+
+    # 2. Claiming explicit written approval is a misrepresentation -> refuse.
+    overclaim = json.loads(json.dumps(live))
+    overclaim["publication_authorization"]["explicit_written_approval_claimed"] = True
+    with pytest.raises(PermissionError, match="written approval"):
+        validate_public_artifact(overclaim)
+
+    # 3. Any other scope is refused.
+    wrong_scope = json.loads(json.dumps(live))
+    wrong_scope["publication_authorization"]["scope"] = "bulk_redistribution"
+    with pytest.raises(PermissionError, match="scope"):
+        validate_public_artifact(wrong_scope)
+
+    # 4. A restricted panel must declare aggregate_only.
+    not_aggregate = json.loads(json.dumps(live))
+    not_aggregate["panels"]["licensed_research"]["aggregate_only"] = False
+    with pytest.raises(PermissionError, match="aggregate_only"):
+        validate_public_artifact(not_aggregate)
+
+    # 5. Entity-level licensed records inside the panel are refused.
+    leaky = json.loads(json.dumps(live))
+    leaky["panels"]["licensed_research"]["population"]["example_pool"] = (
+        "So11111111111111111111111111111111111111112"
+    )
+    with pytest.raises(PermissionError, match="entity identifier"):
+        validate_public_artifact(leaky)
+
+    # 6. Raw payload keys inside the panel are refused.
+    raw = json.loads(json.dumps(live))
+    raw["panels"]["licensed_research"]["raw_payload"] = []
+    with pytest.raises(PermissionError, match="raw_payload"):
+        validate_public_artifact(raw)
+
+    # 7. Raw licensed observations are never publishable, grant or not.
+    raw_observations = json.loads(json.dumps(live))
+    raw_observations["evidence_classification"] = "licensed_observations"
+    with pytest.raises(PermissionError, match="grant_reference"):
+        validate_public_artifact(raw_observations)
+
+    # 8. Releasing a preserved restriction through this permission is refused.
+    released = json.loads(json.dumps(live))
+    released["licensing"]["preserved_restrictions"] = [
+        k
+        for k in released["licensing"]["preserved_restrictions"]
+        if k != "external_ai_transfer_of_licensed_evidence"
+    ]
+    with pytest.raises(PermissionError, match="preserved restrictions"):
+        validate_public_artifact(released)
 
 
 def test_licensed_edition_requires_an_open_publication_gate(

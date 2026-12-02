@@ -19,7 +19,10 @@ import {
 import { type Env, runTick } from "../src/index.ts";
 import {
   ATTRIBUTION,
+  PUBLIC_EDITION_KEY,
+  PUBLIC_EDITION_MANIFEST_KEY,
   RESEARCH_WRITER,
+  buildPublicEdition,
   acquireWriterLease,
   assertPrivatePrefix,
   publishLicensedResearch,
@@ -422,13 +425,15 @@ describe("worker configuration keeps activation closed by default", () => {
     return JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
   }
 
-  it("activates only archival and private research, and preserves credit ceilings", () => {
+  it("activates archival, research and the narrow publication permission", () => {
     const config = loadConfig();
     const vars = config.vars as Record<string, string>;
     assert.equal(vars.DR_R2_ARCHIVE_ENABLED, "1");
     assert.equal(vars.DR_HISTORICAL_ARCHIVE_ENABLED, "1");
     assert.equal(vars.DR_LICENSED_RESEARCH_ENABLED, "1");
-    assert.equal(vars.DR_LICENSED_PUBLICATION_ENABLED, "0");
+    // Phase 4.2: narrowly scoped public aggregate research is enabled under the
+    // recorded owner interpretation of ticket #26850.
+    assert.equal(vars.DR_LICENSED_PUBLICATION_ENABLED, "1");
     // Retention defaults unchanged: D1 stays the 6h/24h operational store.
     assert.equal(vars.DR_RAW_HOURS, "6");
     assert.equal(vars.DR_DATA_HOURS, "24");
@@ -438,25 +443,25 @@ describe("worker configuration keeps activation closed by default", () => {
     assert.equal(vars.DR_MAX_MONITORED_POOLS, "100");
   });
 
-  it("binds only the dedicated private archive bucket and keeps publication closed", () => {
+  it("binds the private archive plus the public bucket, and nothing else", () => {
     const config = loadConfig();
     const buckets = (config.r2_buckets ?? []) as { binding: string; bucket_name: string }[];
     assert.deepEqual(
       buckets.map((b) => b.binding),
-      ["ARCHIVE_R2"],
+      ["ARCHIVE_R2", "PUBLICATION_R2"],
     );
     assert.deepEqual(
       buckets.map((b) => b.bucket_name),
-      ["dead-reckoning-licensed-archive"],
+      ["dead-reckoning-licensed-archive", "dead-reckoning-publication"],
     );
     const vars = (config.vars ?? {}) as Record<string, string>;
     assert.equal(vars.DR_HISTORICAL_ARCHIVE_ENABLED, "1");
     assert.equal(vars.DR_R2_ARCHIVE_ENABLED, "1");
     assert.equal(vars.DR_LICENSED_RESEARCH_ENABLED, "1");
-    // Public licensed publication stays closed: no written approval was obtained.
-    assert.equal(vars.DR_LICENSED_PUBLICATION_ENABLED, "0");
-    // The public publication bucket is never bound by the ingestion Worker.
-    assert.ok(!buckets.some((b) => b.bucket_name === "dead-reckoning-publication"));
+    // Only the aggregate edition may be written to the public bucket; the raw
+    // observations, AI transfer and onchain gates remain closed.
+    assert.equal(vars.DR_LICENSED_PUBLICATION_ENABLED, "1");
+    assert.equal(buckets.length, 2);
   });
 });
 
@@ -712,5 +717,95 @@ describe("autonomous licensed research preview (Phase 4.1)", () => {
 
     const ok = await publishLicensedResearch({ db, bucket, env, now: NOW + 1 });
     assert.equal(ok.ran, true);
+  });
+});
+
+
+describe("public aggregate edition (Phase 4.2)", () => {
+  const SAFE = "TestPool".padEnd(32, "z");
+
+  function seed(adapter: ReturnType<typeof createTestD1>["adapter"]) {
+    for (let i = 0; i < 24; i++) {
+      const pool = `${SAFE.slice(0, 28)}${String(i).padStart(4, "0")}`;
+      const base = `${SAFE.slice(0, 28)}${String(i % 6).padStart(4, "0")}`;
+      adapter.exec(
+        `INSERT OR REPLACE INTO pools (pool,base,quote,dex,created,first_seen,stratum,frame,selected,eligible_n,pilot)
+         VALUES ('${pool}','${base}','q','pumpswap',${NOW - 400000},${NOW - 16 * 900},'s',1,1,3,0);`,
+      );
+      for (let w = 0; w < 16; w++) {
+        const slot = NOW - (16 - w) * 900;
+        adapter.exec(
+          `INSERT OR REPLACE INTO observations (slot,pool,source,provider,received,request,schema_version,liquidity,price,volume_h1,buys_h1,sells_h1)
+           VALUES (${slot},'${pool}','snapshot','pro',${slot + 5},1,1,${i % 4 === 0 ? 400 : 25000},1.5,20,${i % 4 === 0 ? 0 : 2},1);`,
+        );
+      }
+    }
+  }
+
+  it("writes a dated, attributed, aggregate-only edition beside the independent artifact", async () => {
+    const { db, adapter } = makeDb();
+    seed(adapter);
+    const privateBucket = fakeBucket();
+    const publicBucket = fakeBucket();
+    const env = enabledEnv();
+    await archiveTick(db, privateBucket, env, NOW);
+
+    const result = await publishLicensedResearch({
+      db,
+      bucket: privateBucket,
+      publicBucket,
+      env,
+      now: NOW,
+    });
+    assert.equal(result.ran, true);
+    assert.deepEqual(result.public_edition, {
+      key: PUBLIC_EDITION_KEY,
+      sha256: result.public_edition?.sha256,
+    });
+
+    const edition = JSON.parse(publicBucket.objects.get(PUBLIC_EDITION_KEY)!);
+    assert.equal(edition.evidence_classification, "restricted_derivatives");
+    assert.equal(edition.publication_authorization.grant_reference, OWNER_INTERPRETATION_REFERENCE);
+    assert.equal(edition.publication_authorization.authority_source, "owner_approved_interpretation");
+    assert.equal(edition.publication_authorization.explicit_written_approval_claimed, false);
+    assert.equal(edition.publication_authorization.scope, "dated_attributed_aggregate_research");
+    assert.equal(edition.panels.licensed_research.aggregate_only, true);
+    assert.match(edition.attribution, /Coingecko/);
+    assert.ok(edition.panels.licensed_research.lifecycle_distribution.stable >= 1);
+    assert.ok(edition.panels.licensed_research.cohorts.length >= 1);
+    assert.ok(edition.panels.licensed_research.dex_concentration.pumpswap.pools_discovered >= 24);
+
+    // Aggregates only: nothing identifying may appear, and raw data is never written.
+    const serialized = publicBucket.objects.get(PUBLIC_EDITION_KEY)!;
+    assert.doesNotMatch(serialized, /TestPool/);
+    assert.doesNotMatch(serialized, /raw_payload|raw_json/);
+
+    const manifest = JSON.parse(publicBucket.objects.get(PUBLIC_EDITION_MANIFEST_KEY)!);
+    assert.equal(manifest.sha256, result.public_edition?.sha256);
+    assert.equal(manifest.evidence_classification, "restricted_derivatives");
+
+    // The public bucket receives ONLY the edition keys, never archive chunks.
+    for (const key of publicBucket.objects.keys()) {
+      assert.ok(key.startsWith("publication/licensed-"), `unexpected public key ${key}`);
+    }
+  });
+
+  it("writes no public edition while the publication gate is closed", async () => {
+    const { db, adapter } = makeDb();
+    seed(adapter);
+    const privateBucket = fakeBucket();
+    const publicBucket = fakeBucket();
+    const env = enabledEnv({ DR_LICENSED_PUBLICATION_ENABLED: "0" });
+    await archiveTick(db, privateBucket, env, NOW);
+    const result = await publishLicensedResearch({
+      db,
+      bucket: privateBucket,
+      publicBucket,
+      env,
+      now: NOW,
+    });
+    assert.equal(result.ran, true);
+    assert.equal(result.public_edition ?? null, null);
+    assert.equal(publicBucket.objects.size, 0);
   });
 });

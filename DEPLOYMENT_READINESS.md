@@ -1,7 +1,7 @@
-# Deployment readiness · Phase 4.1
+# Deployment readiness · Phase 4.2
 
-Updated 2026-12-02 21:00 UTC after the licensing integration, the archive/research activation and the
-release-blocker work. Full evidence: [PHASE_4_1_REPORT.md](PHASE_4_1_REPORT.md).
+Updated 2026-12-02 22:30 UTC. **Public launch complete**: <https://deadreckoning.elasticbanana.com>.
+Full evidence: [PHASE_4_2_REPORT.md](PHASE_4_2_REPORT.md) and [PHASE_4_1_REPORT.md](PHASE_4_1_REPORT.md).
 
 | Decision | Status | Basis and release condition |
 |---|---|---|
@@ -10,8 +10,8 @@ release-blocker work. Full evidence: [PHASE_4_1_REPORT.md](PHASE_4_1_REPORT.md).
 | Statistical research | **Limited to descriptive evidence** | Licensed research runs autonomously on the ingestion Worker cron and writes a private preview (2,040 pools, 63 monitored, 62 base mints, 22.75h archived). No fitted model is deployed and no skill claim is made. Population life expectancy, calibration and predictive-skill claims remain withheld. |
 | Prospective forecasting | **Experimental, v2 cohort started** | First genuine v2 round `indep-1796241600-1h` issued at 20:00 UTC with 60 cases, 6 unit-based abstentions and a verified 60-leaf Devnet root. First 1h settlement is due on the 21:15 tick (origin + 1h + 20-min margin); until then the v2 cohort is empty by design. |
 | Blockchain attestations | **Conditional, Devnet only** | 16 commitments, 15 verified; the historical missed-deadline batch is preserved. Public receipts now publish the on-chain memo fields, explorer link and a reproducible verification command, but never per-forecast reveal material. |
-| Public deployment | **Hold** | `dead-reckoning-web` is not deployed and `deadreckoning.elasticbanana.com` has no DNS. Read-only artifact access is now enforced by infrastructure (no R2 binding at all), artifact freshness/consistency is enforced on both write and read, and the 390px mobile overflow is fixed — all verified locally under `workerd`, none of it public yet. |
-| Hackathon submission | **Hold** | Eligibility still depends on a public app/demo and a ≤3-minute video, plus the licensed-publication question. CoinGecko-derived research is private-only, so the judging risk recorded in the Phase 4 audit is unchanged. Deadline 15 December 2026, 23:59 UTC. |
+| Public deployment | **Live** | `dead-reckoning-web` version `2763bec1` serves all six routes at `deadreckoning.elasticbanana.com` (DNS + TLS active). Artifacts are read over HTTPS from `deadreckoning-artifacts.elasticbanana.com`; r2.dev is disabled; the Worker holds no R2 binding. 28 browser checks across two engines and two widths: 0 px overflow, 0 console errors. |
+| Hackathon submission | **Ready except the video** | The public app, live CoinGecko-derived research, receipts and attribution are all in place. Remaining: record the ≤3-minute demo video and submit before 15 December 2026, 23:59 UTC. |
 
 The Analytics, Data & Media track requires a core CoinGecko API use, meaningful Solana integration and a working build. README setup, an example environment, two to four visuals, attribution and a public repo are requested. First main commit is dated 1 December 2026 at 19:41 UTC. The private multi-DEX ingestion is genuine. The audited public evidence feed uses independent PumpSwap data, while CoinGecko-derived public research panels are gated. This creates a material judging risk even when backend API calls succeed. The branch name or a passing test cannot determine rights or eligibility. Deadline supplied by the organizer is 15 December 2026 at 23:59 UTC. [Official track criteria and submission items](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data)
 

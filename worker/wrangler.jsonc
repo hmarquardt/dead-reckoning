@@ -21,7 +21,10 @@
   // Private licensed archive bucket (provisioned 2026-12-02T19:57:44Z).
   // Create/verify with: wrangler r2 bucket list | grep dead-reckoning-licensed-archive
   "r2_buckets": [
-    { "binding": "ARCHIVE_R2", "bucket_name": "dead-reckoning-licensed-archive" }
+    { "binding": "ARCHIVE_R2", "bucket_name": "dead-reckoning-licensed-archive" },
+    // Public publication bucket: receives ONLY the sanitized aggregate edition
+    // (publication/licensed-edition.json) and its manifest.
+    { "binding": "PUBLICATION_R2", "bucket_name": "dead-reckoning-publication" }
   ],
   "vars": {
     "DR_PROVIDER": "auto",
@@ -40,7 +43,7 @@
     // determination claims no explicit written approval (see PHASE_4_1_REPORT.md).
     "DR_HISTORICAL_ARCHIVE_ENABLED": "1",
     "DR_LICENSED_RESEARCH_ENABLED": "1",
-    "DR_LICENSED_PUBLICATION_ENABLED": "0",
+    "DR_LICENSED_PUBLICATION_ENABLED": "1",
     // Archival cadence/bounds (inert while DR_R2_ARCHIVE_ENABLED=0).
     "DR_ARCHIVE_MIN_AGE_HOURS": "1",
     "DR_ARCHIVE_CHUNK_ROWS": "2000",

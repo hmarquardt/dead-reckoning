@@ -51,8 +51,10 @@ import {
 
 export interface Env extends ApiEnv, ArchiveEnv {
   DB: D1Database;
-  /** Private licensed archive bucket; unbound until the R2 bucket is provisioned. */
+  /** Private licensed archive bucket. */
   ARCHIVE_R2?: ArchiveBucket;
+  /** Public publication bucket: receives ONLY the sanitized aggregate edition. */
+  PUBLICATION_R2?: ArchiveBucket;
   DR_DAILY_CREDITS?: string;
   DR_MONTHLY_CREDITS?: string;
   DR_PER_MINUTE?: string;
@@ -196,6 +198,7 @@ export async function runTick(
       const research = await publishLicensedResearch({
         db: env.DB,
         bucket: env.ARCHIVE_R2,
+        publicBucket: env.PUBLICATION_R2,
         env,
         now,
       });
@@ -445,6 +448,7 @@ export async function handleFetch(
       const result = await publishLicensedResearch({
         db: env.DB,
         bucket: env.ARCHIVE_R2,
+        publicBucket: env.PUBLICATION_R2,
         env,
         now,
       });

@@ -3,8 +3,10 @@
   "name": "dead-reckoning-web",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-29",
-  // Public custom domain route (deadreckoning.elasticbanana.com) intentionally NOT attached
-  // until Phase 3 review and deployment authorization.
+  // Public custom domain (Phase 4.2 launch). Cloudflare provisions DNS + TLS.
+  "routes": [
+    { "pattern": "deadreckoning.elasticbanana.com", "custom_domain": true }
+  ],
   "workers_dev": true,
   "observability": {
     "enabled": true
@@ -22,7 +24,8 @@
   // bindings to the private ingestion or forecasting D1 databases.
   "vars": {
     "CANONICAL_ORIGIN": "https://deadreckoning.elasticbanana.com",
-    "PUBLICATION_ORIGIN": "https://pub-2cb8350ffbb44476b0b3606a9e1c1a67.r2.dev",
+    // Custom hostname on the publication bucket (no r2.dev in production).
+    "PUBLICATION_ORIGIN": "https://deadreckoning-artifacts.elasticbanana.com",
     // Fail closed if the published artifact is older than three hourly refreshes.
     "PUBLICATION_MAX_AGE_S": "10800",
     "PUBLIC_ANALYTICS_BEACON_TOKEN": ""

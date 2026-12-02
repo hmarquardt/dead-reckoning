@@ -259,9 +259,11 @@ def publication_authorization(now: float | None = None) -> dict[str, object]:
         "scope": "dated_attributed_aggregate_research",
         "grant_reference": OWNER_INTERPRETATION_REFERENCE,
         "coingecko_licensing_status": "ticket_26850_owner_interpretation",
-        "authority_source": (
-            "written_determination_ticket_26850_plus_owner_interpretation"
-        ),
+        # Accurate basis of record: the owner's good-faith interpretation of the
+        # applicable research terms. This is deliberately NOT recorded as explicit
+        # written approval of every use.
+        "authority_source": "owner_approved_interpretation",
+        "explicit_written_approval_claimed": False,
         "preserved_restrictions": sorted(PRESERVED_RESTRICTIONS),
     }
 

@@ -29,6 +29,7 @@ import {
 } from "../src/monitor.ts";
 import { base58Encode } from "../src/pumpswap.ts";
 import {
+  PUBLICATION_SCHEMA_VERSION,
   buildIndependentPublicArtifact,
   parseMemoPayload,
   publishPublicArtifact,
@@ -190,20 +191,111 @@ test("publication artifact is independent-only, validates, and writes to the pri
   }
 });
 
-test("publication refuses licensed or mixed-source artifacts without a written grant", () => {
+test("publication refuses raw licensed data and restricted classes without the owner grant", () => {
   const artifact = buildIndependentPublicArtifact(makeSnapshot());
   const licensed = structuredClone(artifact) as unknown as Record<string, unknown>;
   licensed.evidence_classification = "licensed_observations";
-  assert.throws(() => validatePublicArtifact(licensed), /publication_restricted_without_grant/);
+  assert.throws(
+    () => validatePublicArtifact(licensed),
+    /publication_raw_licensed_observations/,
+  );
 
   const mixed = structuredClone(artifact) as unknown as Record<string, unknown>;
   mixed.mixed_source_contributed = true;
   mixed.source_tiers = ["independently_sourced_evidence", "restricted_derivatives"];
-  assert.throws(() => validatePublicArtifact(mixed), /publication_mixed_source_without_grant/);
+  assert.throws(() => validatePublicArtifact(mixed), /publication_restricted_without_grant/);
 
   const unapproved = structuredClone(artifact) as unknown as Record<string, unknown>;
   (unapproved.publication_authorization as Record<string, unknown>).approved = false;
   assert.throws(() => validatePublicArtifact(unapproved), /publication_not_approved/);
+});
+
+
+function makeRestrictedEdition() {
+  const grant = "coingecko-support-ticket-26850-owner-approved-interpretation";
+  return {
+    schema_version: PUBLICATION_SCHEMA_VERSION,
+    artifact_id: "licensed-edition-2026-12-02",
+    edition_date_utc: "2026-12-02",
+    provenance_tier: "licensed_derived_aggregates",
+    evidence_classification: "restricted_derivatives",
+    source_tiers: ["restricted_derivatives"],
+    mixed_source_contributed: false,
+    presentation_mode: "live_authorized",
+    generated_at_utc: "2026-12-02T21:00:00Z",
+    methodology_version: "observatory/v2.1",
+    publication_authorization: {
+      approved: true,
+      scope: "dated_attributed_aggregate_research",
+      grant_reference: grant,
+      authority_source: "owner_approved_interpretation",
+      explicit_written_approval_claimed: false,
+    },
+    licensing: {
+      preserved_restrictions: [
+        "raw_data_redistribution",
+        "llm_training_on_licensed_observations",
+        "external_ai_transfer_of_licensed_evidence",
+        "permanent_blockchain_commitment_of_licensed_data",
+        "live_ai_inference_spending",
+        "mainnet_transaction_expenditure",
+      ],
+    },
+    panels: {
+      licensed_research: {
+        presentation_mode: "live_authorized",
+        evidence_classification: "restricted_derivatives",
+        aggregate_only: true,
+        attribution: "Data by Coingecko API - On-chain data provided by GeckoTerminal",
+        population: { monitored_pools: 63, distinct_base_mints: 62 },
+      },
+    },
+  } as unknown as Record<string, unknown>;
+}
+
+
+test("the narrow public aggregate permission accepts only the recorded owner interpretation", () => {
+  const edition = makeRestrictedEdition();
+  assert.equal(validatePublicArtifact(edition).artifact_id, "licensed-edition-2026-12-02");
+
+  const selfIssued = structuredClone(edition);
+  (selfIssued.publication_authorization as Record<string, unknown>).grant_reference = "self";
+  assert.throws(() => validatePublicArtifact(selfIssued), /publication_restricted_without_grant/);
+
+  const overclaim = structuredClone(edition);
+  (overclaim.publication_authorization as Record<string, unknown>).explicit_written_approval_claimed = true;
+  assert.throws(
+    () => validatePublicArtifact(overclaim),
+    /publication_restricted_overclaims_written_approval/,
+  );
+
+  const wrongScope = structuredClone(edition);
+  (wrongScope.publication_authorization as Record<string, unknown>).scope = "bulk_export";
+  assert.throws(() => validatePublicArtifact(wrongScope), /publication_restricted_scope_invalid/);
+
+  const notAggregate = structuredClone(edition);
+  (notAggregate.panels as Record<string, Record<string, unknown>>).licensed_research.aggregate_only = false;
+  assert.throws(
+    () => validatePublicArtifact(notAggregate),
+    /publication_restricted_panel_not_aggregate/,
+  );
+
+  const entity = structuredClone(edition);
+  (entity.panels as Record<string, Record<string, unknown>>).licensed_research.example_pool =
+    "So11111111111111111111111111111111111111112";
+  assert.throws(
+    () => validatePublicArtifact(entity),
+    /publication_restricted_panel_entity_identifier/,
+  );
+
+  const released = structuredClone(edition);
+  (released.licensing as Record<string, unknown>).preserved_restrictions = [
+    "raw_data_redistribution",
+  ];
+  assert.throws(
+    () => validatePublicArtifact(released),
+    /publication_preserved_restriction_missing/,
+  );
 });
 
 

@@ -25,6 +25,7 @@ import {
   PRESERVED_RESTRICTIONS,
   authorizedRetentionHours,
   isEntitlementActive,
+  publicationEnabled,
   researchEnabled,
 } from "./licensing.ts";
 
@@ -392,6 +393,154 @@ const BASE58_ENTITY_RE = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/;
 
 export const RESEARCH_WRITER = "licensed-research-writer";
 
+/** Public edition artifact (Phase 4.2). Narrowly scoped: aggregates only. */
+export const PUBLIC_EDITION_SCHEMA_VERSION = "public-edition/v1.0";
+export const PUBLIC_EDITION_KEY = "publication/licensed-edition.json";
+export const PUBLIC_EDITION_MANIFEST_KEY = "publication/licensed-manifest.json";
+
+/**
+ * Build the dated, attributed, aggregate-only public research edition.
+ *
+ * This is the only licensed-derived artifact that may ever leave the private
+ * boundary. Everything in it is a count, rate, ratio or bounded summary: no pool
+ * address, no mint address, no raw row, no per-entity history. The authorization
+ * block records the real basis (the owner's approved interpretation of ticket
+ * #26850) and states explicitly that it is not written approval of every use.
+ */
+export function buildPublicEdition(
+  snapshot: ResearchSnapshot,
+  env: ResearchEnv,
+  now: number,
+): Record<string, unknown> {
+  const p = snapshot.population;
+  const editionDate = utcIso(now).slice(0, 10);
+  const totalPools = Number(p.total_pools ?? 0);
+  const monitored = Number(p.selected_pools ?? 0);
+  const distinctMints = Number(p.distinct_base_mints ?? 0);
+  const retention = authorizedRetentionHours(env, now);
+
+  const lifecycle: Record<string, number> = {};
+  for (const [state, count] of snapshot.states) lifecycle[state] = count;
+
+  const dex: Record<string, Record<string, number>> = {};
+  for (const row of snapshot.dex) {
+    dex[String(row.dex)] = {
+      pools_discovered: Number(row.pools),
+      selected_pools: Number(row.selected_pools),
+    };
+  }
+
+  const distressStates = (lifecycle.distressed ?? 0) + (lifecycle.dormant ?? 0);
+  const windowsObserved = Number(p.windows_observed ?? 0);
+  const horizons = RESEARCH_HORIZONS.map((horizon) => {
+    const required = horizon + 2;
+    let reason: string | null = null;
+    if (retention < required) reason = "retention_window_too_short";
+    else if (snapshot.archivedSpanHours < required) reason = "archived_span_too_short";
+    else if (snapshot.poolCount < MIN_HORIZON_POOLS) reason = "insufficient_pools";
+    else if (distinctMints < MIN_HORIZON_MINTS) reason = "insufficient_distinct_mints";
+    return {
+      horizon: `${horizon}h`,
+      status: reason === null ? "evidence_available" : "insufficient_evidence",
+      required_hours: required,
+      archived_span_hours: snapshot.archivedSpanHours,
+      reason,
+    };
+  });
+
+  const panel = {
+    presentation_mode: "live_authorized",
+    evidence_classification: RESEARCH_ARTIFACT_CLASS,
+    aggregate_only: true,
+    attribution: ATTRIBUTION,
+    observation_period: {
+      start_utc: Number(p.first_slot ?? 0) > 0 ? utcIso(Number(p.first_slot)) : null,
+      end_utc: Number(p.last_slot ?? 0) > 0 ? utcIso(Number(p.last_slot)) : null,
+    },
+    population: {
+      monitored_pools: monitored,
+      total_pools: totalPools,
+      distinct_base_mints: distinctMints,
+      observations: Number(p.observations ?? 0),
+      windows_observed: windowsObserved,
+      recorded_gaps: Number(p.recorded_gaps ?? 0),
+    },
+    lifecycle_distribution: lifecycle,
+    lifecycle_definition:
+      "Latest sampled liquidity against the first sampled liquidity for each monitored pool, plus 6h trade inactivity: stale > 2h; dormant = no trades and <= 50% of first; distressed <= 25%; contracting <= 75%; expanding >= 125%; else stable.",
+    distress_incidence: {
+      events: distressStates,
+      n_subjects: snapshot.poolCount,
+      definition:
+        "Pools whose latest sampled state is dormant or distressed, over monitored pools with observations in the working window.",
+    },
+    cohorts: snapshot.cohorts.map((row) => ({
+      discovery_day_utc: row.day,
+      pools: Number(row.pools),
+      share: totalPools === 0 ? 0 : round(Number(row.pools) / totalPools),
+      observed_pools: Number(row.observed_pools),
+    })),
+    dex_concentration: dex,
+    data_quality: {
+      windows_observed: windowsObserved,
+      observations: Number(p.observations ?? 0),
+      recorded_gaps: Number(p.recorded_gaps ?? 0),
+      archived_rows: snapshot.archived.rows,
+      archived_span_hours: snapshot.archivedSpanHours,
+      retention_hours_authorized: retention,
+      collection_windows_expected_per_day: 96,
+    },
+    horizons,
+    edition: {
+      edition_date_utc: editionDate,
+      slug: editionDate,
+      title: `The Daily Reckoning · ${editionDate}`,
+      summary:
+        "Descriptive CoinGecko-derived population ecology for a bounded panel of long-tail Solana pools: lifecycle distribution, cohort composition, DEX concentration and data quality.",
+      methodology_version: "observatory/phase4.2-worker-aggregates",
+    },
+    limitations: [
+      "Descriptive aggregates only: no fitted model is deployed and no predictive advantage has been demonstrated.",
+      "The panel is a bounded quota sample, not a probability sample of all Solana pools; no population life expectancy is claimed.",
+      "Horizons appear only when the archived observation span and sample size support them.",
+      "Published under the recorded CoinGecko ticket #26850 owner-approved interpretation; raw observations are never published.",
+    ],
+  };
+
+  return {
+    schema_version: PUBLIC_EDITION_SCHEMA_VERSION,
+    artifact_id: `licensed-edition-${editionDate}`,
+    edition_date_utc: editionDate,
+    generated_at_utc: utcIso(now),
+    provenance_tier: "licensed_derived_aggregates",
+    evidence_classification: RESEARCH_ARTIFACT_CLASS,
+    source_tiers: [RESEARCH_ARTIFACT_CLASS],
+    mixed_source_contributed: false,
+    presentation_mode: "live_authorized",
+    methodology_version: "observatory/phase4.2-worker-aggregates",
+    publication_authorization: {
+      approved: true,
+      scope: "dated_attributed_aggregate_research",
+      grant_reference: OWNER_INTERPRETATION_REFERENCE,
+      authority_source: "owner_approved_interpretation",
+      explicit_written_approval_claimed: false,
+      coingecko_licensing_status: "ticket_26850_owner_interpretation",
+      determination_ticket: "26850",
+    },
+    licensing: {
+      determination_ticket: "26850",
+      publication_scope: "dated_attributed_aggregate_research",
+      authority_source: "owner_approved_interpretation",
+      explicit_written_approval_claimed: false,
+      raw_data_included: false,
+      preserved_restrictions: Object.keys(PRESERVED_RESTRICTIONS).sort(),
+    },
+    attribution: ATTRIBUTION,
+    panels: { licensed_research: panel },
+  };
+}
+
+
 /** Acquire the research writer lease. Distinct from `collector_lease` (single-row,
  *  owned by the collector) and from the forecast Worker's `forecast_lease`, so the
  *  licensed writer and the independent writer can never block or overwrite each other. */
@@ -446,6 +595,7 @@ export interface ResearchPublishResult {
   sha256: string;
   bytes: number;
   horizons: Record<string, string>;
+  public_edition?: { key: string; sha256: string | null } | null;
   reason?: string;
 }
 
@@ -461,6 +611,8 @@ export interface ResearchPublishResult {
 export async function publishLicensedResearch(opts: {
   db: D1Database;
   bucket: ArchiveBucket | undefined;
+  /** Publication bucket for the sanitized public edition (aggregates only). */
+  publicBucket?: ArchiveBucket;
   env: ResearchEnv;
   now: number;
 }): Promise<ResearchPublishResult> {
@@ -548,6 +700,43 @@ export async function publishLicensedResearch(opts: {
       )}\n`,
       { httpMetadata: { contentType: "application/json; charset=utf-8" } },
     );
+    // Public edition: the only licensed-derived artifact that crosses the boundary,
+    // and only while the narrow publication gate is open. It is written to keys the
+    // independent writer never touches, so neither writer can clobber the other.
+    let publicEdition: { key: string; sha256: string | null } | null = null;
+    if (opts.publicBucket && publicationEnabled(env, now)) {
+      const edition = buildPublicEdition(snapshot, env, now);
+      const editionBody = `${JSON.stringify(edition, null, 2)}\n`;
+      const editionBytes = new TextEncoder().encode(editionBody);
+      const editionSha = bytesToHex(await sha256Bytes(editionBytes));
+      if (BASE58_ENTITY_RE.test(editionBody)) {
+        throw new Error("public_edition_contains_entity_identifier");
+      }
+      await opts.publicBucket.put(PUBLIC_EDITION_KEY, editionBody, {
+        httpMetadata: { contentType: "application/json; charset=utf-8" },
+      });
+      await opts.publicBucket.put(
+        PUBLIC_EDITION_MANIFEST_KEY,
+        `${JSON.stringify(
+          {
+            schema_version: PUBLIC_EDITION_SCHEMA_VERSION,
+            artifact_id: edition.artifact_id,
+            edition_date_utc: edition.edition_date_utc,
+            sha256: editionSha,
+            bytes: editionBytes.length,
+            generated_at_utc: edition.generated_at_utc,
+            provenance_tier: edition.provenance_tier,
+            evidence_classification: edition.evidence_classification,
+            presentation_mode: edition.presentation_mode,
+            publication_authorization: edition.publication_authorization,
+          },
+          null,
+          2,
+        )}\n`,
+        { httpMetadata: { contentType: "application/json; charset=utf-8" } },
+      );
+      publicEdition = { key: PUBLIC_EDITION_KEY, sha256: editionSha };
+    }
     return {
       ran: true,
       artifact_id: artifact.artifact_id,
@@ -557,6 +746,7 @@ export async function publishLicensedResearch(opts: {
       horizons: Object.fromEntries(
         artifact.horizon_readiness.map((h) => [h.horizon, h.status]),
       ),
+      public_edition: publicEdition,
     };
   } finally {
     await releaseWriterLease(db, RESEARCH_WRITER, now);

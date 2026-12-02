@@ -84,16 +84,20 @@ test("validatePublicArtifact fails closed on credentials, restricted data, and m
   withSecret.panels.observatory.coingecko_api_key = "leak";
   assert.throws(() => validatePublicArtifact(withSecret), /publication_forbidden_keys/);
 
-  // 2. Licensed observations without grant_reference -> reject
+  // 2. Raw licensed observations are never publishable, grant or not.
   const licensed = structuredClone(validLive);
   licensed.evidence_classification = "licensed_observations";
-  assert.throws(() => validatePublicArtifact(licensed), /publication_restricted_without_grant/);
+  assert.throws(
+    () => validatePublicArtifact(licensed),
+    /publication_raw_licensed_observations/,
+  );
 
-  // 3. Mixed-source artifact with licensed input without grant_reference -> reject
+  // 3. Mixed-source artifact claiming restricted derivatives without the recorded
+  //    owner interpretation -> reject.
   const mixed = structuredClone(validLive);
   mixed.mixed_source_contributed = true;
-  mixed.source_tiers = ["independently_sourced_evidence", "licensed_observations"];
-  assert.throws(() => validatePublicArtifact(mixed), /publication_mixed_source_without_grant/);
+  mixed.source_tiers = ["independently_sourced_evidence", "restricted_derivatives"];
+  assert.throws(() => validatePublicArtifact(mixed), /publication_restricted_without_grant/);
 
   // 4. Unapproved artifact -> reject
   const unapproved = structuredClone(validLive);
@@ -327,4 +331,168 @@ test("calibration whiskers display source Wilson limits", async () => {
   const {renderCalibrationSvg} = await import("../public/js/charts.js");
   const chart = renderCalibrationSvg({bins: [{bin: "a", n: 4, mean_predicted: .5, empirical_rate: .5, ci:{ci_low:.15,ci_high:.85}}]}, "model", "cal");
   assert.ok(chart.includes("0.150–0.850"));
+});
+
+
+function makeEdition() {
+  return {
+    schema_version: "public-edition/v1.0",
+    artifact_id: "licensed-edition-2026-12-02",
+    edition_date_utc: "2026-12-02",
+    generated_at_utc: new Date().toISOString(),
+    provenance_tier: "licensed_derived_aggregates",
+    evidence_classification: "restricted_derivatives",
+    source_tiers: ["restricted_derivatives"],
+    mixed_source_contributed: false,
+    presentation_mode: "live_authorized",
+    methodology_version: "observatory/phase4.2-worker-aggregates",
+    publication_authorization: {
+      approved: true,
+      scope: "dated_attributed_aggregate_research",
+      grant_reference: "coingecko-support-ticket-26850-owner-approved-interpretation",
+      authority_source: "owner_approved_interpretation",
+      explicit_written_approval_claimed: false,
+      coingecko_licensing_status: "ticket_26850_owner_interpretation",
+    },
+    licensing: {
+      preserved_restrictions: [
+        "raw_data_redistribution",
+        "llm_training_on_licensed_observations",
+        "external_ai_transfer_of_licensed_evidence",
+        "permanent_blockchain_commitment_of_licensed_data",
+        "live_ai_inference_spending",
+        "mainnet_transaction_expenditure",
+      ],
+    },
+    attribution: "Data by Coingecko API - On-chain data provided by GeckoTerminal",
+    panels: {
+      licensed_research: {
+        presentation_mode: "live_authorized",
+        evidence_classification: "restricted_derivatives",
+        aggregate_only: true,
+        attribution: "Data by Coingecko API - On-chain data provided by GeckoTerminal",
+        lifecycle_distribution: { stable: 3, distressed: 1 },
+        population: { monitored_pools: 4, total_pools: 10, distinct_base_mints: 4 },
+      },
+    },
+  } as Record<string, unknown>;
+}
+
+function stubOriginWithEdition(edition: Record<string, unknown> | null) {
+  const live = JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", "live-bundle.json"), "utf-8"));
+  const original = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(
+      typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
+    );
+    // One stable serialization so the served bytes and the manifest digest agree.
+    const editionBody =
+      edition === null
+        ? null
+        : JSON.stringify({ ...edition, generated_at_utc: new Date().toISOString() });
+    if (url.pathname.endsWith("live-bundle.json")) {
+      return new Response(JSON.stringify(live), { status: 200 });
+    }
+    if (url.pathname.endsWith("publication/manifest.json")) {
+      const body = JSON.stringify(live);
+      return new Response(
+        JSON.stringify({
+          artifact_id: live.artifact_id,
+          sha256: createHash("sha256").update(body).digest("hex"),
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.pathname.endsWith("licensed-edition.json")) {
+      if (editionBody === null) return new Response("missing", { status: 404 });
+      return new Response(editionBody, { status: 200 });
+    }
+    if (url.pathname.endsWith("licensed-manifest.json")) {
+      if (editionBody === null) return new Response("missing", { status: 404 });
+      return new Response(
+        JSON.stringify({
+          artifact_id: edition?.artifact_id,
+          sha256: createHash("sha256").update(editionBody).digest("hex"),
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response("missing", { status: 404 });
+  }) as typeof fetch;
+  return () => {
+    globalThis.fetch = original;
+  };
+}
+
+
+test("licensed research edition is served, merged, and attributed under the owner interpretation", async () => {
+  const restore = stubOriginWithEdition(makeEdition());
+  try {
+    const env: WebEnv = {
+      ASSETS: makeMockAssets(),
+      PUBLICATION_ORIGIN: "https://pub.example",
+      PUBLICATION_MAX_AGE_S: "999999999",
+      PUBLICATION_EDITION_MAX_AGE_S: "999999999",
+    };
+    const res = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), env);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Record<string, unknown>;
+    const panels = body.panels as Record<string, Record<string, unknown>>;
+    assert.ok(panels.licensed_research, "licensed panel must be present");
+    assert.equal(panels.licensed_research.aggregate_only, true);
+    assert.equal(body.mixed_source_contributed, true);
+    assert.ok((body.source_tiers as string[]).includes("restricted_derivatives"));
+    const edition = body.licensed_edition as Record<string, unknown>;
+    assert.equal(edition.authority_source, "owner_approved_interpretation");
+    assert.equal(edition.explicit_written_approval_claimed, false);
+    assert.match(String(edition.sha256), /^[0-9a-f]{64}$/);
+
+    const rResearch = await handleWebRequest(new Request("https://preview.local/api/research"), env);
+    assert.equal(rResearch.status, 200);
+    const research = (await rResearch.json()) as Record<string, unknown>;
+    assert.equal(research.evidence_classification, "restricted_derivatives");
+
+    const rHealth = await handleWebRequest(new Request("https://preview.local/api/health"), env);
+    const health = (await rHealth.json()) as Record<string, unknown>;
+    assert.equal((health.licensed_edition as Record<string, unknown>).status, "live_authorized");
+  } finally {
+    restore();
+  }
+});
+
+test("a missing or leaking licensed edition degrades to independent-only, never fabricates", async () => {
+  const env: WebEnv = {
+    ASSETS: makeMockAssets(),
+    PUBLICATION_ORIGIN: "https://pub.example",
+    PUBLICATION_MAX_AGE_S: "999999999",
+    PUBLICATION_EDITION_MAX_AGE_S: "999999999",
+  };
+
+  const restoreMissing = stubOriginWithEdition(null);
+  try {
+    const res = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), env);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Record<string, unknown>;
+    assert.equal((body.panels as Record<string, unknown>).licensed_research, undefined);
+    assert.equal(body.mixed_source_contributed, false);
+    assert.equal(
+      (body.licensed_edition_status as Record<string, unknown>).presentation_mode,
+      "temporarily_unavailable",
+    );
+  } finally {
+    restoreMissing();
+  }
+
+  const leaky = makeEdition();
+  (leaky.panels as Record<string, Record<string, unknown>>).licensed_research.example_pool =
+    "So11111111111111111111111111111111111111112";
+  const restoreLeaky = stubOriginWithEdition(leaky);
+  try {
+    const res = await handleWebRequest(new Request("https://preview.local/api/snapshot?mode=live"), env);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as Record<string, unknown>;
+    assert.equal((body.panels as Record<string, unknown>).licensed_research, undefined);
+  } finally {
+    restoreLeaky();
+  }
 });
