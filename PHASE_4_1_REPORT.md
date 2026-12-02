@@ -74,7 +74,7 @@ workflow and horizon-resolution rules. Production keeps `DR_LICENSED_PUBLICATION
 | D1 migration | `0002` (manifest/state) and `0003` (cursor, per-slot counts, health, writer lease) applied additively while ingestion ran |
 | Archival enabled | `DR_R2_ARCHIVE_ENABLED=1`, `DR_HISTORICAL_ARCHIVE_ENABLED=1`; collection and credit ceilings untouched |
 | Archive counts (20:03 UTC) | **3 chunks · 4,849 rows · 772,736 bytes**, watermark `1796237157.35`, `unarchived_rows = 0`, health `ok` |
-| Integrity | downloaded `…/1796227200-3.ndjson` (849 rows) → SHA-256 `89edfd58…c6dc7c6` **equals** the manifest digest |
+| Integrity | downloaded `…/1796227200-3.ndjson` (849 rows) → SHA-256 `89edfd58…c6dc7c6` **equals** the manifest digest. Latest `GET /licensing?verify_archive=1`: **6/6 chunks verified**, 5,124 rows, 816,248 bytes, completeness ok, `unarchived_rows = 0`. |
 | Completeness before pruning | `pruneGuard` compares per-slot D1 counts with archived counts on the exact `received` cutoff `pruneD1` deletes by; a deficit defers pruning and writes a durable gap row |
 | Pool identities, checkpoints, gaps | pool identity rows are retained for the archive window; `checkpoints` and `gaps` are archived alongside normalized observations and their pre-prune retention is gated by the same guard |
 
