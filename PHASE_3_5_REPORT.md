@@ -64,9 +64,15 @@ records `coverage_ratio`, `rpc_calls_used` and `rpc_credits_used` per window.
 | 00:00 | 1 | 1 | 1.00 | (pre-governance) | 200 |
 | 00:15 | 5 | 5 | 1.00 | (pre-governance) | 200 |
 | 00:30 | 9 | 9 | 1.00 | 9 | 200 |
+| 00:45 | 13 | 13 | 1.00 | 9 | 200 |
+| 01:00 | 16 | 16 | 1.00 | 9 | 200 |
+| 01:15 | 16 | 16 | 1.00 | 9 | 200 |
 
-Three consecutive scheduled windows are verified at `100 %` coverage with zero failed windows
-(`missingness.failed_windows_6h = 0`). Coverage, missingness and weighted RPC consumption are reported
+Six consecutive scheduled windows are verified at `100 %` coverage, and the cron then ran **unattended
+for the following 13 hours** (session suspended): `15` hourly forecast rounds, `1 073` snapshots,
+`57 / 57` windows that fell inside the rolling 24-hour reporting window (`missing_windows_24h = 40`
+counts only the pre-Phase-3.5 hours before `00:00 UTC`), `failed_windows_6h = 0`, and `0` overdue
+challenges. Coverage, missingness and weighted RPC consumption are reported
 explicitly in `/diagnostics` (`missingness`, `rpc_budget`, `latest_coverage`) and in the published
 artifact (`panels.data_quality`).
 
@@ -163,17 +169,35 @@ CoinGecko ingestion alerting is untouched: `dead-reckoning-ingest` continued rep
 The scanner gained two rules (`solana provider rpc url`, `coingecko pro host with key`) so an
 authenticated provider URL or header credential can never be committed silently.
 
-## 9. Status of the two time-boxed verifications
+## 9. Genuine prospective issuance and resolution (criterion 4)
+
+Forecasts are issued at the top of each hour and resolved only once the horizon plus grace has elapsed
+(`origin_utc + horizon_hours*3600 + 1200`); nothing is back-filled or simulated.
+
+**First prospective batch (`indep-1796169600-1h`, issued 2026-12-02 00:00:48 UTC, settled by the
+`01:30` tick with full `4/4` window coverage):**
+
+| Target | Persistence | Rules | EWMA trend | Outcome |
+| --- | --- | --- | --- | --- |
+| `quote_reserve_drop_50` | `0.350000` | `0.226757` | `0.425557` | **`resolved_positive`** — native quote reserve fell below 50 % of `84 097 934.015634` at slot `1796171400` |
+| `swap_activity_persists` | `0.800000` | `0.604916` | `0.425557` | **`resolved_negative`** — zero finalized swaps across all 4 covered slots |
+
+**Observed after 13 hours of unattended operation:** `15` rounds, `282` challenges, `846` forecasts,
+**`242` resolutions** (`234` `resolved_negative`, `8` `resolved_positive`, `0` censored) and
+`overdue_challenges = 0`. The published artifact moved from `insufficient_evidence` to
+`live_authorized` on its own once resolutions existed.
+
+## 10. Status of the two time-boxed verifications
 
 | Requirement | Status |
 | --- | --- |
-| Three consecutive successful collection windows | **Verified** (`00:00`, `00:15`, `00:30` UTC; four by `00:45`) |
-| Genuine prospective forecast batch issued | **Verified** — hourly round `indep-1796169600-1h`: 2 challenges × 3 models = 6 committed forecasts, Merkle root `fd5ba586…b076` |
-| Genuine prospective batch **resolved** | **Pending by construction.** Maturity is `origin_utc + 3600 + 1200` = `2026-12-02T01:21:49Z`; the `01:30` UTC tick is the first that can settle it. Resolution is never back-filled or simulated. |
-| Live Devnet attestation verified | **Pending by construction.** Windows `00:00`/`00:15`/`00:30` predate the secret being provisioned or the signing lane existing; the `00:45` tick therefore records `commitment_window_elapsed` without spending a transaction, and the first genuinely prospective attestation is the `01:00` round (inline, seconds after creation). |
+| Three consecutive successful collection windows | **Verified** — `00:00`, `00:15`, `00:30`, `00:45`, `01:00`, `01:15` UTC all at coverage `1.00`, then `57/57` in-window collections over the next 13 unattended hours |
+| Genuine prospective forecast batch issued | **Verified** — hourly round `indep-1796169600-1h`: 2 challenges x 3 models = 6 committed forecasts, Merkle root `fd5ba586…b076`; 15 rounds / 846 forecasts total |
+| Genuine prospective batch **resolved** | **Verified** — first batch settled by the `01:30` tick (maturity `2026-12-02T01:21:49Z`); `242` resolutions accumulated over 13 unattended hours |
+| Live Devnet attestation verified | **Verified** — 14 of 15 commitments broadcast and verified (the 15th is the current hour, attested on its next tick). Latest independently re-verified: `indep-1796220000-1h`, signature `4gH6S6J99BwQeufUhnNseuUFf3wZ98iehQCtc25SdThv4QvBHrMv7V3F2u7ZrjpDwZ743rcMcM7qUCpkBpg3WfJA`, slot `528687636`, `blockTime 1796220057`, `60/60` inclusion proofs, `52 s` precedence margin, Merkle root matches |
 
-The remaining checks are two scheduled ticks away each; both are observed through
-`/diagnostics` (`resolution_statuses`, `attestations`) and, for the attestation,
+Every claim above is reproducible from `/diagnostics` (`volumes`, `resolution_statuses`,
+`attestations`, `rpc_budget`, `missingness`, `publication`) and from
 `ops/verify_devnet_attestation.py --signature <sig> --round-id <round>`.
 
 - Every write records `artifact_id`, target key, SHA-256 and byte size in `forecast_publication_log`;

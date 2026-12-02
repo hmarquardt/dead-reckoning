@@ -1,6 +1,6 @@
 # Dead Reckoning — Phase 3.5 Handoff
 
-**Last updated:** 2026-12-02 00:46 UTC
+**Last updated:** 2026-12-02 14:10 UTC
 **Repository:** `~/dead-reckoning` (local `main`, synchronized with `origin/main`, CI green)
 **Canonical future public URL:** `https://deadreckoning.elasticbanana.com` (public deployment still pending independent review)
 **Competition:** CoinGecko × Superteam Long Tail Solana Hackathon (deadline **December 15, 2026, 23:59 UTC**)
@@ -38,13 +38,18 @@ Worker) and a green CI run on `main`.
 
 ## 3. Independent evidence collection (live)
 
-- Collection runs unattended on the keyed endpoint. **Three consecutive scheduled windows were
-  verified** (`00:00`, `00:15`, `00:30` UTC) at `coverage_ratio = 1.0`, with a growing inventory
-  (`1 → 5 → 9` tracked PumpSwap pools), `100 %` HTTP 200 RPC statuses for the Phase 3.5 ledgers, and
-  `9` weighted credits spent per window (≈`0.2 %` of the daily ceiling).
+- Collection runs unattended on the keyed endpoint. **Six consecutive scheduled windows were verified**
+  (`00:00` → `01:15` UTC) at `coverage_ratio = 1.0`, then the pipeline ran for **13 further hours with
+  no operator involvement**: `1 073` snapshots across `20` tracked PumpSwap pools, `57 / 57`
+  in-window collections (`failed_windows_6h = 0`, `overdue_challenges = 0`), `100 %` HTTP 200 RPC
+  statuses, and `473` weighted credits consumed of the `5 000`/day and `100 000`/month ceilings.
 - Prospective forecast batches are issued hourly at the top of the hour by design; each 1-hour horizon
   resolves after four covered 15-minute windows (`resolveMaturedIndependentChallenges`), producing
   `resolved_positive` / `resolved_negative` / `censored_incomplete_coverage` deterministically.
+  **Live evidence:** `15` rounds, `282` challenges, `846` forecasts and **`242` resolutions**
+  (`234` negative, `8` positive, `0` censored). The first batch (`indep-1796169600-1h`) predicted a
+  50 % quote-reserve drawdown (0.227/0.350/0.426) and resolved `resolved_positive`; its
+  `swap_activity_persists` twin resolved `resolved_negative` at full `4/4` coverage.
 
 ## 4. Devnet attestation
 
