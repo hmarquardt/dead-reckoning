@@ -104,7 +104,9 @@ def test_secret_scanner_flags_authenticated_solana_provider_urls():
 
     # Assembled by concatenation so this test file does not itself trip the scanner.
     leak = (
-        b"SOLANA_RPC_URL=https://mainnet.helius" + b"-rpc.com/?api-" + b"key=0123456789abcdef"
+        b"SOLANA_RPC_URL=https://mainnet.helius"
+        + b"-rpc.com/?api-"
+        + b"key=0123456789abcdef"
     )
     found = list(module.findings("forecast-worker/wrangler.jsonc", leak))
     assert "solana provider rpc url" in found
