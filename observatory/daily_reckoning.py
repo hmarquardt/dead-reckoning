@@ -16,6 +16,11 @@ from .governance import (
     ARTIFACT_LICENSED_OBSERVATIONS,
     ARTIFACT_RESTRICTED_DERIVATIVES,
 )
+from .licensing import (
+    OWNER_INTERPRETATION_REFERENCE,
+    publication_enabled,
+    research_artifact_authorization,
+)
 from .store import PRIVATE
 
 
@@ -33,22 +38,27 @@ def generate_daily_reckoning_package(
 ) -> dict:
     """Build and optionally persist a private dated Daily Reckoning Markdown + JSON package.
 
-    Enforces licensing gate:
-      - Non-synthetic editions derived from licensed_observations or restricted_derivatives
-        require an explicit written grant_reference (never bypasses deletion or licensing).
-      - Synthetic drafts and independently_sourced_evidence editions are permitted for private
-        development and validation.
+    Enforces the licensing gate:
+      - Non-synthetic editions derived from licensed_observations or
+        restricted_derivatives require the licensing publication gate to be open
+        *and* an explicit grant reference; when omitted it defaults to the
+        recorded owner-interpretation reference for ticket #26850.
+      - Synthetic drafts and independently_sourced_evidence editions are always
+        permitted for private development and validation.
+      - Publication never bypasses deletion obligations or raw-data rules.
     """
-    if (
-        not synthetic_draft
-        and artifact.classification
-        in (ARTIFACT_LICENSED_OBSERVATIONS, ARTIFACT_RESTRICTED_DERIVATIVES)
-        and not grant_reference
-    ):
-        raise PermissionError(
-            "Non-synthetic Daily Reckoning publication referencing licensed/restricted data "
-            "requires explicit grant_reference confirming CoinGecko research-report eligibility."
-        )
+    licensed_source = artifact.classification in (
+        ARTIFACT_LICENSED_OBSERVATIONS,
+        ARTIFACT_RESTRICTED_DERIVATIVES,
+    )
+    if not synthetic_draft and licensed_source:
+        if not publication_enabled():
+            raise PermissionError(
+                "Non-synthetic Daily Reckoning publication referencing licensed or "
+                "restricted data requires an open licensed publication gate "
+                "(DR_LICENSED_PUBLICATION_ENABLED=1 while the entitlement is active)."
+            )
+        grant_reference = grant_reference or OWNER_INTERPRETATION_REFERENCE
 
     findings = list(original_findings)
     if leaderboard and leaderboard.get("models"):
@@ -89,6 +99,13 @@ def generate_daily_reckoning_package(
             "public_release_authorized": bool(grant_reference)
             or artifact.classification == ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
             "synthetic_draft": synthetic_draft,
+            "licensing_authorization": research_artifact_authorization(),
+            "preserved_restrictions": [
+                "raw_data_redistribution_prohibited",
+                "llm_training_prohibited",
+                "external_ai_transfer_gated",
+                "permanent_onchain_commitment_gated",
+            ],
         },
     }
 

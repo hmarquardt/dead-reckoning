@@ -47,6 +47,13 @@ from .governance import (
     ARTIFACT_RESTRICTED_DERIVATIVES,
 )
 from .identity import LifecycleEvent
+from .licensing import (
+    OWNER_INTERPRETATION_REFERENCE,
+    PRESERVED_RESTRICTIONS,
+    publication_authorization,
+    publication_enabled,
+    research_enabled,
+)
 from .models import (
     EwmaTrendModel,
     LogisticRegressionModel,
@@ -59,7 +66,15 @@ from .models import (
 from .store import utc
 
 PUBLICATION_SCHEMA_VERSION = "public-bundle/v1.0"
+PRIVATE_PREVIEW_SCHEMA_VERSION = "private-preview/v1.0"
 METHODOLOGY_VERSION = "observatory/v2.0"
+
+# Provenance tier for the private licensed preview.  This class never appears in
+# a public artifact: the Phase 4 boundary rejects every restricted class.
+ARTIFACT_LICENSED_PREVIEW = "coingecko_licensed_aggregates"
+
+# Private-only destination for licensed previews.  `.private/` is git-ignored.
+DEFAULT_PREVIEW_DIR = Path(__file__).resolve().parent.parent / ".private" / "previews"
 
 VALID_PRESENTATION_MODES = frozenset(
     {
@@ -205,6 +220,266 @@ def validate_public_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
     return artifact
 
 
+class PrivatePreviewError(PermissionError):
+    """Raised when a private licensed preview cannot be produced safely."""
+
+
+def validate_private_preview_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
+    """Fail-closed validation for the **private** licensed preview boundary.
+
+    The public boundary (:func:`validate_public_artifact`) stays exactly as the
+    Phase 4 audit left it: no restricted class can cross into a public artifact.
+    Licensed aggregates are therefore only ever written to the private archive
+    bucket, and this validator is the gate for that separate boundary.
+
+    It enforces: aggregate-only panels (no raw payloads, no credentials, no
+    base58 entity identifiers), a recorded licensing grant reference, an explicit
+    attribution, and an explicit statement that the public boundary is blocked.
+    """
+    if not isinstance(artifact, dict):
+        raise PrivatePreviewError("Private preview must be a JSON object")
+
+    required = (
+        "schema_version",
+        "artifact_id",
+        "provenance_tier",
+        "evidence_classification",
+        "presentation_mode",
+        "access_scope",
+        "public_boundary",
+        "generated_at_utc",
+        "methodology_version",
+        "licensing",
+        "attribution",
+        "panels",
+    )
+    missing = [k for k in required if not artifact.get(k)]
+    if missing:
+        raise PrivatePreviewError(f"Missing required preview fields: {missing}")
+
+    if artifact["schema_version"] != PRIVATE_PREVIEW_SCHEMA_VERSION:
+        raise PrivatePreviewError(
+            f"Unsupported preview schema_version: {artifact['schema_version']}"
+        )
+    if artifact["presentation_mode"] not in VALID_PRESENTATION_MODES:
+        raise PrivatePreviewError(
+            f"Invalid presentation_mode: {artifact['presentation_mode']}"
+        )
+    if artifact["access_scope"] != "private_preview":
+        raise PrivatePreviewError("Preview access_scope must be private_preview")
+    if artifact["public_boundary"] != "blocked":
+        raise PrivatePreviewError("Preview must record public_boundary == blocked")
+    if artifact["evidence_classification"] != ARTIFACT_RESTRICTED_DERIVATIVES:
+        raise PrivatePreviewError(
+            "Licensed preview must be classified as restricted derivatives"
+        )
+
+    bad_keys = _walk_keys(artifact)
+    if bad_keys:
+        raise PrivatePreviewError(
+            f"Forbidden private/credential keys in preview: {bad_keys[:3]}"
+        )
+
+    licensing_block = artifact["licensing"]
+    if not isinstance(licensing_block, dict):
+        raise PrivatePreviewError("Invalid licensing block")
+    if licensing_block.get("grant_reference") != OWNER_INTERPRETATION_REFERENCE:
+        raise PrivatePreviewError(
+            "Preview requires the recorded ticket #26850 interpretation reference"
+        )
+    if licensing_block.get("raw_data_included") is not False:
+        raise PrivatePreviewError("Preview must never include raw licensed data")
+
+    attribution = str(artifact["attribution"])
+    if "Coingecko" not in attribution and "CoinGecko" not in attribution:
+        raise PrivatePreviewError("Preview requires CoinGecko attribution")
+
+    serialized = json.dumps(artifact["panels"])
+    for forbidden in ("raw_payload", "raw_json", "raw_body"):
+        if forbidden in serialized:
+            raise PrivatePreviewError(
+                f"Preview panels contain raw payload key {forbidden}"
+            )
+    # Aggregates must not carry per-entity identifiers of any kind.
+    entity = _BASE58_ENTITY_RE.search(serialized)
+    if entity:
+        raise PrivatePreviewError(
+            f"Preview panels contain an entity identifier: {entity.group(0)[:8]}…"
+        )
+    return artifact
+
+
+def build_licensed_preview(
+    research: dict[str, Any],
+    *,
+    now: float | None = None,
+    artifact_id: str | None = None,
+) -> dict[str, Any]:
+    """Build the private licensed research preview (aggregates only).
+
+    Gated on ``DR_LICENSED_RESEARCH_ENABLED`` + a live entitlement.  The separate
+    public-publication gate is deliberately *not* consulted: the Phase 4 audit
+    blocks restricted classes from public artifacts, so this artifact is only
+    ever written inside the private boundary.
+    """
+    now = time.time() if now is None else now
+    if not research_enabled(now):
+        raise PrivatePreviewError("Licensed research gate is closed")
+    if not research:
+        raise PrivatePreviewError("No licensed research payload supplied")
+
+    panel = _licensed_research_panels(research)
+    if not panel["sample_size"] and not panel["population"]:
+        raise PrivatePreviewError(
+            "Licensed research payload has no observable population"
+        )
+
+    stamp = utc(now)[:13].replace(":", "")
+    preview = {
+        "schema_version": PRIVATE_PREVIEW_SCHEMA_VERSION,
+        "artifact_id": artifact_id or f"licensed-preview-{stamp}",
+        "provenance_tier": ARTIFACT_LICENSED_PREVIEW,
+        "evidence_classification": ARTIFACT_RESTRICTED_DERIVATIVES,
+        "source_tiers": [ARTIFACT_LICENSED_PREVIEW],
+        "mixed_source_contributed": False,
+        "presentation_mode": "live_authorized",
+        "access_scope": "private_preview",
+        "public_boundary": "blocked",
+        "generated_at_utc": utc(now),
+        "methodology_version": METHODOLOGY_VERSION,
+        "observation_period": panel["observation_period"],
+        "sample_size": panel["sample_size"],
+        "horizons_supported": research.get("horizons_supported"),
+        "retention_hours": research.get("retention_hours"),
+        "licensing": {
+            "determination_ticket": "26850",
+            "grant_reference": OWNER_INTERPRETATION_REFERENCE,
+            "owner_interpretation": True,
+            "explicit_written_approval_claimed": False,
+            "raw_data_included": False,
+            "publication_scope": "private_preview_only",
+            "preserved_restrictions": sorted(PRESERVED_RESTRICTIONS),
+        },
+        "attribution": panel["attribution"],
+        "limitations": list(panel["limitations"]),
+        "panels": {"licensed_research": panel},
+    }
+    return validate_private_preview_artifact(preview)
+
+
+def write_private_preview(
+    preview: dict[str, Any], output_dir: Path | None = None
+) -> dict[str, Any]:
+    """Persist a validated preview under `.private/` only.  Never the public bucket."""
+    validated = validate_private_preview_artifact(preview)
+    directory = output_dir or DEFAULT_PREVIEW_DIR
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{validated['artifact_id']}.json"
+    body = json.dumps(validated, indent=2, sort_keys=True) + "\n"
+    target.write_text(body, encoding="utf-8")
+    return {
+        "path": str(target),
+        "bytes": len(body.encode("utf-8")),
+        "artifact_id": validated["artifact_id"],
+    }
+
+
+def _licensed_research_panels(research: dict[str, Any]) -> dict[str, Any]:
+    """Build authorized aggregate-research panels from a licensed research run.
+
+    Only bounded aggregates leave this function: no pool addresses, no mint
+    addresses, no raw rows, and no per-entity history.  Counts, rates, survival
+    curves, transition rates and proper scoring metrics are all that is exposed.
+    """
+    ecology = research.get("ecology") or {}
+    artifact = research.get("research_artifact") or {}
+    authorization = research.get("publication_authorization") or {}
+    population = ecology.get("population") or {}
+    distress = ecology.get("first_event_distress_survival") or {}
+    survival = distress.get("primary") or {}
+    turnover = ecology.get("population_turnover") or []
+
+    evaluations = []
+    for key, entry in sorted((research.get("targets") or {}).items()):
+        if not entry.get("eligible"):
+            evaluations.append(
+                {
+                    "target_horizon": key,
+                    "status": "insufficient_evidence",
+                    "dataset": entry.get("dataset"),
+                    "reason": entry.get("reason", "insufficient_samples"),
+                }
+            )
+            continue
+        models = (entry.get("evaluation") or {}).get("models") or {}
+        rows = [
+            {
+                "model_id": model_id,
+                "scored_n": ev.get("scored_n", 0),
+                "brier_score": ev.get("brier_score"),
+                "clipped_log_loss": ev.get("clipped_log_loss"),
+                "brier_skill_vs_baseline": ev.get("brier_skill_vs_baseline"),
+                "brier_ci_95_cluster": ev.get("brier_ci_95_cluster"),
+                "abstention_rate": ev.get("abstention_rate"),
+                "unstable": ev.get("unstable", True),
+            }
+            for model_id, ev in sorted(models.items())
+        ]
+        evaluations.append(
+            {
+                "target_horizon": key,
+                "status": "live_authorized",
+                "dataset": entry.get("dataset"),
+                "split": entry.get("split"),
+                "models": rows,
+            }
+        )
+
+    return {
+        "presentation_mode": "live_authorized",
+        "evidence_classification": ARTIFACT_RESTRICTED_DERIVATIVES,
+        "licensing_authorization": authorization,
+        "observation_period": {
+            "start_utc": (artifact.get("observation_period") or {}).get("start_utc"),
+            "end_utc": (artifact.get("observation_period") or {}).get("end_utc"),
+        },
+        "sample_size": artifact.get("sample_size"),
+        "population": population,
+        "lifecycle_distribution": ecology.get("lifecycle_distribution") or {},
+        "lifecycle_transitions": ecology.get("lifecycle_transitions") or {},
+        "dormancy_and_revival": ecology.get("dormancy_and_revival") or {},
+        "liquidity_concentration": (
+            (ecology.get("concentration") or {}).get(
+                "latest_slot_deduplicated_mint_liquidity"
+            )
+            or {}
+        ),
+        "liquidity_distress_incidence": {
+            "cutoff_usd": distress.get("primary_cutoff_usd"),
+            "events": survival.get("events"),
+            "n_subjects": survival.get("n_subjects"),
+            "censored_fraction": survival.get("censored_fraction"),
+            "final_survival": survival.get("final_survival"),
+            "unstable": survival.get("unstable"),
+        },
+        "dex_concentration": ecology.get("dex_ecosystem_comparison") or {},
+        "longitudinal_turnover": turnover[-24:],
+        "forecast_evaluation": evaluations,
+        "data_quality": {
+            "clusters": population.get("distinct_base_mints"),
+            "selected_pools": population.get("selected_pools"),
+            "observation_count": (research.get("population") or {}).get("observations"),
+            "retention_hours": research.get("retention_hours"),
+            "horizons_supported": research.get("horizons_supported"),
+            "min_sample_size": 20,
+        },
+        "limitations": research.get("limitations") or [],
+        "attribution": (
+            "Data by Coingecko API · On-chain data provided by GeckoTerminal"
+        ),
+    }
+
+
 def _default_model_registry(active_prod_ids: set[str]) -> list[dict[str, Any]]:
     return [
         {
@@ -290,14 +565,213 @@ def _default_model_registry(active_prod_ids: set[str]) -> list[dict[str, Any]]:
     ]
 
 
+def _activate_licensed_research(
+    bundle: dict[str, Any], licensed_research: dict[str, Any] | None
+) -> dict[str, Any]:
+    """Attach authorized CoinGecko aggregate research panels when the gate is open.
+
+    Fail-closed: with no research payload, or with the licensed publication gate
+    closed, the bundle is returned unchanged and every CoinGecko-derived panel
+    keeps its explicit ``licensing_restricted`` state.
+    """
+    if not licensed_research:
+        return bundle
+    if not publication_enabled():
+        bundle["publication_authorization"]["coingecko_licensing_notice"] = (
+            "Research payload withheld: licensed publication gate is closed."
+        )
+        return bundle
+
+    panel = _licensed_research_panels(licensed_research)
+    if not panel["sample_size"] and not panel["population"]:
+        return bundle
+
+    bundle["mixed_source_contributed"] = True
+    bundle["source_tiers"] = sorted(
+        set(bundle.get("source_tiers") or []) | {ARTIFACT_RESTRICTED_DERIVATIVES}
+    )
+    bundle["publication_authorization"] = publication_authorization()
+    bundle["licensing"] = {
+        "determination_ticket": "26850",
+        "publication_scope": "dated_attributed_aggregate_research",
+        "raw_data_redistribution": False,
+        "llm_training": False,
+        "external_ai_transfer": False,
+        "permanent_onchain_commitment": False,
+    }
+    panels = bundle["panels"]
+    panels["licensed_research"] = panel
+    panels["observatory"]["lifecycle_distribution"] = {
+        "presentation_mode": "live_authorized",
+        "evidence_classification": ARTIFACT_RESTRICTED_DERIVATIVES,
+        "counts": panel["lifecycle_distribution"],
+        "total": panel["population"].get("selected_pools")
+        or panel["population"].get("total_pools"),
+        "attribution": panel["attribution"],
+    }
+    panels["observatory"]["limitations"] = list(
+        panels["observatory"]["limitations"]
+    ) + [
+        (
+            "Licensed CoinGecko aggregates are published under the recorded "
+            "ticket #26850 owner interpretation; raw observations are never public."
+        )
+    ]
+
+    survival = (licensed_research.get("ecology") or {}).get(
+        "first_event_distress_survival"
+    ) or {}
+    atlas = panels["lifecycle_atlas"]
+    atlas.update(
+        {
+            "presentation_mode": "live_authorized",
+            "evidence_classification": ARTIFACT_RESTRICTED_DERIVATIVES,
+            "sample_size": panel["sample_size"],
+            "survival_curves": {"all": survival.get("primary") or {}, "by_stratum": {}},
+            "age_conditioned": [],
+            "transition_matrix": panel["lifecycle_transitions"],
+            "stratum_comparison": [],
+            "discovery_bias": atlas.get("discovery_bias") or {},
+        }
+    )
+    atlas.pop("reason", None)
+    panels["daily_reckoning"] = {
+        "presentation_mode": "live_authorized",
+        "evidence_classification": ARTIFACT_ORIGINAL_RESEARCH,
+        "licensing_notice": (
+            "Dated, attributed editions published under the recorded ticket #26850 "
+            "owner interpretation. Limited aggregate figures only."
+        ),
+        "editions": licensed_research.get("editions") or [],
+    }
+    return bundle
+
+
+def build_licensed_edition(
+    research: dict[str, Any],
+    *,
+    now: float | None = None,
+    output_dir: Path | None = None,
+) -> dict[str, Any] | None:
+    """Assemble one dated Daily Reckoning edition from a licensed research run.
+
+    Returns ``None`` when the publication gate is closed or the artifact is
+    absent, so callers can never publish by accident.
+    """
+    from .distill import ResearchArtifact
+
+    if not publication_enabled(now):
+        return None
+    artifact_dict = research.get("research_artifact")
+    if not artifact_dict:
+        return None
+    now = time.time() if now is None else now
+    artifact = ResearchArtifact(**artifact_dict)
+    ecology = research.get("ecology") or {}
+    survival = ecology.get("first_event_distress_survival") or {}
+    primary = survival.get("primary") or {}
+    population = ecology.get("population") or {}
+    dormancy = ecology.get("dormancy_and_revival") or {}
+    revived = dormancy.get("revived_given_dormant") or {}
+    monitored = population.get("selected_pools") or population.get("total_pools")
+    findings = [
+        (
+            f"Across {monitored} monitored pools "
+            f"({population.get('distinct_base_mints')} distinct base mints), "
+            f"first-event liquidity distress was observed for "
+            f"{primary.get('events')} subjects with "
+            f"{round((primary.get('censored_fraction') or 0) * 100, 1)}% "
+            "right-censored."
+        ),
+        (
+            "Conditional revival after dormancy was "
+            f"{revived.get('rate')} (95% Wilson [{revived.get('ci_low')}, "
+            f"{revived.get('ci_high')}], n={revived.get('n')}), confirming that "
+            "dormancy and permanent failure must be modelled separately."
+        ),
+    ]
+    best = _best_evaluation(research)
+    if best:
+        findings.append(best)
+    limitations = list(research.get("limitations") or [])
+    limitations.append(
+        "Published under the recorded CoinGecko ticket #26850 owner "
+        "interpretation; aggregate figures only, raw observations never published."
+    )
+    edition_date = utc(now)[:10]
+    package = generate_daily_reckoning_package(
+        edition_date_utc=edition_date,
+        published_at_utc=utc(now),
+        artifact=artifact,
+        leaderboard=None,
+        original_findings=findings,
+        limitations=limitations,
+        synthetic_draft=False,
+        output_dir=output_dir,
+    )
+    return {
+        "slug": edition_date,
+        "edition_date_utc": edition_date,
+        "title": package["edition"].title,
+        "published_at_utc": utc(now),
+        "revision": "v1.0",
+        "synthetic_draft": False,
+        "canonical_url": f"/daily-reckoning/{edition_date}",
+        "summary": (
+            "Licensed CoinGecko population ecology: distress incidence, dormancy "
+            "asymmetry and forecast calibration."
+        ),
+        "markdown": package["markdown"],
+        "metadata": package["metadata"],
+        "revisions": [
+            {
+                "version": "v1.0",
+                "at_utc": utc(now),
+                "note": "Initial licensed edition generated from archived observations.",
+            }
+        ],
+    }
+
+
+def _best_evaluation(research: dict[str, Any]) -> str | None:
+    """Summarise the best held-out skill among eligible target/horizon pairs."""
+    best: tuple[float, str, dict[str, Any]] | None = None
+    for key, entry in sorted((research.get("targets") or {}).items()):
+        if not entry.get("eligible"):
+            continue
+        models = (entry.get("evaluation") or {}).get("models") or {}
+        for model_id, ev in sorted(models.items()):
+            skill = ev.get("brier_skill_vs_baseline")
+            if ev.get("brier_score") is None or skill is None or ev.get("unstable"):
+                continue
+            if best is None or float(skill) > best[0]:
+                best = (float(skill), f"{model_id}@{key}", ev)
+    if best is None:
+        return None
+    skill, label, ev = best
+    ci = ev.get("brier_ci_95_cluster") or {}
+    return (
+        f"Best held-out skill on {label}: Brier {ev['brier_score']:.4f} "
+        f"(skill {skill:+.4f} vs base rate, n={ev.get('scored_n')}, "
+        f"cluster-bootstrap CI [{ci.get('ci_low')}, {ci.get('ci_high')}])."
+    )
+
+
 def generate_live_public_bundle(
     *,
     ingest_diag: dict[str, Any] | None,
     forecast_diag: dict[str, Any] | None,
     public_commitments: list[dict[str, Any]] | None = None,
     generated_at_utc: str | None = None,
+    licensed_research: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Build the strictly sanitized LIVE public bundle from operational & independent telemetry."""
+    """Build the strictly sanitized LIVE public bundle from operational & independent telemetry.
+
+    ``licensed_research`` is the output of ``research.run_licensed_research``.
+    It is only rendered when the licensed publication gate is open; otherwise the
+    CoinGecko panels stay explicitly ``licensing_restricted`` and nothing derived
+    from licensed observations crosses the boundary.
+    """
     now_iso = generated_at_utc or utc(time.time())
     ingest_ok = bool(ingest_diag and not ingest_diag.get("health", {}).get("stale"))
     fc_vols = (forecast_diag or {}).get("volumes") or {}
@@ -538,15 +1012,17 @@ def generate_live_public_bundle(
                 "presentation_mode": "licensing_restricted",
                 "evidence_classification": ARTIFACT_ORIGINAL_RESEARCH,
                 "licensing_notice": (
-                    "Live CoinGecko-attributed editions of The Daily Reckoning remain gated pending "
-                    "written confirmation of CoinGecko's published research-report exception (Question #7). "
-                    "Switch to Synthetic Demonstration Mode to inspect the full publication format and RSS feed."
+                    "Live CoinGecko-attributed editions of The Daily Reckoning remain gated "
+                    "until the licensed publication gate is open. Switch to Synthetic "
+                    "Demonstration Mode to inspect the full publication format and RSS feed."
                 ),
                 "editions": [],
             },
         },
     }
-    return validate_public_artifact(bundle)
+    return validate_public_artifact(
+        _activate_licensed_research(bundle, licensed_research)
+    )
 
 
 def generate_synthetic_demo_bundle(
@@ -1127,12 +1603,14 @@ def write_public_bundles(
     ingest_diag: dict[str, Any] | None = None,
     forecast_diag: dict[str, Any] | None = None,
     public_commitments: list[dict[str, Any]] | None = None,
+    licensed_research: dict[str, Any] | None = None,
 ) -> dict[str, str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     live = generate_live_public_bundle(
         ingest_diag=ingest_diag,
         forecast_diag=forecast_diag,
         public_commitments=public_commitments,
+        licensed_research=licensed_research,
     )
     demo = generate_synthetic_demo_bundle()
     live_path = out_dir / "live-bundle.json"
@@ -1151,6 +1629,14 @@ def main(argv: list[str] | None = None) -> int:
         "--fetch-live",
         action="store_true",
         help="Fetch live diagnostics from private Cloudflare Workers using local tokens",
+    )
+    parser.add_argument(
+        "--licensed-research",
+        action="store_true",
+        help=(
+            "Run the licensed research pipeline and include authorized aggregate "
+            "panels (requires an open publication gate)"
+        ),
     )
     args = parser.parse_args(argv)
 
@@ -1194,8 +1680,42 @@ def main(argv: list[str] | None = None) -> int:
                     else:
                         forecast_diag = resp.json()
 
+    licensed_research = None
+    if args.licensed_research:
+        from .archive import ArchiveConfig, connect_archive
+        from .research import run_licensed_research
+        from .store import connect
+
+        config = ArchiveConfig.from_env()
+        source = None
+        tables = {"pools_table": "pools", "observations_table": "observations"}
+        if config.enabled and config.path.exists():
+            source = connect_archive(config.path)
+            tables = {
+                "pools_table": "archived_pools",
+                "observations_table": "archived_observations",
+            }
+        if source is None:
+            source = connect()
+        try:
+            licensed_research = run_licensed_research(source, **tables)
+        except PermissionError as exc:
+            # Gate closed or entitlement expired: publish without licensed panels
+            # rather than failing the whole refresh.
+            print(json.dumps({"licensed_research_skipped": str(exc)}))
+            licensed_research = None
+        finally:
+            source.close()
+        if licensed_research is not None:
+            edition = build_licensed_edition(licensed_research)
+            if edition is not None:
+                licensed_research["editions"] = [edition]
+
     paths = write_public_bundles(
-        Path(args.out), ingest_diag=ingest_diag, forecast_diag=forecast_diag
+        Path(args.out),
+        ingest_diag=ingest_diag,
+        forecast_diag=forecast_diag,
+        licensed_research=licensed_research,
     )
     print(json.dumps(paths, indent=2))
     return 0

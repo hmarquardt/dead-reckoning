@@ -19,6 +19,7 @@ from .forecast import (
 )
 from .governance import ARTIFACT_LICENSED_OBSERVATIONS
 from .identity import ObservationRecord
+from .licensing import authorized_retention_hours
 from .models import PROMPT_VERSION, EvidencePacket, Forecaster
 from .store import PRIVATE
 
@@ -139,12 +140,19 @@ def register_round(
     target: str,
     provenance_tier: str,
     subjects: list[dict],
-    retention_hours: int = 24,
+    retention_hours: int | None = None,
     now: float | None = None,
 ) -> list[EvidencePacket]:
-    """Pre-register a forecast round and freeze identical EvidencePackets before any model runs."""
+    """Pre-register a forecast round and freeze identical EvidencePackets before any model runs.
+
+    ``retention_hours`` defaults to the currently authorised licensed retention
+    window; licensed rounds for horizons that retention cannot resolve are
+    refused rather than silently censored.
+    """
     now = time.time() if now is None else now
     if provenance_tier == ARTIFACT_LICENSED_OBSERVATIONS:
+        if retention_hours is None:
+            retention_hours = authorized_retention_hours(now)
         ok, note = retention_resolvability(
             horizon_hours, retention_hours=retention_hours
         )

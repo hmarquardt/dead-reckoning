@@ -1,0 +1,436 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  type ArchiveBucket,
+  CONFIRMATION_PHRASE,
+  archiveTick,
+  deletionPlan,
+  executeDeletion,
+  licensedStorageInventory,
+  parseArchiveConfig,
+  serializeRows,
+  verifyArchive,
+} from "../src/archive.ts";
+import { type Env, runTick } from "../src/index.ts";
+import {
+  DEFAULT_ENTITLEMENT_EXPIRY,
+  OWNER_INTERPRETATION_REFERENCE,
+  authorizedRetentionHours,
+  entitlementExpiry,
+  horizonsResolvable,
+  isEntitlementActive,
+  licensingState,
+  parseUtc,
+} from "../src/licensing.ts";
+import { createTestD1 } from "./sqlite_d1.ts";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const MIGRATION_1 = path.resolve(__dirname, "../migrations/0001_init.sql");
+const MIGRATION_2 = path.resolve(
+  __dirname,
+  "../migrations/0002_licensed_archive.sql",
+);
+
+const NOW = 1_796_200_000; // 2026-12-02T20:00:00Z
+const POOL = "P".repeat(32);
+
+function makeDb() {
+  const { db, adapter } = createTestD1(MIGRATION_1);
+  adapter.exec(readFileSync(MIGRATION_2, "utf-8"));
+  return { db, adapter };
+}
+
+interface FakeBucket extends ArchiveBucket {
+  readonly objects: Map<string, string>;
+}
+
+function fakeBucket(): FakeBucket {
+  const objects = new Map<string, string>();
+  const decoder = new TextDecoder();
+  return {
+    objects,
+    async put(key, value) {
+      objects.set(
+        key,
+        typeof value === "string" ? value : decoder.decode(value),
+      );
+    },
+    async get(key) {
+      const body = objects.get(key);
+      return body === undefined ? null : { text: async () => body };
+    },
+    async delete(key) {
+      objects.delete(key);
+    },
+    async list(options?: { prefix?: string }) {
+      const prefix = options?.prefix ?? "";
+      return {
+        objects: [...objects.keys()]
+          .filter((k) => k.startsWith(prefix))
+          .sort()
+          .map((key) => ({ key })),
+      };
+    },
+  };
+}
+
+function seedObservations(
+  adapter: ReturnType<typeof createTestD1>["adapter"],
+  count = 6,
+) {
+  for (let i = 0; i < count; i++) {
+    const slot = NOW - (count - i) * 900;
+    adapter.exec(
+      `INSERT OR REPLACE INTO observations
+         (slot, pool, source, provider, received, request, schema_version,
+          liquidity, price, volume_h1, buys_h1, sells_h1)
+       VALUES (${slot}, '${POOL}', 'snapshot', 'pro', ${slot + 5}, ${i},
+               1, ${1000 + i}, 1.5, 20.0, 2, 1);`,
+    );
+  }
+}
+
+function enabledEnv(overrides: Partial<Env> = {}): Env {
+  return {
+    DR_HISTORICAL_ARCHIVE_ENABLED: "1",
+    DR_LICENSED_RESEARCH_ENABLED: "1",
+    DR_LICENSED_PUBLICATION_ENABLED: "1",
+    DR_ARCHIVE_MIN_AGE_HOURS: "0",
+    ...overrides,
+  } as Env;
+}
+
+describe("licensing determination and entitlement gates", () => {
+  it("records the determination and every preserved restriction", () => {
+    const state = licensingState({}, NOW) as Record<string, never>;
+    const determination = state.determination as Record<string, unknown>;
+    assert.equal(determination.ticket, "26850");
+    assert.equal(determination.owner_interpretation, true);
+    assert.equal(determination.explicit_written_approval_claimed, false);
+    assert.equal(determination.reference, OWNER_INTERPRETATION_REFERENCE);
+
+    const gates = state.gates as Record<string, boolean>;
+    assert.equal(gates.raw_redistribution, false);
+    assert.equal(gates.llm_training, false);
+    assert.equal(gates.external_ai_transfer, false);
+    assert.equal(gates.permanent_onchain_commitment_of_licensed_data, false);
+    assert.equal(gates.live_ai_inference_spend, false);
+    assert.equal(gates.mainnet_expenditure, false);
+    // Default activation state: every licensed gate stays closed.
+    assert.equal(gates.historical_archive, false);
+    assert.equal(gates.licensed_research, false);
+    assert.equal(gates.licensed_publication, false);
+  });
+
+  it("defaults to the end of 2026-12-31 UTC and honours an earlier boundary", () => {
+    assert.equal(entitlementExpiry({}), DEFAULT_ENTITLEMENT_EXPIRY);
+    assert.equal(
+      new Date(DEFAULT_ENTITLEMENT_EXPIRY * 1000).toISOString(),
+      "2027-01-01T00:00:00.000Z",
+    );
+    const env = { DR_ENTITLEMENT_EXPIRES_AT: "2026-12-20T00:00:00Z" };
+    assert.equal(entitlementExpiry(env), parseUtc("2026-12-20T00:00:00Z"));
+    assert.equal(isEntitlementActive(env, parseUtc("2026-12-19T23:59:59Z")), true);
+    assert.equal(isEntitlementActive(env, parseUtc("2026-12-20T00:00:01Z")), false);
+  });
+
+  it("rejects naive, too-early, and malformed entitlement boundaries", () => {
+    assert.throws(
+      () => entitlementExpiry({ DR_ENTITLEMENT_EXPIRES_AT: "2027-02-01T00:00:00" }),
+      /timezone-naive/,
+    );
+    assert.throws(
+      () =>
+        entitlementExpiry({ DR_ENTITLEMENT_EXPIRES_AT: "2026-11-01T00:00:00Z" }),
+      /later than the licensing determination/,
+    );
+  });
+
+  it("keeps gates closed once the entitlement lapses, even if flags are set", () => {
+    const env = enabledEnv({ DR_ENTITLEMENT_EXPIRES_AT: "2026-12-10T00:00:00Z" });
+    const expired = parseUtc("2026-12-11T00:00:00Z");
+    const state = licensingState(env, expired) as Record<string, never>;
+    const gates = state.gates as Record<string, boolean>;
+    assert.equal(gates.historical_archive, false);
+    assert.equal(gates.licensed_research, false);
+    assert.equal(gates.licensed_publication, false);
+    assert.equal(authorizedRetentionHours(env, expired), 24);
+    assert.equal(horizonsResolvable(env, expired)["24h"], false);
+  });
+
+  it("activates long-horizon retention only while the archive gate is open", () => {
+    const closed = licensingState({}, NOW) as Record<string, never>;
+    assert.equal(closed.retention_hours_authorized, 24);
+    assert.deepEqual(closed.horizons_resolvable, {
+      "1h": true,
+      "6h": true,
+      "24h": false,
+      "72h": false,
+    });
+
+    const open = licensingState(enabledEnv(), NOW) as Record<string, never>;
+    assert.ok((open.retention_hours_authorized as number) >= 24 * 30);
+    assert.deepEqual(open.horizons_resolvable, {
+      "1h": true,
+      "6h": true,
+      "24h": true,
+      "72h": true,
+    });
+  });
+});
+
+
+describe("private licensed archive in R2", () => {
+  it("archives once, resumes from its watermark, and verifies digests", async () => {
+    const { db, adapter } = makeDb();
+    seedObservations(adapter, 6);
+    const bucket = fakeBucket();
+    const env = enabledEnv();
+
+    const first = await archiveTick(db, bucket, env, NOW);
+    assert.equal(first.enabled, true);
+    assert.equal(first.chunks, 1);
+    assert.equal(first.rows, 6);
+    assert.ok(first.bytes > 0);
+    assert.equal(bucket.objects.size, 1);
+
+    const key = [...bucket.objects.keys()][0];
+    assert.match(key, /^archive\/licensed\/solana\/\d{4}\/\d{2}\/\d{2}\//);
+    const lines = bucket.objects.get(key)!.trimEnd().split("\n");
+    assert.equal(lines.length, 6);
+    // Deterministic projection: no provider raw payload, fixed column order.
+    assert.deepEqual(JSON.parse(lines[0]).slice(0, 3), [
+      NOW - 6 * 900,
+      POOL,
+      "snapshot",
+    ]);
+
+    // Idempotent: nothing new to archive, nothing rewritten.
+    const second = await archiveTick(db, bucket, env, NOW);
+    assert.equal(second.chunks, 0);
+    assert.equal(bucket.objects.size, 1);
+
+    const manifest = await db
+      .prepare("SELECT count(*) AS n FROM archive_manifest")
+      .first<{ n: number }>();
+    assert.equal(Number(manifest?.n), 1);
+
+    const verified = await verifyArchive(db, bucket);
+    assert.equal(verified.ok, true);
+    assert.equal(verified.verified, 1);
+
+    // Tampering with the stored object is detected.
+    bucket.objects.set(key, bucket.objects.get(key)!.replace("1000", "1"));
+    const tampered = await verifyArchive(db, bucket);
+    assert.equal(tampered.ok, false);
+  });
+
+  it("writes nothing while the archive gate is closed or unbound", async () => {
+    const { db, adapter } = makeDb();
+    seedObservations(adapter, 3);
+    const bucket = fakeBucket();
+
+    const closed = await archiveTick(
+      db,
+      bucket,
+      { DR_HISTORICAL_ARCHIVE_ENABLED: "0" } as Env,
+      NOW,
+    );
+    assert.equal(closed.enabled, false);
+    assert.equal(bucket.objects.size, 0);
+
+    const unbound = await archiveTick(db, undefined, enabledEnv(), NOW);
+    assert.equal(unbound.reason, "archive_bucket_unbound");
+    assert.equal(bucket.objects.size, 0);
+  });
+
+  it("never overwrites an earlier chunk when new rows arrive later", async () => {
+    const { db, adapter } = makeDb();
+    seedObservations(adapter, 2);
+    const bucket = fakeBucket();
+    const env = enabledEnv();
+
+    await archiveTick(db, bucket, env, NOW);
+    const originalKeys = [...bucket.objects.keys()];
+    const originalBody = bucket.objects.get(originalKeys[0])!;
+
+    // A later chunk uses a fresh key and leaves the first object untouched.
+    adapter.exec(
+      `INSERT OR REPLACE INTO observations
+         (slot, pool, source, provider, received, request, schema_version,
+          liquidity, price, volume_h1, buys_h1, sells_h1)
+       VALUES (${NOW - 900}, '${POOL}', 'snapshot', 'pro', ${NOW - 800}, 99,
+               1, 1250.0, 1.6, 21.0, 3, 1);`,
+    );
+    const later = await archiveTick(db, bucket, env, NOW + 60);
+    assert.equal(later.chunks, 1);
+    assert.equal(bucket.objects.size, 2);
+    assert.equal(bucket.objects.get(originalKeys[0]), originalBody);
+    assert.equal((await verifyArchive(db, bucket)).ok, true);
+  });
+
+  it("parses bounded archive configuration", () => {
+    const config = parseArchiveConfig(enabledEnv(), NOW);
+    assert.equal(config.enabled, true);
+    assert.equal(config.minAgeHours, 0);
+    assert.equal(config.chunkRows, 2000);
+    assert.equal(config.retentionHours, authorizedRetentionHours(enabledEnv(), NOW));
+    assert.throws(
+      () =>
+        parseArchiveConfig(
+          enabledEnv({ DR_ARCHIVE_CHUNK_ROWS: "999999" }),
+          NOW,
+        ),
+      /Invalid DR_ARCHIVE_CHUNK_ROWS/,
+    );
+  });
+
+  it("serializes the canonical projection deterministically", () => {
+    const row = {
+      slot: NOW,
+      pool: POOL,
+      source: "snapshot",
+      provider: "pro",
+      received: NOW + 1,
+      request: 7,
+      schema_version: 1,
+      liquidity: 100.5,
+      price: 1.5,
+      volume_h1: 20,
+      buys_h1: 2,
+      sells_h1: 1,
+    };
+    const a = serializeRows([row], NOW);
+    const b = serializeRows([row], NOW);
+    assert.equal(a, b);
+    assert.ok(a.endsWith("\n"));
+    assert.equal(JSON.parse(a.trimEnd()).length, 13);
+    assert.equal(serializeRows([], NOW), "");
+  });
+});
+
+
+describe("entitlement suspension and licensed deletion workflow", () => {
+  it("suspends collection and issues no provider request after expiry", async () => {
+    const { db, adapter } = makeDb();
+    seedObservations(adapter, 2);
+    adapter.exec(
+      `INSERT OR REPLACE INTO collector_lease
+         (id, owner, fencing_token, leased_at, expires_at, active_from_slot, updated_at)
+       VALUES (1, 'cloudflare-worker', 1, 0, 0, 0, 0);`,
+    );
+    let fetches = 0;
+    const env = enabledEnv({
+      DB: db,
+      DR_ENTITLEMENT_EXPIRES_AT: "2026-12-02T12:00:00Z",
+    } as Partial<Env>);
+    const expiredNow = parseUtc("2026-12-03T00:00:00Z");
+
+    const result = await runTick(env, {
+      nowFn: () => expiredNow,
+      fetchImpl: (async () => {
+        fetches += 1;
+        throw new Error("provider must not be called after expiry");
+      }) as unknown as typeof fetch,
+    });
+
+    assert.equal(result.ran, true);
+    assert.equal(result.reason, "entitlement_expired");
+    assert.equal(fetches, 0);
+  });
+
+  it("reports a dry-run plan and only deletes with the confirmation phrase", async () => {
+    const { db, adapter } = makeDb();
+    seedObservations(adapter, 4);
+    const bucket = fakeBucket();
+    const env = enabledEnv({ DB: db } as Partial<Env>);
+    await archiveTick(db, bucket, env, NOW);
+
+    const inventory = await licensedStorageInventory(db, env, NOW);
+    assert.ok(inventory.operationalTotal >= 4);
+    assert.equal(inventory.archive.rows, 4);
+    assert.ok(
+      inventory.locations.some((l) => l.location.startsWith("d1:")),
+    );
+
+    const plan = await deletionPlan(db, env, NOW);
+    assert.equal(plan.dryRun, true);
+    assert.equal(plan.confirmationRequired, CONFIRMATION_PHRASE);
+    assert.ok(plan.deletedOnTermination.archive_rows >= 4);
+    assert.ok(
+      plan.backupLimitations.some((line) => line.includes("Time Travel")),
+    );
+    assert.ok(
+      plan.preserved.some((item) => item.includes("dated attributed")),
+    );
+
+    await assert.rejects(
+      () => executeDeletion(db, bucket, env, "nope", NOW),
+      /deletion_requires_confirmation_phrase/,
+    );
+    assert.equal(bucket.objects.size, 1);
+
+    const result = await executeDeletion(
+      db,
+      bucket,
+      env,
+      CONFIRMATION_PHRASE,
+      NOW,
+    );
+    assert.equal(result.deleted_objects, 1);
+    assert.equal(bucket.objects.size, 0);
+
+    const observations = await db
+      .prepare("SELECT count(*) AS n FROM observations")
+      .first<{ n: number }>();
+    assert.equal(Number(observations?.n), 0);
+    const manifest = await db
+      .prepare("SELECT count(*) AS n FROM archive_manifest")
+      .first<{ n: number }>();
+    assert.equal(Number(manifest?.n), 0);
+    const marker = await db
+      .prepare("SELECT value FROM licensing_state WHERE name = 'licensed_purged'")
+      .first<{ value: string }>();
+    assert.ok(marker?.value);
+  });
+});
+
+describe("worker configuration keeps activation closed by default", () => {
+  function loadConfig(): Record<string, never> {
+    const raw = readFileSync(
+      path.resolve(__dirname, "../wrangler.jsonc"),
+      "utf-8",
+    );
+    return JSON.parse(raw.replace(/^\s*\/\/.*$/gm, ""));
+  }
+
+  it("ships every licensing gate disabled and preserves credit ceilings", () => {
+    const config = loadConfig();
+    const vars = config.vars as Record<string, string>;
+    assert.equal(vars.DR_R2_ARCHIVE_ENABLED, "0");
+    assert.equal(vars.DR_HISTORICAL_ARCHIVE_ENABLED, "0");
+    assert.equal(vars.DR_LICENSED_RESEARCH_ENABLED, "0");
+    assert.equal(vars.DR_LICENSED_PUBLICATION_ENABLED, "0");
+    // Retention defaults unchanged: D1 stays the 6h/24h operational store.
+    assert.equal(vars.DR_RAW_HOURS, "6");
+    assert.equal(vars.DR_DATA_HOURS, "24");
+    // Credit ceilings are untouched by licensing activation.
+    assert.equal(vars.DR_DAILY_CREDITS, "1200");
+    assert.equal(vars.DR_MONTHLY_CREDITS, "30000");
+    assert.equal(vars.DR_MAX_MONITORED_POOLS, "100");
+  });
+
+  it("declares no archive bucket binding until the bucket is provisioned", () => {
+    const config = loadConfig();
+    const buckets = (config.r2_buckets ?? []) as { binding: string }[];
+    assert.deepEqual(
+      buckets.map((b) => b.binding),
+      [],
+    );
+  });
+});
+

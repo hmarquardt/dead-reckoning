@@ -19,17 +19,117 @@ from .store import (
 )
 
 
+def _open_archive_if_present():
+    """Open the archive only when it exists, so fixtures never create one."""
+    from .archive import ArchiveConfig, connect_archive
+
+    config = ArchiveConfig.from_env()
+    return connect_archive(config.path) if config.path.exists() else None
+
+
+def _archive_tick(db, now):
+    """Flush authorized rows into the private archive; never break collection."""
+    from .archive import ArchiveConfig, connect_archive, flush
+
+    try:
+        config = ArchiveConfig.from_env(now)
+        if not config.enabled:
+            return
+        archive_db = connect_archive(config.path)
+        try:
+            summary = flush(db, archive_db, now=now, config=config)
+            log("archive_flush", **summary)
+        finally:
+            archive_db.close()
+    except Exception as exc:  # noqa: BLE001 - archival must not halt ingestion
+        log("archive_error", reason=type(exc).__name__)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument(
-        "command", choices=["tick", "status", "audit", "export", "purge", "controls"]
+        "command",
+        choices=[
+            "tick",
+            "status",
+            "audit",
+            "export",
+            "purge",
+            "controls",
+            "licensing",
+            "archive",
+            "verify-archive",
+            "research",
+            "delete-licensed",
+        ],
     )
     p.add_argument("--confirm-delete-observations", action="store_true")
+    p.add_argument("--dry-run", action="store_true", default=False)
     args = p.parse_args()
     if args.command == "purge" and not args.confirm_delete_observations:
         p.error("purge requires --confirm-delete-observations")
     load_dotenv(ROOT / ".env", interpolate=False)
+    if args.command == "licensing":
+        from .licensing import licensing_state
+
+        log("licensing", **licensing_state())
+        return
+    if args.command == "delete-licensed":
+        from .deletion import (
+            CONFIRMATION_PHRASE,
+            deletion_plan,
+            execute_deletion,
+        )
+
+        db = connect()
+        archive_db = _open_archive_if_present()
+        plan = deletion_plan(db=db, archive_db=archive_db)
+        if args.dry_run or not args.confirm_delete_observations:
+            log("deletion_dry_run", **plan)
+            print(
+                "Dry run only. Re-run with --confirm-delete-observations to delete "
+                f"licensed local storage (phrase: {CONFIRMATION_PHRASE})."
+            )
+            return
+        result = execute_deletion(
+            confirm=CONFIRMATION_PHRASE, db=db, archive_db=archive_db
+        )
+        log("deletion_executed", **result)
+        return
     db = connect()
+    if args.command in ("archive", "verify-archive"):
+        from .archive import (
+            ArchiveConfig,
+            connect_archive,
+            flush,
+            stats,
+            verify,
+        )
+
+        config = ArchiveConfig.from_env()
+        archive_db = connect_archive(config.path)
+        if args.command == "archive":
+            log("archive_flush", **flush(db, archive_db, config=config))
+            log("archive_stats", **stats(archive_db))
+        else:
+            log("archive_verify", **verify(archive_db))
+        return
+    if args.command == "research":
+        from .archive import ArchiveConfig, connect_archive
+        from .research import run_licensed_research
+
+        config = ArchiveConfig.from_env()
+        if config.enabled and config.path.exists():
+            source = connect_archive(config.path)
+            tables = {
+                "pools_table": "archived_pools",
+                "observations_table": "archived_observations",
+            }
+        else:
+            source = db
+            tables = {}
+        log("licensed_research", **run_licensed_research(source, **tables))
+        return
     if args.command == "status":
         counts = {
             t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
@@ -108,6 +208,7 @@ def main():
                 fcntl.flock(audit_lock, fcntl.LOCK_EX)
                 expire_promotion(db, time.time())
         if lockfile == "writer.lock":
+            _archive_tick(db, time.time())
             prune(db, time.time())
         if args.command == "export":
             from .export import export

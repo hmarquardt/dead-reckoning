@@ -314,6 +314,121 @@ function renderObservatory(bundle) {
 }
 
 // ---------------------------------------------------------------------------
+// Licensed CoinGecko aggregate research (rendered only when authorized)
+// ---------------------------------------------------------------------------
+function renderLicensedResearch(bundle) {
+  const panel = bundle.panels.licensed_research;
+  if (!panel) return "";
+
+  const population = panel.population || {};
+  const distribution = Object.entries(panel.lifecycle_distribution || {}).map(
+    ([state, count]) => ({ state, count }),
+  );
+  const dex = Object.entries(panel.dex_concentration || {}).map(([id, row]) => ({
+    dex: id,
+    ...row,
+  }));
+  const incidence = panel.liquidity_distress_incidence || {};
+  const dormancy = panel.dormancy_and_revival || {};
+  const quality = panel.data_quality || {};
+  const evaluations = panel.forecast_evaluation || [];
+
+  return `
+    <section class="panel" id="licensed-research">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">Licensed CoinGecko Population Research</h2>
+          <div class="panel-meta">
+            Observation period ${fmtUtc(panel.observation_period?.start_utc)} → ${fmtUtc(panel.observation_period?.end_utc)}
+            &middot; retention ${fmtNum(quality.retention_hours)}h
+          </div>
+        </div>
+        ${modeBadge(panel.presentation_mode)}
+      </div>
+      <div class="panel-foot" style="margin-bottom:0.9rem">
+        <span>${esc(panel.attribution)}</span>
+        <span>Aggregates only — no raw observations are published</span>
+      </div>
+
+      <div class="grid grid-2">
+        <div>
+          <h3 class="panel-title" style="font-size:0.95rem">Population &amp; coverage</h3>
+          <table class="data-table">
+            <tbody>
+              <tr><td>Monitored pools</td><td class="num">${fmtNum(population.selected_pools ?? population.total_pools)}</td></tr>
+              <tr><td>Distinct base mints (clusters)</td><td class="num">${fmtNum(population.distinct_base_mints)}</td></tr>
+              <tr><td>Cohort frames</td><td class="num">${fmtNum(population.cohorts)}</td></tr>
+              <tr><td>Archived observations</td><td class="num">${fmtNum(quality.observation_count)}</td></tr>
+              <tr><td>Liquidity distress incidence</td><td class="num">${fmtNum(incidence.events)} events / ${fmtNum(incidence.n_subjects)} subjects</td></tr>
+              <tr><td>End-of-window distress survival</td><td class="num">${incidence.final_survival === null || incidence.final_survival === undefined ? "—" : fmtNum(incidence.final_survival * 100, 1) + "%"}</td></tr>
+              <tr><td>Revival given dormancy</td><td class="num">${dormancy.revived_given_dormant?.rate === null || dormancy.revived_given_dormant?.rate === undefined ? "—" : fmtNum(dormancy.revived_given_dormant.rate * 100, 1) + "%"} <span class="mono">(n=${fmtNum(dormancy.revived_given_dormant?.n)})</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div>
+          <h3 class="panel-title" style="font-size:0.95rem">Lifecycle distribution</h3>
+          ${renderHorizontalBars(distribution, {
+            labelKey: "state",
+            valueKey: "count",
+          })}
+          <h3 class="panel-title" style="font-size:0.95rem;margin-top:0.8rem">DEX concentration</h3>
+          ${renderHorizontalBars(dex, {
+            labelKey: "dex",
+            valueKey: "pools_discovered",
+            subFn: (r) => `${fmtNum(r.selected_pools)} monitored · ${fmtNum(r.monitored_distressed)} distressed`,
+          })}
+        </div>
+      </div>
+
+      <div class="panel-header" style="margin-top:1rem">
+        <h3 class="panel-title" style="font-size:0.95rem">Held-out forecast evaluation (proper scoring rules)</h3>
+        <span class="panel-meta">Temporal split with embargo &middot; cluster-level bootstrap CI &middot; minimum n=${fmtNum(quality.min_sample_size)}</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Target / horizon</th><th>Model</th><th class="num">n</th>
+              <th class="num">Brier</th><th class="num">Brier skill</th><th class="num">Log loss</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${evaluations
+              .map((entry) => {
+                if (entry.status !== "live_authorized") {
+                  return `<tr>
+                    <td class="mono">${esc(entry.target_horizon)}</td>
+                    <td colspan="5">Insufficient resolved evidence (${esc(entry.reason)}) — suppressed rather than approximated.</td>
+                    <td><span class="badge badge-insufficient">Collecting</span></td>
+                  </tr>`;
+                }
+                return (entry.models || [])
+                  .map(
+                    (m) => `<tr>
+                      <td class="mono">${esc(entry.target_horizon)}</td>
+                      <td class="mono">${esc(m.model_id)}</td>
+                      <td class="num">${fmtNum(m.scored_n)}</td>
+                      <td class="num">${m.brier_score === null ? "—" : fmtNum(m.brier_score, 4)}</td>
+                      <td class="num">${m.brier_skill_vs_baseline === null ? "—" : fmtNum(m.brier_skill_vs_baseline, 4)}</td>
+                      <td class="num">${m.clipped_log_loss === null ? "—" : fmtNum(m.clipped_log_loss, 4)}</td>
+                      <td>${m.unstable ? '<span class="badge badge-insufficient">Preliminary</span>' : '<span class="badge badge-ok">Qualified</span>'}</td>
+                    </tr>`,
+                  )
+                  .join("");
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+      <div class="panel-foot">
+        <span>${esc((panel.limitations || [])[0] || "")}</span>
+        <span>Separate from the independent Solana evidence population — never pooled.</span>
+      </div>
+    </section>
+  `;
+}
+
+// ---------------------------------------------------------------------------
 // View 2: Lifecycle Atlas (/atlas)
 // ---------------------------------------------------------------------------
 function renderAtlas(bundle) {
@@ -444,6 +559,8 @@ function renderAtlas(bundle) {
         <span>${esc((atlas.limitations || [])[0] || "")}</span>
       </div>
     </section>
+
+    ${renderLicensedResearch(bundle)}
   `;
 }
 
