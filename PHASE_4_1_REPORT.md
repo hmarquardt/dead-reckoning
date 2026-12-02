@@ -19,7 +19,7 @@ Work performed 2026-12-02 19:50–21:00 UTC. Production code paths were exercise
 | New R2 bucket | `dead-reckoning-licensed-archive` (created 2026-12-02T19:57:44Z, private) |
 | Regression suites | 78 Python · 33 ingest Worker · 22 forecast Worker · 7 web Worker = **140** |
 | Lint / security | `ruff check` clean, `ruff format --check` clean, `ops/scan.py` and `--history` clean |
-| Hosted CI | [run 46968517886](https://github.com/hmarquardt/dead-reckoning/actions/runs/46968517886) — all five jobs green on `63c38a5` |
+| Hosted CI | all five jobs green on `63c38a5` ([run 46968517886](https://github.com/hmarquardt/dead-reckoning/actions/runs/46968517886)) and on `f6b8bf6` ([run 46968971768](https://github.com/hmarquardt/dead-reckoning/actions/runs/46968971768)) |
 | Incremental spend | **$0.00** — free tiers only, credit ceilings unchanged (1,200/day, 30,000/31d) |
 
 ---
