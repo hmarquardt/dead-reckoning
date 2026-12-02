@@ -187,3 +187,124 @@ rounds whose windows have not matured, so `eligible_resolved = 0` and the panel 
 `insufficient_evidence` explicitly. When settlement occurs, AI records are scored alongside the
 matched baselines inside the same round, with censored cases excluded from skill and counted
 separately. A model that fails to beat persistence will be reported as such.
+
+## 9. Public Proof of Signal experience
+
+`/proof-of-signal` now carries an **AI competition** panel rendered from the live artifact:
+
+- the five families with their **pinned model ids**, protocol version and the six-round UTC schedule;
+- rounds, cases, AI probabilities and abstentions, commitments and verified commitments;
+- per-model requests / OK / failed / mean latency (a failing model is visible, not hidden);
+- **actual cumulative inference spend** against the authorized daily and cumulative caps;
+- an explicit `insufficient_evidence` evaluation state with the sentence that no ranking is
+  published while the evidence is insufficient, plus the statement that no AI model has
+  demonstrated predictive advantage.
+
+The Daily Reckoning gains a deterministic competition dispatch note built from committed records —
+**no AI model writes that narrative**, and nothing licensed is ever sent to a model. Historical v1
+results remain excluded from skill evaluation, and the page continues to distinguish issued
+forecasts, resolved challenges, individual forecast scores and verified commitment batches.
+
+## 10. Operational safeguards
+
+- The lane runs inside `runForecastTick` **after** baseline forecasting, wrapped in its own try/catch;
+  an AI failure cannot interrupt collection, resolution, attestation or publication. Observed through
+  two live rounds and the full launch: both collectors stayed fresh with zero new gaps.
+- Each request is one bounded subrequest with an abort timeout; no retries; total work per round is
+  5 requests + ≤9 Devnet RPC calls for attestation, well inside Worker limits (observed round wall
+  time ≈ 15–20 s including attestation polling).
+- Tested under the actual `workerd` runtime before production: a local run dispatched all five models
+  (invalid key → HTTP 401), charged the worst case conservatively, committed nothing, and left the
+  lane healthy — proving the runtime path without spending.
+- Diagnostics expose: `openrouter_configured`, roster and prices, budget (reserved/spent/remaining,
+  request counts, authorization expiry), last round with cutoff/origin/deadline/merkle root/evidence
+  digest, per-model health, and budget-derived abstentions. `DR_AI_KILL_SWITCH=1` disables paid
+  inference while baseline forecasting continues.
+
+## 11. Deployment and genuine production verification
+
+| Check | Result |
+|---|---|
+| Secret survives deployment | `OPENROUTER_API_KEY` present before and after each of four deploys |
+| Real round 1 | `ai-1796251500-1h`: 40 cases, **3/5 models ok**, 201 probabilities, 119 abstentions, **$0.0147**, merkle `9d536862…`, 320 leaves |
+| Real round 2 | `ai-1796252400-1h`: 40 cases, **3/5 models ok**, 240 probabilities, 80 abstentions, **$0.0153**, merkle `a146c2e6…` |
+| Model identities | returned ids equal the pinned ids; providers recorded (`Claude Platform on AWS`, `Google`, `OpenAI`, `Crusoe`, `Wafer`) |
+| Evidence digest | recorded per round (`befd4ecf…`, and the round-2 digest) and per record |
+| Devnet commitment | round 2 **verified**: tx `5dxrMisSUMCvznENAUqCc8BgL5m8Ri9bwQXwv7MJGptC8vYMCa8Nf54bfuiLM2YNbp8PB3f453vQZfojxjRWbq1o`, slot 528822734, **block time 1796252533** |
+| Temporal precedence | origin 1796253300 → memo 767 s **before** origin; deadline 1796253000 → 467 s **before** deadline |
+| Publication | live artifact `independent-public-2026-12-02T23` (23:15:48Z) carries the `ai_competition` panel: `status: running`, 2 rounds, 201 AI probabilities, 1 verified commitment. `/api/snapshot` serves it and `/proof-of-signal` renders it |
+| Rendered check | Chromium at 1366 px and 390 px: `#ai-competition` present, all five families named, insufficient-evidence state and the “no AI model has demonstrated” statement visible, **0 px overflow**, 0 console errors |
+| Collectors unaffected | ingest fresh with 0 gaps; forecast diagnostics show continuing rounds and settlements (v2: 20 censored, 19 negative, 1 positive) |
+| Budget reality | `day_spent_micro 29852` / `total_spent_micro 29852` / `10` requests → **$0.0299** total for two rounds |
+
+A model-family note: in both live rounds two of five models returned `empty_content` after consuming
+their whole completion budget (DeepSeek, GLM, then Claude Haiku). The cause is hidden reasoning
+tokens, not parsing. Mitigation deployed: low reasoning effort where supported and a 4,000-token
+completion bound for reasoning-capable models. The next scheduled round (00:00 UTC) runs with it.
+The failures of the first two rounds remain recorded as abstentions — they are part of the evidence.
+
+## 12. Settlement status at closeout
+
+Nothing is fabricated and nothing is waited on:
+
+| Round | Origin (UTC) | Horizon | Earliest eligible settlement |
+|---|---|---|---|
+| `ai-1796251500-1h` | 1796252854 = `2026-12-02T23:07:34Z` | 1 h | origin + 1 h + 20 min margin = **`2026-12-03T00:27:34Z`** |
+| `ai-1796252400-1h` | 1796253300 = `2026-12-02T23:15:00Z` | 1 h | **`2026-12-03T00:35:00Z`** |
+
+Until then `eligible_resolved = 0`, the panel reports `insufficient_evidence`, and no score or ranking
+is published. When those windows mature the existing resolver settles them (positive on a witnessed
+in-window swap or a sub-half reserve drop; **censored**, never negative, when the transaction sample
+cannot witness the interval).
+
+## 13. Test results
+
+| Suite | Count | Coverage added this phase |
+|---|---:|---|
+| Python (`pytest`) | 79 | forecast-worker config assertions updated for the authorized AI budget and kill switch |
+| Ingest Worker | 35 | unchanged |
+| Forecast Worker | **31** (was 23) | roster/pricing integrity, atomic budget (daily, cumulative, rollback, expiry), independent-only provenance and smuggling rejection, structured-output validation matrix, one-request-per-model round with deadline<origin and matched baselines, provider failure isolation with conservative charging, invalid-output handling, and the four closed-lane paths |
+| Web Worker | 9 | unchanged |
+| Lint / format | `ruff check` clean, `ruff format --check` clean |
+| Security scan | `ops/scan.py` (index) and `--history` clean, 417 versions |
+| Hosted CI | green on `589b4a0` |
+
+## 14. Remaining operator actions and limitations
+
+1. **Alert webhook** — still unconfigured (`DR_ALERT_WEBHOOK_URL`); AI activation was deliberately not
+   blocked on it.
+2. **Reasoning-token truncation** — the low-effort + 4,000-token mitigation is deployed and takes
+   effect on the 00:00 UTC round; if a model still returns empty content it stays recorded as an
+   abstention and its coverage is reported separately. No model is silently dropped from the roster.
+3. **Settlement pending** — see §12; the first AI settlement is due at 00:27:34Z and 00:35:00Z.
+4. **No ranking** — comparative skill remains unpublished until matched-case minimums are met; the
+   v2 cohort (39 settled, 20 censored) is still far too small.
+5. **Cost** — $0.0299 spent of $10.00 authorized; six rounds/day projects ≈ $0.09/day, so the budget
+   is sustainable well past 15 December. No other paid service was added and no mainnet transaction
+   was made.
+6. **Operator-triggered rounds** bypass only the clock gate; they still enforce roster, budget,
+   authorization window, kill switch, provenance and commitments. They exist for verification and
+   recovery, and every one of them is prospective (origin 15 minutes ahead).
+
+### Counting convention (diagnostics vs public panel)
+
+The tick result's `predictions`/`abstentions` count **every committed record in the round** (matched
+baselines plus AI), whereas the public `ai_competition` panel counts **AI competitors only**
+(`tier = ai_competitor`). Round 1 therefore reads 201/119 in the operator result and contributes 81
+AI probabilities; the totals reconcile to 320 records per round (40 cases x [3 baselines + 5 models]).
+This is a naming difference, not a discrepancy, and is recorded here so the numbers are not misread.
+
+## 15. Reproduce
+
+```sh
+uv run --locked pytest -q                     # 79
+(cd worker && npm test)                       # 35
+(cd forecast-worker && npm test)              # 31
+(cd web && npm test)                          # 9
+uvx ruff check . && uvx ruff format --check .
+python3 ops/scan.py --history
+curl -s https://deadreckoning.elasticbanana.com/api/health
+curl -s https://deadreckoning.elasticbanana.com/api/snapshot | jq '.panels.ai_competition'
+# protected diagnostics (never exposes the key):
+#   curl -s -H "Authorization: Bearer $DR_FORECAST_TOKEN" "$FORECAST_URL/diagnostics" | jq .ai_competition
+```
