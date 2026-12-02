@@ -12,11 +12,11 @@
  *     active laptop.
  */
 
-import { sha256Hex } from "./forecast_engine.ts";
+import { FEATURE_VERSION, sha256Hex } from "./forecast_engine.ts";
 
 export const PUBLICATION_SCHEMA_VERSION = "public-bundle/v1.0";
-export const METHODOLOGY_VERSION = "observatory/v2.0";
-export const FEATURE_VERSION = "features/v1.0";
+export const METHODOLOGY_VERSION = "observatory/v2.1";
+
 export const ARTIFACT_INDEPENDENT = "independently_sourced_evidence";
 
 export const VALID_PRESENTATION_MODES: ReadonlySet<string> = new Set([
@@ -25,11 +25,6 @@ export const VALID_PRESENTATION_MODES: ReadonlySet<string> = new Set([
   "insufficient_evidence",
   "licensing_restricted",
   "temporarily_unavailable",
-]);
-
-const RESTRICTED_CLASSES: ReadonlySet<string> = new Set([
-  "licensed_observations",
-  "restricted_derivatives",
 ]);
 
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
@@ -54,7 +49,6 @@ const FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
   "account_id",
 ]);
 
-const BASE58_ENTITY_RE = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/;
 
 function findForbiddenKeys(value: unknown, path = "$"): string[] {
   const hits: string[] = [];
@@ -138,41 +132,28 @@ export function validatePublicArtifact(raw: unknown): PublicArtifact {
     throw new Error("publication_not_approved");
   }
   const cls = String(obj.evidence_classification);
-  const grantRef =
-    typeof auth.grant_reference === "string" && auth.grant_reference.trim().length > 0;
-  const mixed = Boolean(obj.mixed_source_contributed);
-  const sourceTiers = Array.isArray(obj.source_tiers)
-    ? obj.source_tiers.map((s) => String(s))
-    : [cls];
-  if (mode !== "synthetic_demo") {
-    if (RESTRICTED_CLASSES.has(cls) && !grantRef) {
-      throw new Error(`publication_restricted_without_grant:${cls}`);
-    }
-    if (mixed && sourceTiers.some((t) => RESTRICTED_CLASSES.has(t)) && !grantRef) {
-      throw new Error("publication_mixed_source_without_grant");
-    }
+  // The project has no approved licensed publication grant. Artifact-supplied
+  // labels or references cannot authorize new source classes.
+  const allowed = new Set(["original_research", "operational_metadata", "independently_sourced_evidence"]);
+  if (!allowed.has(cls)) throw new Error("publication_restricted_without_grant");
+  if (!allowed.has(String(obj.provenance_tier)) || !Array.isArray(obj.source_tiers) ||
+      !obj.source_tiers.length || obj.source_tiers.some(t => !allowed.has(String(t)))) {
+    throw new Error("publication_mixed_source_without_grant");
   }
+  if ((mode === "synthetic_demo") !== (obj.synthetic === true)) throw new Error("publication_mode_mismatch");
   const panels = obj.panels as Record<string, Record<string, unknown>> | undefined;
   if (!panels || typeof panels !== "object") {
     throw new Error("publication_missing_panels");
   }
   for (const [pname, panel] of Object.entries(panels)) {
-    if (!panel || typeof panel !== "object") continue;
+    if (!panel || typeof panel !== "object" || Array.isArray(panel)) throw new Error("invalid_panel");
     const pmode = String(panel.presentation_mode ?? "");
     const pcls = String(panel.evidence_classification ?? "");
     if (!VALID_PRESENTATION_MODES.has(pmode)) {
       throw new Error(`publication_panel_invalid_mode:${pname}`);
     }
-    if (pmode === "live_authorized" && RESTRICTED_CLASSES.has(pcls) && !grantRef) {
-      throw new Error(`publication_panel_restricted_without_grant:${pname}`);
-    }
-    if (
-      pmode !== "synthetic_demo" &&
-      RESTRICTED_CLASSES.has(pcls) &&
-      BASE58_ENTITY_RE.test(JSON.stringify(panel))
-    ) {
-      throw new Error(`publication_panel_base58_entity:${pname}`);
-    }
+    if (!allowed.has(pcls)) throw new Error("publication_panel_restricted_without_grant");
+    if ((pmode === "synthetic_demo") !== (mode === "synthetic_demo")) throw new Error("publication_panel_mode_mismatch");
   }
   return obj as unknown as PublicArtifact;
 }
@@ -222,6 +203,7 @@ export interface PublicationSnapshot {
     submitted: number;
     abstained: number;
   }[];
+  cohorts?: Record<string, unknown>[];
   receipts: {
     round_id: string;
     merkle_root: string;
@@ -335,11 +317,16 @@ export function buildIndependentPublicArtifact(snap: PublicationSnapshot): Publi
         censored_incomplete_coverage: c.censoredIncompleteCoverage,
         ineligible_at_origin: c.ineligibleAtOrigin,
         models: snap.models,
+        cohorts: snap.cohorts ?? [],
+        evaluation_status: "withheld",
+        evaluation_note: "Totals count archived decisions. Legacy outcomes are excluded from skill evaluation. Sampled transaction history cannot establish absence.",
       },
       receipt_book: {
         presentation_mode: "live_authorized",
         evidence_classification: ARTIFACT_INDEPENDENT,
         attestation_cluster: snap.attestation.cluster,
+        commitments_total: c.commitments,
+        verified_total: c.verifiedCommitments,
         verified_attestations: snap.attestation.verified,
         failed_attestations: snap.attestation.failed,
         last_attestation_signature: snap.attestation.lastSignature,

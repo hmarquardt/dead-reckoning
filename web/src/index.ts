@@ -67,6 +67,7 @@ async function loadValidatedBundle(
       if (object) {
         try {
           const published = validatePublicArtifact(JSON.parse(await object.text()));
+          if (published.presentation_mode === "synthetic_demo") throw new Error("unexpected_demo");
           return { ok: true, bundle: published };
         } catch (err) {
           // A published artifact that fails validation is never served, not even partially.
@@ -76,8 +77,9 @@ async function loadValidatedBundle(
           };
         }
       }
+      return { ok: false, error: "publication_object_missing" };
     } catch {
-      // Bucket read failure falls back to the reviewed static bundle below.
+      return { ok: false, error: "publication_bucket_unavailable" };
     }
   }
 
@@ -89,6 +91,7 @@ async function loadValidatedBundle(
   try {
     const raw = await res.json();
     const bundle = validatePublicArtifact(raw);
+    if ((mode === "demo") !== (bundle.presentation_mode === "synthetic_demo")) throw new Error("unexpected_artifact_mode");
     return { ok: true, bundle };
   } catch (err) {
     return {
@@ -370,7 +373,9 @@ ${entries}
   }
 
   // Static assets & SPA fallback with security headers
-  const assetResp = await env.ASSETS.fetch(request);
+  const assetPaths = ["/styles.css", "/js/app.js", "/js/crypto.js", "/js/charts.js"];
+  const assetPath = assetPaths.includes(url.pathname) ? url.pathname : "/";
+  const assetResp = await env.ASSETS.fetch(new Request(new URL(assetPath, url.origin), request));
   const headers = new Headers(assetResp.headers);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
     headers.set(k, v);

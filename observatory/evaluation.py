@@ -233,7 +233,7 @@ def evaluate_model_rows(
         "brier_skill_vs_baseline": bss,
         "log_loss_skill_vs_baseline": ll_skill,
         "murphy_decomposition": murphy,
-        "unstable": len(resolved_non_abstain) < min_sample_size,
+        "unstable": brier_ci["clusters"] < min_sample_size or len(set(ys)) < 2,
         "economics": {
             "mean_latency_ms": round(sum(latencies) / len(latencies), 3)
             if latencies
@@ -295,6 +295,12 @@ def compare_models_matched(
     brier_delta_ci = cluster_bootstrap_ci(brier_diffs)
     ll_delta_ci = cluster_bootstrap_ci(ll_diffs)
 
+    qualified = (
+        len(common_ids) >= min_sample_size
+        and overlap_ratio >= 0.80
+        and brier_delta_ci["clusters"] >= min_sample_size
+        and {map_a[c]["outcome"] for c in common_ids} == {0, 1}
+    )
     return {
         "model_a": model_a,
         "model_b": model_b,
@@ -302,8 +308,7 @@ def compare_models_matched(
         "model_a_total_scored": len(map_a),
         "model_b_total_scored": len(map_b),
         "population_overlap_ratio": overlap_ratio,
-        "qualified_ranking": len(common_ids) >= min_sample_size
-        and overlap_ratio >= 0.80,
+        "qualified_ranking": qualified,
         "brier_delta_a_minus_b": brier_delta_ci,
         "log_loss_delta_a_minus_b": ll_delta_ci,
         "incremental_cost_a_minus_b_usd": round(cost_a - cost_b, 8),
@@ -311,7 +316,7 @@ def compare_models_matched(
             "Negative delta favors model_a (lower loss). "
             + (
                 "Qualified matched-case comparison."
-                if len(common_ids) >= min_sample_size and overlap_ratio >= 0.80
+                if qualified
                 else "Unqualified: insufficient matched sample size or materially different coverage populations."
             )
         ),
@@ -347,19 +352,27 @@ def build_leaderboard(
     for r in raw_rows:
         by_model[r["model_id"]].append(r)
 
-    # Baseline reference scores
     ref_rows = by_model.get(reference_model_id, [])
+    ref_scored = {
+        r["challenge_id"]
+        for r in ref_rows
+        if r["outcome"] in (0, 1) and r["probability_ppm"] is not None
+    }
     ref_eval = evaluate_model_rows(ref_rows, min_sample_size=min_sample_size)
-    base_brier = ref_eval["brier_score"]
-    base_ll = ref_eval["clipped_log_loss"]
 
     entries = []
     for mid in sorted(by_model):
         rows = by_model[mid]
+        scored = {
+            r["challenge_id"]
+            for r in rows
+            if r["outcome"] in (0, 1) and r["probability_ppm"] is not None
+        }
+        equal_cases = scored == ref_scored
         ev = evaluate_model_rows(
             rows,
-            baseline_brier=base_brier,
-            baseline_log_loss=base_ll,
+            baseline_brier=ref_eval["brier_score"] if equal_cases else None,
+            baseline_log_loss=ref_eval["clipped_log_loss"] if equal_cases else None,
             min_sample_size=min_sample_size,
         )
         entries.append(

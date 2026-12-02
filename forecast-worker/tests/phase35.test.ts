@@ -41,6 +41,7 @@ const SCHEMA = [
   join(HERE, "..", "migrations", "0001_forecast_init.sql"),
   join(HERE, "..", "migrations", "0002_coverage_and_fairness.sql"),
   join(HERE, "..", "migrations", "0003_rpc_governance_and_publication.sql"),
+  join(HERE, "..", "migrations", "0004_independent_evidence.sql"),
 ];
 const MEMO_SCRIPT = join(HERE, "..", "..", "ops", "solana_memo.mjs");
 // Concatenated so the repository secret scanner keeps flagging real provider URLs in source.
@@ -209,7 +210,8 @@ test("RPC client refuses public endpoints and hard-stops on exhausted credit bud
   const { db, adapter } = createTestD1(SCHEMA);
   try {
     let fetched = 0;
-    const fetchImpl = async () => {
+    const fetchImpl = async (_input: RequestInfo | URL, init?: RequestInit) => {
+      assert.equal(init?.redirect, "manual"); // workerd supports manual and follow only
       fetched += 1;
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }), { status: 200 });
     };
@@ -338,12 +340,14 @@ test("finalized memo verification fails closed on precedence, payload and execut
     blockTime: 1_796_169_660,
     meta: { err: null, logMessages: [] },
     transaction: {
-      message: { instructions: [{ programId: MEMO_PROGRAM_ID, parsed: memo }] },
+      signatures: ["test-sig"],
+      message: { accountKeys: [{pubkey: "test-signer", signer: true}], instructions: [{ programId: MEMO_PROGRAM_ID, parsed: memo }] },
     },
   };
   assert.deepEqual(
     verifyFinalizedMemo({
       tx: good,
+      expectedSignature: "test-sig", expectedSigner: "test-signer",
       expectedMemo: memo,
       precedenceDeadlineUtc: 1_796_169_708,
       resolutionDeadlineUtc: 1_796_173_200,
@@ -360,7 +364,8 @@ test("finalized memo verification fails closed on precedence, payload and execut
   // Finalized after the memo deadline (i.e. not prospective) fails closed.
   const late = verifyFinalizedMemo({
     tx: good,
-    expectedMemo: memo,
+    expectedSignature: "test-sig", expectedSigner: "test-signer",
+      expectedMemo: memo,
     precedenceDeadlineUtc: 1_796_169_600,
   });
   assert.equal(late.valid, false);
@@ -368,20 +373,23 @@ test("finalized memo verification fails closed on precedence, payload and execut
 
   const wrongPayload = verifyFinalizedMemo({
     tx: good,
-    expectedMemo: memo.replace("6", "7"),
+    expectedSignature: "test-sig", expectedSigner: "test-signer",
+      expectedMemo: memo.replace("6", "7"),
     precedenceDeadlineUtc: 1_796_169_708,
   });
   assert.equal(wrongPayload.reason, "expected_memo_payload_not_found");
 
   const failedTx = verifyFinalizedMemo({
     tx: { ...good, meta: { err: { InstructionError: [0, "Custom"] }, logMessages: [] } },
-    expectedMemo: memo,
+    expectedSignature: "test-sig", expectedSigner: "test-signer",
+      expectedMemo: memo,
     precedenceDeadlineUtc: 1_796_169_708,
   });
   assert.equal(failedTx.reason, "transaction_execution_error");
 
   assert.equal(
-    verifyFinalizedMemo({ tx: null, expectedMemo: memo, precedenceDeadlineUtc: null }).reason,
+    verifyFinalizedMemo({ tx: null, expectedSignature: "test-sig", expectedSigner: "test-signer",
+      expectedMemo: memo, precedenceDeadlineUtc: null }).reason,
     "transaction_not_found_or_not_finalized",
   );
 });
@@ -423,13 +431,14 @@ test("devnet attestation broadcasts, verifies finality and records the commitmen
 
     const signer = makeDevnetKeypair();
     const blockhash = base58Encode(new Uint8Array(32).fill(7));
-    const signature = base58Encode(new Uint8Array(64).fill(9));
+    let signature = "";
     const seen: string[] = [];
     const fetchImpl = async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body ?? "{}")) as { method: string };
+      const body = JSON.parse(String(init?.body ?? "{}")) as { method: string; params: string[] };
+      if (body.method === "sendTransaction") signature = base58Encode(Buffer.from(body.params[0], "base64").subarray(1, 65));
       seen.push(body.method);
       const result =
-        body.method === "getLatestBlockhash"
+        body.method === "getGenesisHash" ? "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG" : body.method === "getLatestBlockhash"
           ? { context: { slot: 1 }, value: { blockhash } }
           : body.method === "sendTransaction"
             ? signature
@@ -438,7 +447,8 @@ test("devnet attestation broadcasts, verifies finality and records the commitmen
                 blockTime: origin + 60,
                 meta: { err: null, logMessages: [`Program log: Memo (len 15): "${memo}"`] },
                 transaction: {
-                  message: { instructions: [{ programId: MEMO_PROGRAM_ID, parsed: memo }] },
+                  signatures: [signature],
+                  message: { accountKeys: [{pubkey: signer.pubkey, signer: true}], instructions: [{ programId: MEMO_PROGRAM_ID, parsed: memo }] },
                 },
               };
       return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result }), { status: 200 });
@@ -639,4 +649,14 @@ test("devnet endpoint derivation reuses the provider entitlement for devnet only
     () => deriveDevnetEndpoint({ configured: "https://api.mainnet-beta.solana.com", mainnetSecret: "" }),
     /mainnet_submission_prohibited/,
   );
+});
+
+test("attestation requires a supported Devnet endpoint, exact memo instruction and identified signer", () => {
+  assert.throws(() => deriveDevnetEndpoint({configured:"https://rpc.example", mainnetSecret:""}), /unapproved_devnet/);
+  const opts = {expectedMemo:"test memo",expectedSignature:"sig",expectedSigner:"project",
+    precedenceDeadlineUtc:20, tx:{slot:1,blockTime:10,meta:{err:null,logMessages:["test memo"]},
+      transaction:{signatures:["sig"],message:{accountKeys:[{pubkey:"another", signer:true}],instructions:[] as object[]}}}};
+  assert.equal(verifyFinalizedMemo(opts).valid,false);
+  opts.tx.transaction.message.instructions.push({programId:MEMO_PROGRAM_ID,parsed:"test memo"});
+  assert.equal(verifyFinalizedMemo(opts).reason,"unexpected_transaction_or_signer");
 });

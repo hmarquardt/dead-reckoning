@@ -62,9 +62,13 @@ def build_point_in_time_features(
     Never inspects any observation with received > cutoff or any pool discovered after cutoff.
     """
     cutoff = origin_utc - cutoff_offset_s
+    if pool_meta.first_discovered_at > cutoff:
+        return None
     # Strict point-in-time filter by RECEIPT timestamp (prevents slot-time look-ahead & backfill leakage).
     pit_obs = [
-        o for o in observations if o.pool == pool_meta.pool and o.received <= cutoff
+        o
+        for o in observations
+        if o.pool == pool_meta.pool and o.received <= cutoff and o.slot <= cutoff
     ]
     if not pit_obs:
         return None

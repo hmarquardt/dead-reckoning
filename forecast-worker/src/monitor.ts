@@ -131,6 +131,7 @@ export async function collectOperationalMetrics(
       "SELECT tx_signature, created_at, reason FROM forecast_attestations ORDER BY created_at DESC LIMIT 1",
     )
     .first<{ tx_signature: string | null; created_at: number; reason: string }>();
+  const verified = await db.prepare("SELECT tx_signature, created_at FROM forecast_attestations WHERE verified = 1 ORDER BY created_at DESC LIMIT 1").first<{tx_signature: string; created_at: number}>();
   const attestCounts = await db
     .prepare(
       `SELECT sum(CASE WHEN verified = 1 THEN 1 ELSE 0 END) AS verified,
@@ -182,8 +183,8 @@ export async function collectOperationalMetrics(
     overdueChallenges: Number(overdue?.n ?? 0),
     attestationVerified24h: Number(attestCounts?.verified ?? 0),
     attestationFailed24h: Number(attestCounts?.failed ?? 0),
-    lastAttestationSignature: attest?.tx_signature ?? null,
-    lastAttestationAt: attest?.created_at ?? null,
+    lastAttestationSignature: verified?.tx_signature ?? null,
+    lastAttestationAt: verified?.created_at ?? null,
     lastAttestationReason: attest?.reason ?? null,
     publicationStatus: pub?.status ?? "never",
     publicationAt: pub?.at ?? null,

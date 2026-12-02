@@ -16,11 +16,6 @@ export const VALID_PRESENTATION_MODES = new Set([
   "temporarily_unavailable",
 ]);
 
-const RESTRICTED_CLASSES = new Set([
-  "licensed_observations",
-  "restricted_derivatives",
-]);
-
 const FORBIDDEN_KEYS = new Set([
   "api_key",
   "coingecko_api_key",
@@ -46,7 +41,6 @@ const FORBIDDEN_KEYS = new Set([
   "account_id",
 ]);
 
-const BASE58_ENTITY_RE = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/;
 
 export interface PublicBundle {
   schema_version: string;
@@ -135,41 +129,29 @@ export function validatePublicArtifact(raw: unknown): PublicBundle {
   }
 
   const cls = String(obj.evidence_classification);
-  const grantRef = typeof auth.grant_reference === "string" && auth.grant_reference.trim().length > 0;
-  const mixed = Boolean(obj.mixed_source_contributed);
-  const sourceTiers = Array.isArray(obj.source_tiers)
-    ? obj.source_tiers.map((s) => String(s))
-    : [cls];
-
-  if (mode !== "synthetic_demo") {
-    if (RESTRICTED_CLASSES.has(cls) && !grantRef) {
-      throw new Error(`publication_restricted_without_grant:${cls}`);
-    }
-    if (mixed && sourceTiers.some((t) => RESTRICTED_CLASSES.has(t)) && !grantRef) {
-      throw new Error("publication_mixed_source_without_grant");
-    }
+  // The project has no approved licensed publication grant. Artifact-supplied
+  // labels or references cannot authorize new source classes.
+  const allowed = new Set(["original_research", "operational_metadata", "independently_sourced_evidence"]);
+  if (!allowed.has(cls)) throw new Error("publication_restricted_without_grant");
+  if (!allowed.has(String(obj.provenance_tier)) || !Array.isArray(obj.source_tiers) ||
+      !obj.source_tiers.length || obj.source_tiers.some(t => !allowed.has(String(t)))) {
+    throw new Error("publication_mixed_source_without_grant");
   }
-
+  if ((mode === "synthetic_demo") !== (obj.synthetic === true)) throw new Error("publication_mode_mismatch");
   const panels = obj.panels as Record<string, Record<string, unknown>> | undefined;
   if (!panels || typeof panels !== "object") {
     throw new Error("publication_missing_panels");
   }
 
   for (const [pname, panel] of Object.entries(panels)) {
-    if (!panel || typeof panel !== "object") continue;
+    if (!panel || typeof panel !== "object" || Array.isArray(panel)) throw new Error("invalid_panel");
     const pmode = String(panel.presentation_mode ?? "");
     const pcls = String(panel.evidence_classification ?? "");
     if (!VALID_PRESENTATION_MODES.has(pmode)) {
       throw new Error(`publication_panel_invalid_mode:${pname}`);
     }
-    if (pmode === "live_authorized" && RESTRICTED_CLASSES.has(pcls) && !grantRef) {
-      throw new Error(`publication_panel_restricted_without_grant:${pname}`);
-    }
-    if (pmode !== "synthetic_demo" && RESTRICTED_CLASSES.has(pcls)) {
-      if (BASE58_ENTITY_RE.test(JSON.stringify(panel))) {
-        throw new Error(`publication_panel_entity_leak:${pname}`);
-      }
-    }
+    if (!allowed.has(pcls)) throw new Error("publication_panel_restricted_without_grant");
+    if ((pmode === "synthetic_demo") !== (mode === "synthetic_demo")) throw new Error("publication_panel_mode_mismatch");
   }
 
   return obj as unknown as PublicBundle;

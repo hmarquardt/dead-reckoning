@@ -7,12 +7,14 @@
 [![CI](https://github.com/hmarquardt/dead-reckoning/actions/workflows/ci.yml/badge.svg)](https://github.com/hmarquardt/dead-reckoning/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](LICENSE)
 
-Dead Reckoning is an open-source, scientifically rigorous **Solana Market Ecology Observatory** and **Proof of Signal** forecasting benchmark built by **Elastic Banana** for the **CoinGecko × Superteam Long Tail Solana Hackathon** (submission deadline: December 15, 2026, 23:59 UTC).
+Dead Reckoning is an open-source **Solana Market Ecology Observatory** and **Proof of Signal** forecasting benchmark built by **Elastic Banana** for the **CoinGecko × Superteam Long Tail Solana Hackathon** (submission deadline: December 15, 2026, 23:59 UTC).
 
 - **Planned production URL:** `https://deadreckoning.elasticbanana.com` *(staged locally & verified; public deployment pending final release review)*
 - **Non-commercial research scope:** No trading execution, no wallet connections, no financial advice, and no fabricated charts.
 
 ---
+
+**Phase 4 release status:** public deployment and predictive-skill claims are on hold. The [independent audit](PHASE_4_AUDIT.md) identifies a confirmed historical false negative and documents the versioned evidence correction. See the [six readiness decisions](DEPLOYMENT_READINESS.md).
 
 ## Project Objectives
 
@@ -62,7 +64,7 @@ flowchart LR
 | `observatory/` (Python 3.11+) | Market Ecology Engine (`identity`, `sampling`, `lifecycle`, `analytics`, `features`, `forecast`, `models`, `competition`, `evaluation`, `attestation`, `solana_pilot`, `distill`, `daily_reckoning`, `publish`, `governance`) | Fail-closed training & AI-transfer licensing guards; local state confined to gitignored `.private/` |
 | `worker/` (`dead-reckoning-ingest`) | Autonomous 15-minute CoinGecko REST collector on Cloudflare Workers + D1 | Strict 6h raw / 24h normalized TTL, atomic credit ceilings, monotonic `collector_lease`, Bearer-protected `/health` & `/diagnostics` |
 | `forecast-worker/` (`dead-reckoning-forecast`) | Autonomous 15-minute independent Solana PumpSwap collector & Proof of Signal baseline runner | **Zero CoinGecko bindings or secrets**; dedicated D1; snapshot-first RPC backpressure & round-robin fairness; `DR_KILL_SWITCH` & `DR_AI_BUDGET_USD_DAY=0` |
-| `web/` (`dead-reckoning-web`) | Public Observatory static assets + fail-closed edge APIs (`/api/snapshot`, `/api/receipts`, `/api/editions`, `/rss.xml`, `/sitemap.xml`, `/og/card.svg`) | **Zero CoinGecko secrets, zero AI credentials, zero D1/R2 bindings**; blocks direct `/bundles/*.json` reads (`403`); validates every artifact fail-closed (`503`) |
+| `web/` (`dead-reckoning-web`) | Public Observatory static assets + fail-closed edge APIs (`/api/snapshot`, `/api/receipts`, `/api/editions`, `/rss.xml`, `/sitemap.xml`, `/og/card.svg`) | **Zero CoinGecko secrets, zero AI credentials, zero D1 bindings, dedicated publication R2 binding**; blocks direct `/bundles/*.json` reads (`403`); validates every artifact fail-closed (`503`) |
 
 ---
 

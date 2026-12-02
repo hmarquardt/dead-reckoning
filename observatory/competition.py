@@ -460,7 +460,13 @@ def resolve_independent_challenge(
     origin = pre[-1]
     origin_slot = int(origin["slot"])
     horizon_slot = origin_slot + challenge.horizon_hours * 3600
-    window = [s for s in ordered if origin_slot < int(s["slot"]) <= horizon_slot]
+    window = [
+        s
+        for s in ordered
+        if origin_slot < int(s["slot"]) <= horizon_slot
+        and challenge.origin_utc < s["received"] <= challenge.horizon_utc
+    ]
+    window = list({int(s["slot"]): s for s in window}.values())
     full_cov = len(window) >= expected_slots
 
     if challenge.target == "quote_reserve_drop_50":
@@ -493,7 +499,7 @@ def resolve_independent_challenge(
                     expected_slots,
                     f"Native quote reserve dropped from {q0:.4f} to {q:.4f} (<50%) at slot {s['slot']}.",
                 )
-        if not full_cov:
+        if not full_cov or any(s.get("quote_vault_amount") is None for s in window):
             return ForecastResolution(
                 challenge.challenge_id,
                 subject_id,
@@ -520,44 +526,18 @@ def resolve_independent_challenge(
         )
 
     if challenge.target == "swap_activity_persists":
-        swaps = sum(int(s.get("swap_count") or 0) for s in window)
-        if swaps > 0:
-            return ForecastResolution(
-                challenge.challenge_id,
-                subject_id,
-                challenge.target,
-                challenge.horizon_hours,
-                "resolved_positive",
-                1,
-                True,
-                len(window),
-                expected_slots,
-                f"Observed {swaps} finalized swap(s) within horizon.",
-            )
-        if not full_cov:
-            return ForecastResolution(
-                challenge.challenge_id,
-                subject_id,
-                challenge.target,
-                challenge.horizon_hours,
-                "censored_incomplete_coverage",
-                None,
-                True,
-                len(window),
-                expected_slots,
-                "Zero swaps observed but interval coverage incomplete.",
-            )
+        # This offline interface receives balance snapshots, never transaction witnesses.
         return ForecastResolution(
             challenge.challenge_id,
             subject_id,
             challenge.target,
             challenge.horizon_hours,
-            "resolved_negative",
-            0,
+            "censored_incomplete_coverage",
+            None,
             True,
-            len(window),
+            0,
             expected_slots,
-            "Zero finalized swaps observed across full covered horizon.",
+            "Snapshot-only input lacks timestamped per-pool finalized swap evidence.",
         )
 
     if challenge.target == "lp_supply_change":

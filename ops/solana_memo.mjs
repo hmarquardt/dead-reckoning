@@ -133,6 +133,7 @@ function buildSignedMemoTransaction(signer, blockhashBase58, memoText) {
 async function rpcCall(rpcUrl, method, params) {
   const resp = await fetch(rpcUrl, {
     method: "POST",
+    redirect: "error",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
@@ -171,6 +172,9 @@ async function main() {
     if (rpcUrl.toLowerCase().includes("mainnet")) {
       throw new Error("Mainnet submission is prohibited");
     }
+    if (rpcUrl !== "https://api.devnet.solana.com") throw new Error("Unapproved Devnet endpoint");
+    const genesis = await rpcCall(rpcUrl, "getGenesisHash", []);
+    if (genesis.json?.result !== "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG") throw new Error("Wrong cluster");
     const balRes = await rpcCall(rpcUrl, "getBalance", [signer.pubkeyBase58, { commitment: "confirmed" }]);
     let lamports = balRes.json?.result?.value ?? 0;
     let airdropStatus = "skipped_funded";

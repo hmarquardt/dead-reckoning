@@ -26,7 +26,9 @@ export const PUBLIC_RPC_HOSTS: ReadonlySet<string> = new Set([
  * silently exceed the budget.
  */
 export const CREDIT_WEIGHTS: Readonly<Record<string, number>> = {
+  getGenesisHash: 1,
   getBalance: 1,
+  getBlockTime: 1,
   getEpochInfo: 1,
   getLatestBlockhash: 1,
   getMultipleAccounts: 1,
@@ -35,9 +37,9 @@ export const CREDIT_WEIGHTS: Readonly<Record<string, number>> = {
   getSlot: 1,
   getTransaction: 1,
   sendTransaction: 1,
-  simulateTransaction: 3,
-  getAccountInfo: 5,
-  getProgramAccounts: 25,
+  simulateTransaction: 1,
+  getAccountInfo: 1,
+  getProgramAccounts: 10,
 };
 export const DEFAULT_CREDIT_WEIGHT = 5;
 export const ENDPOINT_FAILURE_BLOCK_THRESHOLD = 3;
@@ -239,8 +241,7 @@ export async function createRpcClient(opts: RpcClientOptions): Promise<RpcClient
   }
 
   async function persistCredits(weight: number): Promise<void> {
-    for (const bucket of [dayBucket, monthBucket]) {
-      await opts.db
+    await opts.db.batch([dayBucket, monthBucket].map(bucket => opts.db
         .prepare(
           `INSERT INTO indep_rpc_usage (bucket, credits, calls, updated_at)
            VALUES (?1, ?2, 1, ?3)
@@ -249,9 +250,7 @@ export async function createRpcClient(opts: RpcClientOptions): Promise<RpcClient
              calls = calls + 1,
              updated_at = excluded.updated_at`,
         )
-        .bind(bucket, weight, opts.now)
-        .run();
-    }
+        .bind(bucket, weight, opts.now)));
   }
 
   async function call(method: string, params: unknown[]): Promise<Record<string, unknown>> {
@@ -299,10 +298,12 @@ export async function createRpcClient(opts: RpcClientOptions): Promise<RpcClient
       stats.calls += 1;
       const t0 = Date.now();
       let status = "transport";
-      let succeeded = false;
+      await persistCredits(weight);
+      stats.credits += weight;
       try {
         const res = await opts.fetchImpl(url, {
           method: "POST",
+          redirect: "manual",
           headers: {
             "Content-Type": "application/json",
             "User-Agent": "DeadReckoningObservatory/1.0",
@@ -329,12 +330,10 @@ export async function createRpcClient(opts: RpcClientOptions): Promise<RpcClient
         activeIdx = idx;
         stats.endpointHost = host;
         stats.lastStatus = status;
-        stats.credits += weight;
-        await persistCredits(weight);
-        succeeded = true;
+
         return body;
-      } catch (err) {
-        lastErr = err instanceof Error ? err : new Error(String(err));
+      } catch {
+        lastErr = new Error("rpc_transport_failure");
         stats.failures += 1;
         await recordEndpoint(host, false, status, lastErr.message);
       } finally {
@@ -347,9 +346,9 @@ export async function createRpcClient(opts: RpcClientOptions): Promise<RpcClient
           .bind(
             opts.now,
             method,
-            succeeded ? status : status === "transport" ? "transport" : status,
+            status,
             Date.now() - t0,
-            succeeded ? weight : 0,
+            weight,
             host,
           )
           .run();

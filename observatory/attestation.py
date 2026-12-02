@@ -155,7 +155,7 @@ def verify_finalized_memo_transaction(
     if not rpc_tx_result:
         return {"valid": False, "reason": "transaction_not_found_or_not_finalized"}
     meta = rpc_tx_result.get("meta") or {}
-    if meta.get("err") is not None:
+    if "err" not in meta or meta["err"] is not None:
         return {"valid": False, "reason": "transaction_execution_error"}
     block_time = rpc_tx_result.get("blockTime")
     slot = rpc_tx_result.get("slot")
@@ -176,12 +176,6 @@ def verify_finalized_memo_transaction(
         if ix.get("programId") == MEMO_PROGRAM_ID and ix.get("parsed") == expected_memo:
             found_memo = True
             break
-    if not found_memo:
-        for line in meta.get("logMessages") or []:
-            if expected_memo in line:
-                found_memo = True
-                break
-
     if not found_memo:
         return {"valid": False, "reason": "expected_memo_payload_not_found"}
 

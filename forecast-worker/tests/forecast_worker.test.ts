@@ -28,6 +28,7 @@ const SCHEMA = [
   join(HERE, "..", "migrations", "0001_forecast_init.sql"),
   join(HERE, "..", "migrations", "0002_coverage_and_fairness.sql"),
   join(HERE, "..", "migrations", "0003_rpc_governance_and_publication.sql"),
+  join(HERE, "..", "migrations", "0004_independent_evidence.sql"),
 ];
 
 function makePoolAccountBase64(opts: {
@@ -65,6 +66,7 @@ function makeMockRpcFetch(state: { quoteAmount: number; lpSupply: bigint; swaps:
   const poolAddr = base58Encode(new Uint8Array(32).fill(0x77));
   const signerAddr = base58Encode(new Uint8Array(32).fill(0x88));
 
+  let tick = -1;
   const fetchImpl = async (_input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const body = JSON.parse(String(init?.body ?? "{}")) as {
       id: number;
@@ -75,18 +77,19 @@ function makeMockRpcFetch(state: { quoteAmount: number; lpSupply: bigint; swaps:
     let result: unknown = null;
 
     if (method === "getSignaturesForAddress") {
-      result = state.swaps ? [{ signature: "sig1", err: null, slot: 1000 }] : [];
+      tick++;
+      result = state.swaps ? [{ signature: "sig" + tick, err: null, slot: 1000 }] : [];
     } else if (method === "getTransaction") {
       result = {
         slot: 1000,
-        blockTime: 1800000000,
+        blockTime: 1800000000 + tick * 900,
         meta: {
           err: null,
           logMessages: ["Program log: Instruction: Buy"],
           innerInstructions: [
             {
               index: 0,
-              instructions: [{ programId: PUMPSWAP_PROGRAM_ID, accounts: [poolAddr] }],
+              instructions: [{ programId: PUMPSWAP_PROGRAM_ID, data: base58Encode(Uint8Array.from([102,6,61,18,1,218,235,234])), accounts: [poolAddr] }],
             },
           ],
         },
@@ -97,6 +100,8 @@ function makeMockRpcFetch(state: { quoteAmount: number; lpSupply: bigint; swaps:
           },
         },
       };
+    } else if (method === "getBlockTime") {
+      result = 1800000000 + tick * 900;
     } else if (method === "getMultipleAccounts") {
       const addrs = params[0] as string[];
       const opts = params[1] as { encoding?: string };
@@ -112,10 +117,11 @@ function makeMockRpcFetch(state: { quoteAmount: number; lpSupply: bigint; swaps:
       } else {
         // jsonParsed: either mints (1 addr per pool) or vaults (2 addrs per pool)
         result = {
-          context: { slot: 1002 },
+          context: { slot: 1002 + tick },
           value: addrs.map((_, idx) => ({
             data: {
               parsed: {
+                type: "account",
                 info:
                   addrs.length === 1
                     ? {
@@ -125,7 +131,9 @@ function makeMockRpcFetch(state: { quoteAmount: number; lpSupply: bigint; swaps:
                         freezeAuthority: null,
                       }
                     : {
+                        mint: idx % 2 === 0 ? base58Encode(new Uint8Array(32).fill(0x22)) : "So11111111111111111111111111111111111111112",
                         tokenAmount: {
+                          decimals: 6, amount: String((idx % 2 === 0 ? 500000 : state.quoteAmount) * 1e6),
                           uiAmount: idx % 2 === 0 ? 500000 : state.quoteAmount,
                         },
                       },
@@ -165,7 +173,7 @@ test("classifyPumpSwapTx handles inner aggregator CPI instructions and skips fai
       err: null,
       logMessages: ["Program log: Instruction: Sell"],
       innerInstructions: [
-        { index: 0, instructions: [{ programId: PUMPSWAP_PROGRAM_ID, accounts: ["PoolInner1"] }] },
+        { index: 0, instructions: [{ programId: PUMPSWAP_PROGRAM_ID, data: base58Encode(Uint8Array.from([51,230,133,164,1,127,131,173])), accounts: ["PoolInner1"] }] },
       ],
     },
     transaction: {
@@ -175,19 +183,19 @@ test("classifyPumpSwapTx handles inner aggregator CPI instructions and skips fai
       },
     },
   });
-  assert.deepEqual(ok, {
+  assert.deepEqual(ok, [{
     pool: "PoolInner1",
     kind: "sell",
     slot: 55,
     blockTime: 1700000000,
     signer: "Signer1",
-  });
+  }]);
 
   const failed = classifyPumpSwapTx({
     slot: 55,
     meta: { err: { InstructionError: [0, "Custom"] } },
   });
-  assert.equal(failed, null);
+  assert.deepEqual(failed, []);
 });
 
 test("commitmentDigest and merkleRootHex are deterministic 64-hex digests", async () => {
@@ -346,7 +354,7 @@ test("resolution distinguishes resolved_negative and censored_incomplete_coverag
       .all<{ target: string; status: string; outcome: number | null }>();
     assert.deepEqual(negRows.results, [
       { target: "quote_reserve_drop_50", status: "resolved_negative", outcome: 0 },
-      { target: "swap_activity_persists", status: "resolved_negative", outcome: 0 },
+      { target: "swap_activity_persists", status: "censored_incomplete_coverage", outcome: null },
     ]);
 
     // Round 2 at t0+3600 already exists (created on the 5th tick above) with ZERO subsequent slots -> censored!
@@ -499,15 +507,15 @@ test("RPC failover on HTTP 403 and snapshot-first backpressure coverage log", as
     assert.equal(r2.discoverySkippedBackpressure, true);
     assert.equal(r2.snapshotted, 1);
     assert.equal(r2.coverageRatio, 1);
-    assert.equal(r2.rpcCalls, 2);
-    assert.equal(r2.rpcCredits, 2);
+    assert.equal(r2.rpcCalls, 3);
+    assert.equal(r2.rpcCredits, 3);
 
     const covRow = await db
       .prepare("SELECT * FROM indep_coverage_log WHERE slot = 1800009000")
       .first<Record<string, unknown>>();
     assert.equal(covRow?.discovery_skipped_backpressure, 1);
     assert.equal(covRow?.coverage_ratio, 1);
-    assert.equal(covRow?.rpc_credits_used, 2);
+    assert.equal(covRow?.rpc_credits_used, 3);
 
     // Weighted credit spend is persisted for both the UTC day and UTC month buckets.
     const usage = await db
@@ -536,4 +544,29 @@ test("INDEPENDENT_MODELS match Python observatory/models.py reference outputs ex
   // EWMA: lr = ln(0.6); combined = 0.7 * lr; sigmoid(-1.5 * combined - 0.3)
   const expectedEwma = Math.round((1 / (1 + Math.exp(-(-1.5 * 0.7 * Math.log(0.6) - 0.3)))) * 1_000_000);
   assert.equal(ewma.predict("quote_reserve_drop_50", 1, 4.0, 0, 0.6), expectedEwma);
+});
+
+test("sampled reserve uses frozen u64 units and chain time; replayed out-of-window swaps cannot settle", async () => {
+  const {db, adapter} = createTestD1(SCHEMA);
+  try {
+    const t = 1800000000;
+    const {fetchImpl, poolAddr} = makeMockRpcFetch({quoteAmount:100, lpSupply:100n, swaps:true});
+    await runForecastTick({FORECAST_DB:db, SOLANA_RPC_URL:"https://mock-rpc.example",
+      DR_RPC_MAX_CALLS_PER_SECOND:"50"}, {nowFn:()=>t+10, fetchImpl});
+    // Inject exact raw-unit origin values into the test fixture only. Both sides of
+    // this threshold are indistinguishable if converted to JavaScript Number.
+    const row = await db.prepare("SELECT challenge_id,evidence_json FROM forecast_challenges WHERE target='quote_reserve_drop_50'").first<{challenge_id:string; evidence_json:string}>();
+    const packet = JSON.parse(row!.evidence_json);
+    packet.features.quote_raw = "18014398509481985";
+    await db.prepare("UPDATE forecast_challenges SET evidence_json=? WHERE challenge_id=?").bind(JSON.stringify(packet),row!.challenge_id).run();
+    await db.prepare(`INSERT INTO indep_snapshots (slot,pool,received,finalized_slot,quote_raw,quote_decimals,chain_time,provenance_tier)
+      VALUES (?,?,?,?,?,?,?,'independently_sourced_evidence')`).bind(t+900,poolAddr,t+920,1100,"9007199254740992",6,t+910).run();
+    // The collector's fixture swap occurred before forecast origin.
+    await resolveMaturedIndependentChallenges(db,t+5500);
+    const results = await db.prepare("SELECT c.target,r.status FROM forecast_challenges c JOIN forecast_resolutions r USING(challenge_id) ORDER BY c.target").all();
+    assert.deepEqual(results.results, [
+      {target:"quote_reserve_drop_50",status:"resolved_positive"},
+      {target:"swap_activity_persists",status:"censored_incomplete_coverage"}
+    ]);
+  } finally { adapter.close(); }
 });

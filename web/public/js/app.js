@@ -80,7 +80,7 @@ function initTheme() {
 }
 
 async function fetchBundle(mode) {
-  if (state.cache[mode]) return state.cache[mode];
+  if (mode === "demo" && state.cache[mode]) return state.cache[mode];
   const resp = await fetch(`/api/snapshot?mode=${mode}`, {
     headers: { Accept: "application/json" },
   });
@@ -152,6 +152,15 @@ function updateNavActive() {
 // ---------------------------------------------------------------------------
 function renderObservatory(bundle) {
   const obs = bundle.panels.observatory;
+  if (Number.isInteger(obs.independent_pools)) {
+    const q = bundle.panels.data_quality;
+    return `<h1>Observatory</h1>
+      <p class="section-lead">We track liquidity and trading in a sample of Solana pools, forecast what happens in the next hour, and publish commitments so readers can check when predictions were made.</p>
+      <section class="panel"><h2>Independent PumpSwap observations</h2>
+      <p>${fmtNum(obs.independent_pools)} tracked pools · ${fmtNum(obs.independent_snapshots)} finalized balance snapshots</p>
+      <p>Latest snapshot <time>${esc(fmtUtc(obs.last_snapshot_utc))}</time>. The latest collection read ${fmtNum(q?.snapshotted_pools)} of ${fmtNum(q?.tracked_pools)} tracked pools. Transaction sampling is incomplete.</p>
+      <p>${esc(obs.presentation_note)}</p><a href="/proof-of-signal" data-nav="/proof-of-signal">See forecast activity</a></section>`;
+  }
   const df = obs.discovery_frame || {};
   const mc = obs.monitored_cohort || {};
   const ind = obs.independent_onchain || {};
@@ -308,7 +317,7 @@ function renderObservatory(bundle) {
 // View 2: Lifecycle Atlas (/atlas)
 // ---------------------------------------------------------------------------
 function renderAtlas(bundle) {
-  const atlas = bundle.panels.lifecycle_atlas;
+  const atlas = bundle.panels.lifecycle_atlas ?? {presentation_mode: "licensing_restricted", reason: "Live population survival estimates are withheld pending licensing clearance and adequate follow-up."};
   const restricted = atlas.presentation_mode !== "synthetic_demo" && atlas.presentation_mode !== "live_authorized";
   const kmAll = atlas.survival_curves?.all;
   const kmByStratum = atlas.survival_curves?.by_stratum;
@@ -443,7 +452,10 @@ function renderAtlas(bundle) {
 // ---------------------------------------------------------------------------
 function renderProofOfSignal(bundle) {
   const pos = bundle.panels.proof_of_signal;
-  const act = pos.activity || {};
+  const act = pos.activity ?? {
+    ...pos, forecasts_submitted: pos.forecasts_issued, pending: pos.challenges - pos.resolutions,
+    censored: pos.censored_incomplete_coverage,
+  };
   const lb = pos.leaderboard;
   const models = lb?.models || [];
   const topModel = models[0];
@@ -487,7 +499,7 @@ function renderProofOfSignal(bundle) {
       !lb
         ? `<div class="notice notice-amber">
             <div class="notice-title">Collecting Evidence — Rankings Withheld Until Eligibility Thresholds Are Met</div>
-            <p style="margin:0 0 0.6rem">${esc(pos.collecting_evidence_message || "Insufficient resolved independent outcomes to rank models.")}</p>
+            <p style="margin:0 0 0.6rem">${esc(pos.collecting_evidence_message || "Historical resolution counts include labels excluded by the independent audit. Predictive skill has yet to be established.")}</p>
             <button type="button" class="btn btn-amber" id="pos-switch-demo">Inspect Synthetic Proof of Signal Benchmark (n=40 clusters)</button>
           </div>`
         : `
@@ -618,6 +630,14 @@ function renderProofOfSignal(bundle) {
 function renderReceiptBook(bundle) {
   const rb = bundle.panels.receipt_book;
   const commits = rb.commitments || [];
+  if (Object.hasOwn(rb, "verified_attestations")) {
+    return `<h1>Receipt Book</h1><p class="section-lead">Recent round commitments on Solana Devnet</p>
+      <section class="panel"><p>${fmtNum(commits.length)} recent batches shown. ${fmtNum(rb.verified_attestations)} round attestations recorded as verified in the preceding 24 hours. Each batch can contain several forecasts.</p>
+      <p>Explorer links show the transaction. Checking a single forecast also requires its reveal and inclusion proof.</p>
+      <div class="table-wrap"><table class="data-table"><thead><tr><th>Round</th><th>Forecasts</th><th>Receipt</th></tr></thead><tbody>
+      ${commits.map(c => `<tr><td>${esc(c.round_id)}</td><td>${fmtNum(c.leaf_count)}</td><td>${c.verified && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(c.signature) ? `<a href="https://explorer.solana.com/tx/${c.signature}?cluster=devnet">Devnet transaction</a>` : "Unverified"}</td></tr>`).join("")}
+      </tbody></table></div></section>`;
+  }
   const net = rb.network_status || {};
   const selected = commits[state.selectedReceiptIdx] || commits[0] || null;
 
@@ -728,7 +748,7 @@ function renderReceiptBook(bundle) {
 // View 5: The Daily Reckoning (/daily-reckoning)
 // ---------------------------------------------------------------------------
 function renderDailyReckoning(bundle) {
-  const dr = bundle.panels.daily_reckoning;
+  const dr = bundle.panels.daily_reckoning ?? { presentation_mode: "licensing_restricted", licensing_notice: "Publication of live CoinGecko-derived editions awaits written authorization." };
   const editions = dr.editions || [];
   const slugMatch = state.route.match(/^\/daily-reckoning\/([^/]+)$/);
   const activeEdition = slugMatch
@@ -758,7 +778,7 @@ function renderDailyReckoning(bundle) {
             <button type="button" class="btn btn-amber" id="dr-switch-demo">Read Synthetic Validation Edition</button>
           </div>`
         : `
-      <div class="grid grid-2" style="grid-template-columns: 300px 1fr;">
+      <div class="grid grid-2">
         <aside class="panel" aria-label="Edition Archive">
           <div class="panel-header"><h2 class="panel-title">Chronological Archive</h2></div>
           <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:0.65rem">
@@ -987,11 +1007,14 @@ function renderCurrentView(bundle) {
 }
 
 async function loadAndRender() {
+  const mode = state.mode;
   state.error = null;
   try {
-    const bundle = await fetchBundle(state.mode);
+    const bundle = await fetchBundle(mode);
+    if (mode !== state.mode) return;
     renderCurrentView(bundle);
   } catch (err) {
+    if (mode !== state.mode) return;
     state.error = err.message || String(err);
     renderCurrentView(null);
   }

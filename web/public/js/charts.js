@@ -55,7 +55,7 @@ export function renderSurvivalSvg(kmAll, kmByStratum, containerId) {
       d += ` L ${x} ${yOf(prevS).toFixed(1)} L ${x} ${yOf(st.survival).toFixed(1)}`;
       prevS = st.survival;
     }
-    d += ` L ${xOf(maxT).toFixed(1)} ${yOf(prevS).toFixed(1)}`;
+
     return d;
   }
 
@@ -73,8 +73,7 @@ export function renderSurvivalSvg(kmAll, kmByStratum, containerId) {
       prevHi = hi;
       prevLo = lo;
     }
-    upper.push([maxT, prevHi]);
-    lower.push([maxT, prevLo]);
+
     const pts = [
       ...upper.map(([t, s]) => `${xOf(t).toFixed(1)},${yOf(s).toFixed(1)}`),
       ...lower.reverse().map(([t, s]) => `${xOf(t).toFixed(1)},${yOf(s).toFixed(1)}`),
@@ -191,8 +190,8 @@ export function renderCalibrationSvg(murphy, modelLabel, containerId) {
         .map((b) => {
           const x = xOf(b.mean_predicted);
           const y = yOf(b.empirical_rate);
-          const lo = b.ci?.low ?? b.empirical_rate;
-          const hi = b.ci?.high ?? b.empirical_rate;
+          const lo = b.ci?.ci_low ?? b.empirical_rate;
+          const hi = b.ci?.ci_high ?? b.empirical_rate;
           const tip = `Bin ${b.bin} · n=${b.n} · mean pred=${b.mean_predicted.toFixed(3)} · observed=${b.empirical_rate.toFixed(3)} (Wilson 95% CI ${lo.toFixed(3)}–${hi.toFixed(3)})`;
           return `<g>
             <line x1="${x.toFixed(1)}" y1="${yOf(hi).toFixed(1)}" x2="${x.toFixed(1)}" y2="${yOf(lo).toFixed(1)}" stroke="#14b8a6" stroke-width="1.4" opacity="0.75"/>
@@ -267,13 +266,13 @@ export function renderTransitionMatrixTable(tmatrix) {
             if (row.unstable) {
               return `<tr>
                 <td class="mono">${esc(from)}</td>
-                <td class="num">${row.row_total}</td>
-                <td colspan="${toStates.length}" class="panel-meta">Suppressed (row n=${row.row_total} &lt; minimum threshold ${tmatrix.min_row_n})</td>
+                <td class="num">${Number(row.row_total)}</td>
+                <td colspan="${toStates.length}" class="panel-meta">Suppressed (row n=${Number(row.row_total)} &lt; minimum threshold ${Number(tmatrix.min_row_n)})</td>
               </tr>`;
             }
             return `<tr>
               <td class="mono">${esc(from)}</td>
-              <td class="num">${row.row_total}</td>
+              <td class="num">${Number(row.row_total)}</td>
               ${toStates
                 .map((to) => {
                   const cell = row.transitions?.[to];
@@ -284,7 +283,7 @@ export function renderTransitionMatrixTable(tmatrix) {
                   const alpha = Math.min(0.45, 0.08 + cell.rate * 0.42).toFixed(2);
                   const ciLo = cell.ci_low ?? cell.ci?.low ?? cell.rate;
                   const ciHi = cell.ci_high ?? cell.ci?.high ?? cell.rate;
-                  return `<td class="heatmap-cell" style="background:rgba(20,184,166,${alpha})" title="n=${cnt}/${row.row_total}, Wilson 95% CI ${(ciLo * 100).toFixed(1)}%–${(ciHi * 100).toFixed(1)}%">
+                  return `<td class="heatmap-cell" style="background:rgba(20,184,166,${alpha})" title="n=${Number(cnt)}/${Number(row.row_total)}, Wilson 95% CI ${(ciLo * 100).toFixed(1)}%–${(ciHi * 100).toFixed(1)}%">
                     ${(cell.rate * 100).toFixed(1)}%
                   </td>`;
                 })

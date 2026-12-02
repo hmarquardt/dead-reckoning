@@ -42,7 +42,6 @@ from .evaluation import build_leaderboard
 from .features import FEATURE_VERSION
 from .governance import (
     ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
-    ARTIFACT_LICENSED_OBSERVATIONS,
     ARTIFACT_OPERATIONAL_METADATA,
     ARTIFACT_ORIGINAL_RESEARCH,
     ARTIFACT_RESTRICTED_DERIVATIVES,
@@ -166,53 +165,42 @@ def validate_public_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
         )
 
     cls = artifact["evidence_classification"]
-    grant_ref = auth.get("grant_reference")
-    mixed = bool(artifact.get("mixed_source_contributed", False))
-    source_tiers = set(artifact.get("source_tiers") or [cls])
-
-    # Fail closed on licensed/restricted or mixed-source data unless synthetic_demo or written grant
-    restricted_classes = {
-        ARTIFACT_LICENSED_OBSERVATIONS,
-        ARTIFACT_RESTRICTED_DERIVATIVES,
+    allowed = {
+        ARTIFACT_ORIGINAL_RESEARCH,
+        ARTIFACT_OPERATIONAL_METADATA,
+        ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
     }
-    if mode != "synthetic_demo":
-        if cls in restricted_classes and not grant_ref:
+    if cls not in allowed:
+        raise PublicationAuthorizationError(
+            "Restricted class requires independently approved grant_reference"
+        )
+    sources = artifact.get("source_tiers")
+    if (
+        artifact.get("provenance_tier") not in allowed
+        or not isinstance(sources, list)
+        or not sources
+        or any(t not in allowed for t in sources)
+    ):
+        raise PublicationAuthorizationError(
+            "Mixed-source or unknown provenance lacks approval"
+        )
+    demo = mode == "synthetic_demo"
+    if demo != (artifact.get("synthetic") is True):
+        raise PublicationAuthorizationError("Inconsistent synthetic mode")
+    panels = artifact.get("panels")
+    if not isinstance(panels, dict):
+        raise PublicationAuthorizationError("Invalid panels")
+    for name, panel in panels.items():
+        if (
+            not isinstance(panel, dict)
+            or panel.get("evidence_classification") not in allowed
+        ):
             raise PublicationAuthorizationError(
-                f"Cannot publish {cls} in mode={mode} without explicit written grant_reference"
+                f"Panel {name} lacks live_authorized source approval"
             )
-        if mixed and (source_tiers & restricted_classes) and not grant_ref:
-            raise PublicationAuthorizationError(
-                "Mixed-source artifact with licensed/restricted inputs requires written grant_reference"
-            )
-
-    # Validate panel-level presentation modes & licensing gates
-    panels = artifact.get("panels") or {}
-    if isinstance(panels, dict):
-        for pname, panel in panels.items():
-            if not isinstance(panel, dict):
-                continue
-            pmode = panel.get("presentation_mode")
-            pcls = panel.get("evidence_classification")
-            if pmode not in VALID_PRESENTATION_MODES:
-                raise PublicationAuthorizationError(
-                    f"Panel {pname} has invalid presentation_mode: {pmode}"
-                )
-            if (
-                pmode == "live_authorized"
-                and pcls in restricted_classes
-                and not grant_ref
-            ):
-                raise PublicationAuthorizationError(
-                    f"Panel {pname} attempts live_authorized release of {pcls} without grant_reference"
-                )
-            if (
-                pmode != "synthetic_demo"
-                and pcls in restricted_classes
-                and _BASE58_ENTITY_RE.search(json.dumps(panel))
-            ):
-                raise PublicationAuthorizationError(
-                    f"Panel {pname} contains base58 entity identifiers under restricted class {pcls}"
-                )
+        pmode = panel.get("presentation_mode")
+        if pmode not in VALID_PRESENTATION_MODES or (pmode == "synthetic_demo") != demo:
+            raise PublicationAuthorizationError(f"Panel {name} has inconsistent mode")
 
     return artifact
 

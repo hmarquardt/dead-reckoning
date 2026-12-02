@@ -1,4 +1,10 @@
-# Dead Reckoning — Phase 3.5 Handoff
+# Dead Reckoning — Phase 4 handoff
+
+**Release decision on 2 December 2026: hold.** The independent review confirmed the first reserve drop, disproved its paired swap-negative label, and excluded the old cohort from predictive-skill evaluation. Migration 0004 preserves every original row and provides the `independent_evaluation` view. Private forecast Worker recovery and remaining operational risks are recorded in the [audit register](PHASE_4_AUDIT.md). Cline follow-up and the six independent decisions are in [deployment readiness](DEPLOYMENT_READINESS.md). The separate licensing activation branch at 3c7d154 was neither integrated nor assessed here.
+
+## Archived Phase 3.5 handoff
+
+The following describes the earlier checkpoint. Phase 4 supersedes its scientific, security and readiness conclusions.
 
 **Last updated:** 2026-12-02 14:10 UTC
 **Repository:** `~/dead-reckoning` (local `main`, synchronized with `origin/main`, CI green)

@@ -7,6 +7,7 @@
  *     atomic concurrency lease, bounded RPC & challenge budgets, and protected /health + /diagnostics.
  */
 
+import { createRpcClient } from "./rpc.ts";
 import {
   DEVNET_RPC_URL,
   attestDevnetCommitment,
@@ -115,10 +116,10 @@ async function acquireForecastLease(
   return res.meta?.changes === 1;
 }
 
-async function releaseForecastLease(db: D1Database, now: number): Promise<void> {
+async function releaseForecastLease(db: D1Database, now: number, owner: string): Promise<void> {
   await db
-    .prepare("UPDATE forecast_lease SET expires_at = ?1, updated_at = ?1 WHERE id = 1")
-    .bind(now)
+    .prepare("UPDATE forecast_lease SET expires_at = ?1, updated_at = ?1 WHERE id = 1 AND owner = ?2")
+    .bind(now, owner)
     .run();
 }
 
@@ -169,6 +170,9 @@ async function publishIndependentSnapshot(
     abstained: number | null;
   }>();
 
+  const cohorts = await env.FORECAST_DB.prepare(`SELECT feature_version, target, horizon_hours,
+    evaluation_status, count(*) AS challenges FROM independent_evaluation
+    GROUP BY feature_version,target,horizon_hours,evaluation_status ORDER BY 1,2,3,4`).all();
   const receipts = await env.FORECAST_DB.prepare(
     `SELECT round_id, merkle_root, leaf_count, memo_payload, cluster, tx_signature,
             finalized_slot, block_time, verified
@@ -244,6 +248,7 @@ async function publishIndependentSnapshot(
       submitted: Number(m.submitted),
       abstained: Number(m.abstained ?? 0),
     })),
+    cohorts: cohorts.results,
     receipts: receipts.results.map((r) => ({
       round_id: r.round_id,
       merkle_root: r.merkle_root,
@@ -293,7 +298,8 @@ export async function runForecastTick(
     return { ran: false, reason: "kill_switch_active", slot };
   }
 
-  const locked = await acquireForecastLease(env.FORECAST_DB, "dead-reckoning-forecast", now, 120);
+  const leaseOwner = crypto.randomUUID();
+  const locked = await acquireForecastLease(env.FORECAST_DB, leaseOwner, now, 960);
   if (!locked) {
     return { ran: false, reason: "writer_busy", slot };
   }
@@ -321,6 +327,7 @@ export async function runForecastTick(
         rpcUrls,
         slot,
         now,
+        receiptClock: nowFn,
         maxRpcCalls: maxRpc,
         creditsPerTick: rpcCreditsPerTick,
         dailyCredits,
@@ -339,8 +346,9 @@ export async function runForecastTick(
     const round = await runIndependentForecastRound(
       env.FORECAST_DB,
       slot,
-      now,
+      nowFn(),
       maxChallenges,
+      nowFn,
     );
 
     let attestation: Awaited<ReturnType<typeof attestDevnetCommitment>> | null = null;
@@ -352,12 +360,23 @@ export async function runForecastTick(
           mainnetSecret: env.SOLANA_RPC_URL ?? "",
         });
         attestationEndpointFamily = devnetEndpoint.family;
+        const devnetClient = await createRpcClient({
+          db: env.FORECAST_DB, urls: [devnetEndpoint.url], now: nowFn(),
+          maxCallsPerTick: 9, creditsPerTick: 9, dailyCredits, monthlyCredits,
+          maxCallsPerSecond, allowPublicHosts: true, cooldownSeconds,
+          fetchImpl: deps?.fetchImpl ?? ((...args) => fetch(...args)),
+        });
         attestation = await attestDevnetCommitment({
           db: env.FORECAST_DB,
           signer: parseDevnetSignerSecret(env.DR_DEVNET_SIGNER),
           rpcUrl: devnetEndpoint.url,
-          now,
-          fetchImpl: deps?.fetchImpl ?? ((...args) => fetch(...args)),
+          now: nowFn(),
+          clock: nowFn,
+          fetchImpl: async (_url, init) => {
+            const {method, params} = JSON.parse(String(init?.body));
+            const reply = await devnetClient.call(method, params);
+            return Response.json(reply);
+          },
           cooldownSeconds: intEnv(env.DR_DEVNET_ATTEST_COOLDOWN_S, 900, 60, 86_400),
         });
       } catch (err) {
@@ -394,7 +413,7 @@ export async function runForecastTick(
       publication,
     };
   } finally {
-    await releaseForecastLease(env.FORECAST_DB, nowFn());
+    await releaseForecastLease(env.FORECAST_DB, nowFn(), leaseOwner);
   }
 }
 

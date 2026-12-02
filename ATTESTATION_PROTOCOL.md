@@ -1,5 +1,8 @@
 # Attestation Protocol — Solana Cryptographic Forecast Commitments
 
+**Phase 4 amendment.** The private Worker pins Devnet origins and genesis before signing. A successful prospective attestation requires the locally signed transaction, exact memo, expected signer, finalized RPC result and observation before the deadline. Legacy timestamps establish block inclusion bounds only. For real independently rechecked signatures and the missed first commitment, see [security review](SECURITY_REVIEW.md).
+
+
 Every prospective forecast in Dead Reckoning receives a cryptographic receipt before the forecast origin timestamp. Receipts are batched into a domain-separated Merkle tree per round and formatted into a compact Solana Memo v2 payload so any third party can independently verify that predictions existed unchanged prior to event outcomes.
 
 ## What a Solana Commitment Proves — and Does Not Prove

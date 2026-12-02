@@ -199,7 +199,15 @@ def age_conditioned_survival(
     n_at_age = sum(1 for s in valid if s.entry_time <= current_age < s.exit_time)
     s_a = _survival_at(km["steps"], current_age)
     s_ah = _survival_at(km["steps"], current_age + horizon)
-    cond = round(s_ah / s_a, 6) if (n_at_age > 0 and s_a > 0) else None
+    cond = (
+        round(s_ah / s_a, 6)
+        if (
+            n_at_age > 0
+            and s_a > 0
+            and any(s.entry_time < current_age + horizon <= s.exit_time for s in valid)
+        )
+        else None
+    )
     return {
         "current_age": current_age,
         "horizon": horizon,
@@ -365,6 +373,10 @@ def _build_first_event_subjects(
         if not p_obs:
             continue
         snaps, _ = classify_pool_trajectory(p.pool, p_obs, config=config)
+        if delayed_entry_from_creation and (
+            p.pool_created_at is None or p.pool_created_at > snaps[0].as_of_slot
+        ):
+            continue
         origin = (
             p.pool_created_at
             if (delayed_entry_from_creation and p.pool_created_at)
@@ -388,8 +400,10 @@ def _build_first_event_subjects(
             # Right-censor at last adequately observed slot
             last_valid = next(
                 (s for s in reversed(snaps) if s.state != "insufficient_evidence"),
-                snaps[-1],
+                None,
             )
+            if last_valid is None:
+                continue
             exit_t = float(last_valid.as_of_slot - origin)
             observed = False
 

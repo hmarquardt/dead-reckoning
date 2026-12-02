@@ -174,3 +174,21 @@ test("published publication-bucket artifact takes precedence and fails closed wh
   assert.equal(rDemo.status, 200);
   assert.equal(((await rDemo.json()) as Record<string, unknown>).presentation_mode, "synthetic_demo");
 });
+
+test("published live endpoint rejects demo, unknown lineage, self-issued grant and missing object", async () => {
+  const read = (mode: string) => JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", mode + "-bundle.json"), "utf8"));
+  for (const obj of [read("demo"), {...read("live"), source_tiers: ["unknown"]},
+    {...read("live"), source_tiers: ["restricted_derivatives"], publication_authorization: {approved: true, grant_reference: "self"}},
+    null]) {
+    const env = {ASSETS: makeMockAssets(), PUBLICATION_R2: {
+      get: async () => obj && {text: async () => JSON.stringify(obj)}
+    } as unknown as R2Bucket};
+    assert.equal((await handleWebRequest(new Request("https://preview.local/api/snapshot"), env)).status, 503);
+  }
+});
+
+test("calibration whiskers display source Wilson limits", async () => {
+  const {renderCalibrationSvg} = await import("../public/js/charts.js");
+  const chart = renderCalibrationSvg({bins: [{bin: "a", n: 4, mean_predicted: .5, empirical_rate: .5, ci:{ci_low:.15,ci_high:.85}}]}, "model", "cal");
+  assert.ok(chart.includes("0.150–0.850"));
+});

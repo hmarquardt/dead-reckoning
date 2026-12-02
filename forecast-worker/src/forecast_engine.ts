@@ -8,7 +8,7 @@ import { PROVENANCE_INDEPENDENT, SLOT, bytesToHex } from "./pumpswap.ts";
 const FORECAST_DOMAIN = "dead-reckoning/forecast/v1\0";
 const LEAF_DOMAIN = "\x00dead-reckoning/merkle-leaf/v1\0";
 const NODE_DOMAIN = "\x01dead-reckoning/merkle-node/v1\0";
-export const FEATURE_VERSION = "features/v1.0";
+export const FEATURE_VERSION = "independent/v2.0";
 export const PROMPT_VERSION = "pos-prompt/v1.0";
 
 export async function sha256(input: string | Uint8Array): Promise<Uint8Array> {
@@ -168,6 +168,7 @@ export async function runIndependentForecastRound(
   slot: number,
   now: number,
   maxChallenges: number,
+  clock: () => number = () => now,
 ): Promise<{ roundId: string; challenges: number; forecasts: number; merkleRoot: string | null }> {
   // Run hourly rounds at top-of-hour slots (slot % 3600 === 0) or if zero rounds exist yet
   const anyRound = await db
@@ -180,7 +181,7 @@ export async function runIndependentForecastRound(
   const cutoffUtc = Math.ceil(now);
   const originUtc = cutoffUtc + 60;
   const deadlineUtc = originUtc - 1;
-  const decisionUtc = cutoffUtc;
+
   const roundId = `indep-${slot}-1h`;
 
   const existingRound = await db
@@ -193,21 +194,27 @@ export async function runIndependentForecastRound(
 
   const snapsRes = await db
     .prepare(
-      `SELECT s.*, p.base_mint, p.quote_asset_class
+      `SELECT s.*, p.base_mint, p.quote_asset_class,
+              (SELECT count(*) FROM indep_swap_witnesses w WHERE w.pool = s.pool
+               AND w.block_time > ?3 - 900 AND w.block_time <= ?3 AND w.received <= ?3) AS witnessed_swaps
        FROM indep_snapshots s
        JOIN indep_pools p ON p.pool = s.pool
-       WHERE s.slot = ?1 AND s.quote_vault_amount IS NOT NULL AND s.quote_vault_amount > 0
+       WHERE s.slot = ?1 AND s.received <= ?3 AND s.chain_time BETWEEN ?3 - 1200 AND ?3 AND s.quote_raw IS NOT NULL AND s.quote_vault_amount IS NOT NULL AND s.quote_vault_amount > 0
        ORDER BY s.pool LIMIT ?2`,
     )
-    .bind(slot, maxChallenges)
+    .bind(slot, maxChallenges, cutoffUtc)
     .all<{
       pool: string;
       base_mint: string;
       quote_asset_class: string;
       quote_vault_amount: number;
+      quote_raw: string;
+      quote_decimals: number;
+      received: number;
+      finalized_slot: number;
       base_vault_amount: number | null;
       lp_supply: number | null;
-      swap_count: number;
+      witnessed_swaps: number;
       unique_signers: number;
     }>();
 
@@ -239,16 +246,16 @@ export async function runIndependentForecastRound(
   for (const s of snapsRes.results) {
     const prevRow = await db
       .prepare(
-        "SELECT quote_vault_amount FROM indep_snapshots WHERE pool = ?1 AND slot = ?2",
+        "SELECT quote_vault_amount FROM indep_snapshots WHERE pool = ?1 AND slot = ?2 AND received <= ?3 AND quote_raw IS NOT NULL",
       )
-      .bind(s.pool, slot - 4 * SLOT)
+      .bind(s.pool, slot - 4 * SLOT, cutoffUtc)
       .first<{ quote_vault_amount: number | null }>();
     const ratio1h =
       prevRow?.quote_vault_amount && prevRow.quote_vault_amount > 0
         ? s.quote_vault_amount / prevRow.quote_vault_amount
         : null;
     const stratum =
-      s.quote_vault_amount < 10
+      s.quote_asset_class !== "native_wrapped_sol" ? s.quote_asset_class : s.quote_vault_amount < 10
         ? "low_native"
         : s.quote_vault_amount < 100
           ? "mid_native"
@@ -262,8 +269,12 @@ export async function runIndependentForecastRound(
         feature_version: FEATURE_VERSION,
         features: {
           quote_vault_amount: s.quote_vault_amount,
+          quote_raw: s.quote_raw,
+          quote_decimals: s.quote_decimals,
+          finalized_slot: s.finalized_slot,
+          received: s.received,
           liquidity_ratio_1h: ratio1h,
-          recent_swaps: s.swap_count,
+          recent_swaps: s.witnessed_swaps,
           unique_signers: s.unique_signers,
           quote_asset_class: s.quote_asset_class,
         },
@@ -305,7 +316,9 @@ export async function runIndependentForecastRound(
 
       for (const m of INDEPENDENT_MODELS) {
         seq += 1;
-        const prob = m.predict(target, 1, s.quote_vault_amount, s.swap_count, ratio1h);
+        const incompatibleUnits = m.model_id === "tier1_liquidity_activity_rules" && s.quote_asset_class !== "native_wrapped_sol";
+        const prob = incompatibleUnits ? null : m.predict(target, 1, s.quote_vault_amount, s.witnessed_swaps, ratio1h);
+        const decisionUtc = Math.ceil(clock());
         const nonce = randomHex(32);
         const digest = await commitmentDigest({
           challenge_id: challengeId,
@@ -327,7 +340,7 @@ export async function runIndependentForecastRound(
                   prompt_version, feature_version, inference_settings_json,
                   evidence_hash, probability_ppm, abstain_reason, decision_utc,
                   latency_ms, cost_usd, commitment_digest, nonce_hex, sequence, created_at)
-               VALUES (?1,?2,?3,?4,?5,NULL,?6,'{}',?7,?8,NULL,?9,0.5,0.0,?10,?11,?12,?13)`,
+               VALUES (?1,?2,?3,?4,?5,NULL,?6,'{}',?7,?8,?14,?9,0,0.0,?10,?11,?12,?13)`,
             )
             .bind(
               challengeId,
@@ -342,7 +355,8 @@ export async function runIndependentForecastRound(
               digest,
               nonce,
               seq,
-              now,
+              decisionUtc,
+              incompatibleUnits ? "unsupported_quote_units" : null,
             ),
         );
       }
@@ -365,6 +379,7 @@ export async function runIndependentForecastRound(
     );
   }
 
+  if (clock() > deadlineUtc) return { roundId: "", challenges: 0, forecasts: 0, merkleRoot: null };
   await db.batch(stmts);
   return {
     roundId,
@@ -380,7 +395,8 @@ export async function resolveMaturedIndependentChallenges(
 ): Promise<{ settled: number }> {
   const pendingRes = await db
     .prepare(
-      `SELECT c.* FROM forecast_challenges c
+      `SELECT c.*, f.feature_version FROM forecast_challenges c
+       JOIN forecast_rounds f ON f.round_id = c.round_id
        LEFT JOIN forecast_resolutions r ON r.challenge_id = c.challenge_id
        WHERE r.challenge_id IS NULL AND (c.origin_utc + c.horizon_hours * 3600 + 1200) <= ?1
        ORDER BY c.origin_utc LIMIT 40`,
@@ -389,6 +405,8 @@ export async function resolveMaturedIndependentChallenges(
     .all<{
       challenge_id: string;
       subject_id: string;
+      feature_version: string;
+      evidence_json: string;
       origin_utc: number;
       cutoff_utc: number;
       horizon_hours: number;
@@ -398,70 +416,42 @@ export async function resolveMaturedIndependentChallenges(
 
   let settled = 0;
   for (const ch of pendingRes.results) {
-    const originSnap = await db
-      .prepare(
-        `SELECT * FROM indep_snapshots
-         WHERE pool = ?1 AND received BETWEEN ?2 AND ?3
-         ORDER BY slot DESC LIMIT 1`,
-      )
-      .bind(ch.subject_id, ch.cutoff_utc - 1200, ch.cutoff_utc)
-      .first<{ slot: number; quote_vault_amount: number | null }>();
-
     const expectedSlots = ch.horizon_hours * 4;
-    let status = "ineligible_at_origin";
+    let status = "censored_incomplete_coverage";
     let outcome: number | null = null;
     let obsSlots = 0;
-    let explanation = "No valid pre-cutoff finalized snapshot.";
-
-    if (originSnap) {
-      const endSlot = originSnap.slot + ch.horizon_hours * 3600;
-      const winRes = await db
-        .prepare(
-          `SELECT * FROM indep_snapshots
-           WHERE pool = ?1 AND slot > ?2 AND slot <= ?3
-           ORDER BY slot ASC`,
-        )
-        .bind(ch.subject_id, originSnap.slot, endSlot)
-        .all<{ quote_vault_amount: number | null; swap_count: number; slot: number }>();
-      const win = winRes.results;
-      obsSlots = win.length;
-      const fullCov = obsSlots >= expectedSlots;
-
-      if (ch.target === "quote_reserve_drop_50") {
-        const q0 = originSnap.quote_vault_amount;
-        if (q0 && q0 > 0) {
-          const hit = win.find(
-            (w) => w.quote_vault_amount !== null && w.quote_vault_amount < 0.5 * q0,
-          );
-          if (hit) {
-            status = "resolved_positive";
-            outcome = 1;
-            explanation = `Native quote reserve fell below 50% of ${q0} at slot ${hit.slot}.`;
-          } else if (!fullCov) {
-            status = "censored_incomplete_coverage";
-            outcome = null;
-            explanation = `Incomplete coverage (${obsSlots}/${expectedSlots} slots).`;
-          } else {
-            status = "resolved_negative";
-            outcome = 0;
-            explanation = `Native quote reserve stayed >=50% across all ${expectedSlots} covered slots.`;
-          }
-        }
-      } else if (ch.target === "swap_activity_persists") {
-        const totalSwaps = win.reduce((acc, w) => acc + (w.swap_count ?? 0), 0);
-        if (totalSwaps > 0) {
-          status = "resolved_positive";
-          outcome = 1;
-          explanation = `Observed ${totalSwaps} finalized PumpSwap swap(s).`;
-        } else if (!fullCov) {
-          status = "censored_incomplete_coverage";
-          outcome = null;
-          explanation = `Incomplete coverage (${obsSlots}/${expectedSlots} slots).`;
-        } else {
-          status = "resolved_negative";
-          outcome = 0;
-          explanation = `Zero finalized swaps across all ${expectedSlots} covered slots.`;
-        }
+    let explanation = "Historical cohort lacks timestamped raw outcome evidence.";
+    const end = ch.origin_utc + ch.horizon_hours * 3600;
+    if (ch.feature_version === FEATURE_VERSION && ch.target === "swap_activity_persists") {
+      const hit = await db.prepare(`SELECT signature FROM indep_swap_witnesses
+        WHERE pool = ?1 AND block_time > ?2 AND block_time <= ?3 AND received <= ?4 LIMIT 1`)
+        .bind(ch.subject_id, ch.origin_utc, end, now).first<{signature: string}>();
+      if (hit) {
+        status = "resolved_positive";
+        outcome = 1;
+        explanation = `Finalized in-window swap transaction ${hit.signature}.`;
+      } else {
+        explanation = "Sampled transaction history cannot establish a swap-free interval.";
+      }
+    } else if (ch.feature_version === FEATURE_VERSION && ch.target === "quote_reserve_drop_50") {
+      const origin = JSON.parse(ch.evidence_json).features;
+      const win = await db.prepare(`SELECT quote_raw, chain_time, finalized_slot FROM indep_snapshots
+        WHERE pool = ?1 AND chain_time > ?2 AND chain_time <= ?3 AND received <= ?4
+          AND finalized_slot > ?5 AND quote_decimals = ?6 AND quote_raw IS NOT NULL`)
+        .bind(ch.subject_id, ch.origin_utc, end, now, origin.finalized_slot, origin.quote_decimals)
+        .all<{quote_raw: string; chain_time: number; finalized_slot: number}>();
+      obsSlots = new Set(win.results.map(w => Math.ceil((w.chain_time - ch.origin_utc) / SLOT))).size;
+      const hit = win.results.find(w => 2n * BigInt(w.quote_raw) < BigInt(origin.quote_raw));
+      if (hit) {
+        status = "resolved_positive";
+        outcome = 1;
+        explanation = `Finalized vault snapshot at chain slot ${hit.finalized_slot} fell below half the frozen raw balance.`;
+      } else if (obsSlots === expectedSlots) {
+        status = "resolved_negative";
+        outcome = 0;
+        explanation = "No sampled balance fell below half the origin balance; every interval had a valid snapshot.";
+      } else {
+        explanation = `Valid finalized balance in ${obsSlots} of ${expectedSlots} observation intervals.`;
       }
     }
 

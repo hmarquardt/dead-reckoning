@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +24,7 @@ from observatory.attestation import (
     verify_merkle_proof,
 )
 from observatory.store import PRIVATE, ROOT
+from ops.audit_forecast_archive import check_round
 
 DEVNET_RPC = "https://api.devnet.solana.com"
 
@@ -41,6 +43,8 @@ def _devnet_rpc(method: str, params: list) -> dict:
 
 
 def _records_from_d1(round_id: str) -> list[dict]:
+    if not re.fullmatch(r"indep-[0-9]{1,14}-1h", round_id):
+        raise ValueError("Invalid independent round identifier")
     command = (
         "SELECT f.challenge_id, f.model_id, f.model_revision, f.decision_utc, "
         "c.origin_utc, f.probability_ppm, f.nonce_hex, f.sequence, f.commitment_digest, "
@@ -82,6 +86,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", default=str(PRIVATE / "devnet-receipt.json"))
     args = parser.parse_args(argv)
 
+    if (
+        _devnet_rpc("getGenesisHash", [])
+        != "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"
+    ):
+        raise ValueError("Wrong network")
     tx = _devnet_rpc(
         "getTransaction",
         [
@@ -108,16 +117,23 @@ def main(argv: list[str] | None = None) -> int:
 
     memo = None
     msg = (tx.get("transaction") or {}).get("message") or {}
+    keys = msg.get("accountKeys") or []
+    if (
+        not keys
+        or not keys[0].get("signer")
+        or keys[0].get("pubkey") != "6opBRnfeinTk5aeTErx59XPjNqZgof4pAtErQmUSTB48"
+        or tx["transaction"]["signatures"][0] != args.signature
+    ):
+        raise ValueError("Unexpected transaction or project signer")
     for ix in msg.get("instructions") or []:
         parsed = ix.get("parsed")
-        if isinstance(parsed, str) and parsed.startswith("DR1|"):
+        if (
+            ix.get("programId") == "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+            and isinstance(parsed, str)
+            and parsed.startswith("DR1|")
+        ):
             memo = parsed
             break
-    if memo is None:
-        for line in (tx.get("meta") or {}).get("logMessages") or []:
-            if "DR1|" in line:
-                memo = line[line.index("DR1|") :].strip().strip('"')
-                break
     if memo is None:
         print(json.dumps({"verified": False, "reason": "memo_not_found"}))
         return 1
@@ -132,6 +148,17 @@ def main(argv: list[str] | None = None) -> int:
 
     # Recompute the domain-separated Merkle root from the persisted records.
     batch = build_merkle_batch(memo_round, digests, memo_deadline)
+    check_round(
+        {
+            "round_id": args.round_id,
+            "leaf_count": memo_leaves,
+            "merkle_root": memo_root,
+            "deadline_utc": deadline_utc,
+            "memo_payload": memo,
+        },
+        records,
+        {r["challenge_id"]: r for r in records},
+    )
     root_matches = batch.root_hex == memo_root
 
     precedence = verify_finalized_memo_transaction(tx, memo, origin_utc)
@@ -178,7 +205,6 @@ def main(argv: list[str] | None = None) -> int:
         "block_time": tx.get("blockTime"),
         "cluster": "solana-devnet",
     }
-    Path(args.out).write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
     summary = {
         "verified": bool(
@@ -198,6 +224,10 @@ def main(argv: list[str] | None = None) -> int:
         "proofs_checked": len(proofs),
         "receipt_path": str(args.out),
     }
+    if summary["verified"]:
+        Path(args.out).write_text(
+            json.dumps(receipt, indent=2) + "\n", encoding="utf-8"
+        )
     print(json.dumps(summary, indent=2))
     return 0 if summary["verified"] else 1
 

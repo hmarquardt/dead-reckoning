@@ -1,5 +1,8 @@
 # Observational protocol v1.1 (Phase 1)
 
+**Phase 4 correction.** Historical independent v1 labels are excluded from prospective skill evaluation. A finalized swap contradicted a reported negative. The revised cohort uses exact raw-unit reserve comparisons and event-time evidence. See the [independent scientific validation](SCIENTIFIC_VALIDATION.md) for target-specific prevalence, as-of baselines, uncertainty and cohort eligibility. All historical descriptions below refer to their named protocol versions.
+
+
 Effective 2026-12-01 UTC. The estimand is the probability of a market event within a fixed horizon for exchange pools observed by Dead Reckoning on Solana mainnet. Report denominators, entry dates, follow-up coverage, protocol version, censoring counts, and uncertainty alongside every rate.
 
 ## 1. Population and identity hierarchy (`observatory/identity.py`)

@@ -35,6 +35,25 @@ export function base58Encode(bytes: Uint8Array): string {
   return chars.reverse().join("");
 }
 
+export function base58Decode(value: string): Uint8Array {
+  let num = 0n;
+  for (const c of value) {
+    const v = ALPHABET.indexOf(c);
+    if (v < 0) throw new Error("invalid_base58");
+    num = num * 58n + BigInt(v);
+  }
+  const bytes: number[] = [];
+  while (num > 0n) {
+    bytes.push(Number(num & 0xffn));
+    num >>= 8n;
+  }
+  for (const c of value) {
+    if (c === "1") bytes.push(0);
+    else break;
+  }
+  return new Uint8Array(bytes.reverse());
+}
+
 export function bytesToHex(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i++) {
@@ -116,11 +135,18 @@ export interface ClassifiedTx {
   signer: string | null;
 }
 
-export function classifyPumpSwapTx(txResult: unknown): ClassifiedTx | null {
-  if (!txResult || typeof txResult !== "object") return null;
+// Discriminators and first account positions from pump-public-docs/idl/pump_amm.json.
+const INSTRUCTION_KIND: Record<string, ClassifiedTx["kind"]> = {
+  "66063d1201daebea": "buy", "c62e1552b4d9e870": "buy",
+  "33e685a4017f83ad": "sell", "e992d18ecf6840bc": "create_pool",
+  "f223c68952e1f2b6": "deposit", "b712469c946da122": "withdraw",
+};
+
+export function classifyPumpSwapTx(txResult: unknown): ClassifiedTx[] {
+  if (!txResult || typeof txResult !== "object") return [];
   const tx = txResult as Record<string, unknown>;
   const meta = (tx.meta as Record<string, unknown> | null) ?? null;
-  if (!meta || meta.err !== null) return null;
+  if (!meta || meta.err !== null) return [];
 
   const transaction = (tx.transaction as Record<string, unknown> | null) ?? null;
   const msg = (transaction?.message as Record<string, unknown> | null) ?? null;
@@ -141,45 +167,6 @@ export function classifyPumpSwapTx(txResult: unknown): ClassifiedTx | null {
     }
   }
 
-  let pool: string | null = null;
-  for (const ix of allIx) {
-    if (
-      ix.programId === PUMPSWAP_PROGRAM_ID &&
-      Array.isArray(ix.accounts) &&
-      typeof ix.accounts[0] === "string"
-    ) {
-      pool = ix.accounts[0];
-      break;
-    }
-  }
-  if (!pool) return null;
-
-  const logs = Array.isArray(meta.logMessages) ? meta.logMessages : [];
-  let kind: ClassifiedTx["kind"] = "other";
-  for (const line of logs) {
-    if (typeof line !== "string") continue;
-    if (line.includes("Instruction: CreatePool")) {
-      kind = "create_pool";
-      break;
-    }
-    if (line.includes("Instruction: Buy")) {
-      kind = "buy";
-      break;
-    }
-    if (line.includes("Instruction: Sell")) {
-      kind = "sell";
-      break;
-    }
-    if (line.includes("Instruction: Deposit")) {
-      kind = "deposit";
-      break;
-    }
-    if (line.includes("Instruction: Withdraw")) {
-      kind = "withdraw";
-      break;
-    }
-  }
-
   const keys = Array.isArray(msg?.accountKeys) ? msg.accountKeys : [];
   let signer: string | null = null;
   for (const k of keys) {
@@ -192,13 +179,17 @@ export function classifyPumpSwapTx(txResult: unknown): ClassifiedTx | null {
     }
   }
 
-  return {
-    pool,
-    kind,
-    slot: Number(tx.slot ?? 0),
-    blockTime: typeof tx.blockTime === "number" ? tx.blockTime : null,
-    signer,
-  };
+  const events: ClassifiedTx[] = [];
+  for (const ix of allIx) {
+    if (ix.programId !== PUMPSWAP_PROGRAM_ID || !Array.isArray(ix.accounts) ||
+        typeof ix.accounts[0] !== "string" || typeof ix.data !== "string") continue;
+    try {
+      const kind = INSTRUCTION_KIND[bytesToHex(base58Decode(ix.data).subarray(0, 8))];
+      if (kind) events.push({ pool: ix.accounts[0], kind, slot: Number(tx.slot),
+        blockTime: typeof tx.blockTime === "number" ? tx.blockTime : null, signer });
+    } catch { /* Invalid instruction encoding supplies no evidence. */ }
+  }
+  return events;
 }
 
 export type FetchLike = typeof fetch;
@@ -208,6 +199,7 @@ export interface IndependentTickOptions {
   rpcUrls: string[];
   slot: number;
   now: number;
+  receiptClock?: () => number;
   maxRpcCalls: number;
   creditsPerTick: number;
   dailyCredits: number;
@@ -264,7 +256,7 @@ export async function runIndependentPumpSwapTick(
     .prepare("SELECT pool FROM indep_pools")
     .all<{ pool: string }>();
   const existingSet = new Set(existingRes.results.map((r) => r.pool));
-  const snapshotCreditWeight = methodCreditWeight("getMultipleAccounts") * 2;
+  const snapshotCreditWeight = (methodCreditWeight("getMultipleAccounts") * 2 + methodCreditWeight("getBlockTime"));
   const discoveryCreditCap = Math.max(
     0,
     opts.creditsPerTick - (existingSet.size > 0 ? snapshotCreditWeight : 0),
@@ -274,7 +266,7 @@ export async function runIndependentPumpSwapTick(
   const canSpend = (weight: number): boolean =>
     client.remainingCredits() >= weight + snapshotReserve;
   const canSpendTracked = (): boolean =>
-    client.remainingCredits() >= methodCreditWeight("getMultipleAccounts") * 2;
+    client.remainingCredits() >= (methodCreditWeight("getMultipleAccounts") * 2 + methodCreditWeight("getBlockTime"));
 
   const activity = new Map<
     string,
@@ -305,18 +297,25 @@ export async function runIndependentPumpSwapTick(
           },
         ]);
         const parsed = classifyPumpSwapTx(txResp.result);
-        if (!parsed) continue;
-        const rec = activity.get(parsed.pool) ?? {
+        for (const event of parsed) {
+        if ((event.kind === "buy" || event.kind === "sell") && event.blockTime !== null &&
+            typeof s.signature === "string" && Number.isSafeInteger(event.slot)) {
+          await db.prepare(`INSERT OR IGNORE INTO indep_swap_witnesses
+            (pool,signature,block_time,finalized_slot,received) VALUES (?1,?2,?3,?4,?5)`)
+            .bind(event.pool, s.signature, event.blockTime, event.slot, opts.receiptClock?.() ?? now).run();
+        }
+        const rec = activity.get(event.pool) ?? {
           swaps: 0,
           deposits: 0,
           withdraws: 0,
           signers: new Set<string>(),
         };
-        if (parsed.kind === "buy" || parsed.kind === "sell") rec.swaps += 1;
-        else if (parsed.kind === "deposit") rec.deposits += 1;
-        else if (parsed.kind === "withdraw") rec.withdraws += 1;
-        if (parsed.signer) rec.signers.add(parsed.signer);
-        activity.set(parsed.pool, rec);
+        if (event.kind === "buy" || event.kind === "sell") rec.swaps += 1;
+        else if (event.kind === "deposit") rec.deposits += 1;
+        else if (event.kind === "withdraw") rec.withdraws += 1;
+        if (event.signer) rec.signers.add(event.signer);
+        activity.set(event.pool, rec);
+        }
       } catch {
         continue;
       }
@@ -415,7 +414,7 @@ export async function runIndependentPumpSwapTick(
 
   const trackedRes = await db
     .prepare(
-      `SELECT p.pool, p.base_vault, p.quote_vault
+      `SELECT p.pool, p.base_vault, p.quote_vault, p.quote_mint
        FROM indep_pools p
        LEFT JOIN (
          SELECT pool, max(slot) AS last_slot FROM indep_snapshots GROUP BY pool
@@ -426,6 +425,7 @@ export async function runIndependentPumpSwapTick(
     .bind(maxPoolsTracked)
     .all<{
       pool: string;
+      quote_mint: string;
       base_vault: string;
       quote_vault: string;
     }>();
@@ -449,6 +449,10 @@ export async function runIndependentPumpSwapTick(
     ]);
     const vObj = vResp.result as Record<string, unknown>;
     const finSlot = Number((vObj.context as Record<string, unknown>).slot ?? 0);
+    const received = opts.receiptClock?.() ?? now;
+    const chainTime = (await rpc("getBlockTime", [finSlot])).result;
+    if (typeof chainTime !== "number" || !Number.isSafeInteger(chainTime) ||
+        !Number.isSafeInteger(finSlot) || finSlot <= 0) throw new Error("missing_snapshot_chain_time");
     const pVals =
       ((pResp.result as Record<string, unknown>).value as (Record<
         string,
@@ -459,54 +463,55 @@ export async function runIndependentPumpSwapTick(
     const stmts: D1PreparedStatement[] = [];
     for (let i = 0; i < tracked.length; i++) {
       const t = tracked[i];
-      let lpSupply: number | null = null;
       const pv = pVals[i];
-      if (pv && Array.isArray(pv.data)) {
-        try {
-          lpSupply = decodePumpSwapPool(t.pool, String(pv.data[0])).lpSupply;
-        } catch {
-          lpSupply = null;
-        }
-      }
-      const bv = vVals[2 * i];
-      const qv = vVals[2 * i + 1];
-      const bAmt =
-        ((((bv?.data as Record<string, unknown>)?.parsed as Record<string, unknown>)
-          ?.info as Record<string, unknown>)?.tokenAmount as Record<string, unknown>)
-          ?.uiAmount ?? null;
-      const qAmt =
-        ((((qv?.data as Record<string, unknown>)?.parsed as Record<string, unknown>)
-          ?.info as Record<string, unknown>)?.tokenAmount as Record<string, unknown>)
-          ?.uiAmount ?? null;
+      if (pv?.owner !== PUMPSWAP_PROGRAM_ID || !Array.isArray(pv.data)) continue;
+      let decoded: DecodedPumpSwapPool;
+      try { decoded = decodePumpSwapPool(t.pool, String(pv.data[0])); } catch { continue; }
+      if (decoded.quoteVault !== t.quote_vault || decoded.baseVault !== t.base_vault ||
+          decoded.quoteMint !== t.quote_mint) continue;
+      const vaultBalance = (v: Record<string, unknown> | null, mint: string) => {
+        const parsed = (v?.data as { parsed?: { type: string; info?: {
+          mint: string; tokenAmount?: { amount: string; decimals: number }
+        } } })?.parsed;
+        const amt = parsed?.info?.tokenAmount;
+        if (parsed?.type !== "account" || parsed.info?.mint !== mint || !amt ||
+            !/^\d{1,20}$/.test(amt.amount) || !Number.isInteger(amt.decimals) ||
+            amt.decimals < 0 || amt.decimals > 255 || BigInt(amt.amount) > 0xffffffffffffffffn) return null;
+        return { raw: amt.amount, decimals: amt.decimals, ui: Number(amt.amount) / 10 ** amt.decimals };
+      };
+      const base = vaultBalance(vVals[2 * i], decoded.baseMint);
+      const quote = vaultBalance(vVals[2 * i + 1], decoded.quoteMint);
+      if (!base || !quote) continue;
       const act = activity.get(t.pool);
       stmts.push(
         db
           .prepare(
-            `INSERT OR REPLACE INTO indep_snapshots
+            `INSERT OR IGNORE INTO indep_snapshots
                (slot, pool, received, finalized_slot, base_vault_amount,
                 quote_vault_amount, lp_supply, swap_count, deposit_count,
-                withdraw_count, unique_signers, provenance_tier)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)`,
+                withdraw_count, unique_signers, provenance_tier, quote_raw, quote_decimals, chain_time)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)`,
           )
           .bind(
             slot,
             t.pool,
-            now,
+            received,
             finSlot,
-            typeof bAmt === "number" ? bAmt : null,
-            typeof qAmt === "number" ? qAmt : null,
-            lpSupply,
+            base.ui,
+            quote.ui,
+            decoded.lpSupply,
             act?.swaps ?? 0,
             act?.deposits ?? 0,
             act?.withdraws ?? 0,
             act?.signers.size ?? 0,
-            PROVENANCE_INDEPENDENT,
+            PROVENANCE_INDEPENDENT, quote.raw, quote.decimals, chainTime,
           ),
       );
       snapshotted += 1;
     }
       if (stmts.length > 0) await db.batch(stmts);
     } catch (err) {
+      snapshotted = 0;
       snapshotError = err instanceof Error ? err.message : String(err);
     }
   }

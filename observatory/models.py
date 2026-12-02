@@ -24,7 +24,11 @@ from typing import Any, Protocol
 import httpx
 
 from .analytics import SurvivalSubject, age_conditioned_survival
-from .governance import ARTIFACT_LICENSED_OBSERVATIONS
+from .governance import (
+    ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
+    ARTIFACT_LICENSED_OBSERVATIONS,
+    ARTIFACT_RESTRICTED_DERIVATIVES,
+)
 
 EVIDENCE_SCHEMA_VERSION = "evidence/v1.0"
 PROMPT_VERSION = "pos-prompt/v1.0"
@@ -97,9 +101,18 @@ def check_training_governance(
     training_authorized: bool = False,
     grant_reference: str | None = None,
 ) -> None:
-    if provenance_tier == ARTIFACT_LICENSED_OBSERVATIONS and not (
-        training_authorized and grant_reference
-    ):
+    if provenance_tier in {
+        ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
+        "synthetic",
+        "synthetic_demo",
+    }:
+        return
+    if provenance_tier not in {
+        ARTIFACT_LICENSED_OBSERVATIONS,
+        ARTIFACT_RESTRICTED_DERIVATIVES,
+    }:
+        raise PermissionError("Unapproved model input provenance")
+    if not (training_authorized and grant_reference):
         raise PermissionError(
             "Model training on licensed_observations is forbidden without explicit "
             "training_authorized=True and a written grant_reference."
@@ -112,9 +125,18 @@ def check_ai_transfer_governance(
     external_ai_transfer_authorized: bool = False,
     grant_reference: str | None = None,
 ) -> None:
-    if provenance_tier == ARTIFACT_LICENSED_OBSERVATIONS and not (
-        external_ai_transfer_authorized and grant_reference
-    ):
+    if provenance_tier in {
+        ARTIFACT_INDEPENDENTLY_SOURCED_EVIDENCE,
+        "synthetic",
+        "synthetic_demo",
+    }:
+        return
+    if provenance_tier not in {
+        ARTIFACT_LICENSED_OBSERVATIONS,
+        ARTIFACT_RESTRICTED_DERIVATIVES,
+    }:
+        raise PermissionError("Unapproved model input provenance")
+    if not (external_ai_transfer_authorized and grant_reference):
         raise PermissionError(
             "Transmitting licensed_observations to external AI providers is forbidden "
             "without explicit external_ai_transfer_authorized=True and a written grant_reference."

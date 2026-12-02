@@ -12,13 +12,12 @@
  *     from a `finalized` JSON-RPC response (payload, slot, blockTime, temporal precedence).
  */
 
-import { base58Encode } from "./pumpswap.ts";
+import { base58Encode, base58Decode } from "./pumpswap.ts";
 
 export const MEMO_PROGRAM_ID = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 export const DEVNET_CLUSTER = "devnet";
 export const DEVNET_RPC_URL = "https://api.devnet.solana.com";
-const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-const ALPHABET_MAP = new Map([...ALPHABET].map((c, i) => [c, i] as const));
 const PKCS8_ED25519_PREFIX = new Uint8Array([
   0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
 ]);
@@ -34,9 +33,10 @@ export function assertDevnetEndpoint(url: string): void {
   if (lower.includes("mainnet")) {
     throw new Error("mainnet_submission_prohibited");
   }
-  if (!lower.startsWith("https://")) {
-    throw new Error("devnet_endpoint_must_be_https");
-  }
+  const parsed = new URL(url);
+  if (!["https://api.devnet.solana.com", "https://api-devnet.helius-rpc.com"].includes(parsed.origin) ||
+      parsed.username || parsed.password || parsed.pathname !== "/") throw new Error("unapproved_devnet_endpoint");
+
 }
 
 /**
@@ -73,25 +73,6 @@ export function deriveDevnetEndpoint(options: {
   }
   assertDevnetEndpoint(DEVNET_RPC_URL);
   return { url: DEVNET_RPC_URL, family: "public_devnet" };
-}
-
-export function base58Decode(value: string): Uint8Array {
-  let num = 0n;
-  for (const c of value) {
-    const v = ALPHABET_MAP.get(c);
-    if (v === undefined) throw new Error("invalid_base58");
-    num = num * 58n + BigInt(v);
-  }
-  const bytes: number[] = [];
-  while (num > 0n) {
-    bytes.push(Number(num & 0xffn));
-    num >>= 8n;
-  }
-  for (const c of value) {
-    if (c === "1") bytes.push(0);
-    else break;
-  }
-  return new Uint8Array(bytes.reverse());
 }
 
 /**
@@ -164,6 +145,7 @@ async function devnetRpc(
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown>; error?: string }> {
   const res = await fetchImpl(rpcUrl, {
     method: "POST",
+    redirect: "manual",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
@@ -192,6 +174,8 @@ export interface FinalizedMemoVerification {
 export function verifyFinalizedMemo(opts: {
   tx: Record<string, unknown> | null;
   expectedMemo: string;
+  expectedSigner: string;
+  expectedSignature: string;
   /** Memo deadline (`origin_utc - 1`): the commitment must be finalized strictly before it. */
   precedenceDeadlineUtc: number | null;
   /** Optional secondary bound: the resolution horizon for the forecast round. */
@@ -218,16 +202,14 @@ export function verifyFinalizedMemo(opts: {
       break;
     }
   }
-  if (!found) {
-    const logs = Array.isArray(meta.logMessages) ? meta.logMessages : [];
-    for (const line of logs) {
-      if (typeof line === "string" && line.includes(opts.expectedMemo)) {
-        found = true;
-        break;
-      }
-    }
-  }
   if (!found) return { valid: false, reason: "expected_memo_payload_not_found" };
+
+  const signatures = (tx.transaction as Record<string, unknown>).signatures;
+  const keys = msg?.accountKeys;
+  if (!Array.isArray(signatures) || signatures[0] !== opts.expectedSignature ||
+      !Array.isArray(keys) || keys[0]?.signer !== true || keys[0]?.pubkey !== opts.expectedSigner) {
+    return {valid: false, reason: "unexpected_transaction_or_signer"};
+  }
 
   if (opts.precedenceDeadlineUtc !== null && blockTime > opts.precedenceDeadlineUtc) {
     return {
@@ -266,6 +248,7 @@ export interface AttestationEngineOptions {
   rpcUrl: string;
   now: number;
   fetchImpl: DevnetFetchLike;
+  clock?: () => number;
   cooldownSeconds?: number;
   pollAttempts?: number;
   pollIntervalMs?: number;
@@ -421,7 +404,7 @@ export async function attestDevnetCommitment(
   opts: AttestationEngineOptions,
 ): Promise<AttestationRunResult> {
   const pollAttempts = opts.pollAttempts ?? 6;
-  const pollIntervalMs = opts.pollIntervalMs ?? 1_500;
+  const pollIntervalMs = opts.pollIntervalMs ?? 3_000;
   const cooldownSeconds = opts.cooldownSeconds ?? 900;
 
   if (!opts.signer) {
@@ -435,7 +418,7 @@ export async function attestDevnetCommitment(
               r.origin_utc, r.horizon_hours
        FROM forecast_commitments c
        LEFT JOIN forecast_rounds r ON r.round_id = c.round_id
-       WHERE c.verified = 0
+       WHERE c.verified = 0 AND NOT EXISTS (SELECT 1 FROM forecast_attestations a WHERE a.round_id = c.round_id AND (a.tx_signature IS NOT NULL OR a.reason = 'commitment_window_elapsed'))
        ORDER BY c.created_at DESC
        LIMIT 3`,
     )
@@ -517,6 +500,8 @@ export async function attestDevnetCommitment(
         ? Number(row.origin_utc) + Number(row.horizon_hours) * 3_600
         : null;
 
+    const genesis = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getGenesisHash", []);
+    if (!genesis.ok || genesis.body.result !== DEVNET_GENESIS) throw new Error("unexpected_devnet_genesis");
     const bh = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getLatestBlockhash", [
       { commitment: "finalized" },
     ]);
@@ -545,15 +530,17 @@ export async function attestDevnetCommitment(
     }
 
     const built = await buildSignedMemoTransaction(opts.signer, blockhash, expectedMemo);
+    if ((opts.clock?.() ?? opts.now) > row.deadline_utc) {
+      return {attempted: false, skipped_reason: "commitment_window_elapsed", outcomes: []};
+    }
     const send = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "sendTransaction", [
       built.txBase64,
       { encoding: "base64", preflightCommitment: "confirmed" },
     ]);
-    const signature =
-      typeof send.body.result === "string" ? (send.body.result as string) : built.signatureBase58;
+    const signature = built.signatureBase58;
 
-    if (!send.ok) {
-      const reason = `send_failed:${send.error ?? send.status}`;
+    if (!send.ok || send.body.result !== signature) {
+      const reason = `send_failed:${send.status}`;
       await recordAttestation(opts.db, {
         round_id: row.round_id,
         signer: opts.signer.pubkey,
@@ -603,10 +590,17 @@ export async function attestDevnetCommitment(
     const verification = verifyFinalizedMemo({
       tx,
       expectedMemo,
+      expectedSigner: opts.signer.pubkey,
+      expectedSignature: signature,
       precedenceDeadlineUtc: Number(row.deadline_utc),
       resolutionDeadlineUtc: resolutionDeadline,
     });
 
+    const observedAt = opts.clock?.() ?? opts.now;
+    if (verification.valid && observedAt > row.deadline_utc) {
+      verification.valid = false;
+      verification.reason = "finality_observed_after_deadline";
+    }
     await recordAttestation(opts.db, {
       round_id: row.round_id,
       signer: opts.signer.pubkey,
@@ -618,7 +612,7 @@ export async function attestDevnetCommitment(
       reason: verification.reason,
       originUtc: row.origin_utc,
       horizonHours: row.horizon_hours,
-      now: opts.now,
+      now: observedAt,
     });
 
     if (verification.valid) {

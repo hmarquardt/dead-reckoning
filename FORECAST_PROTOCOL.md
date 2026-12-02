@@ -1,5 +1,10 @@
 # Proof of Signal — Forecast Protocol v2.0 (Phase 2)
 
+## Independent Worker protocol v2 (Phase 4)
+
+For new Worker rounds, `independent/v2.0` supersedes the historical independent resolver table below. Freeze the pre-cutoff vault balance, mint decimals, receipt and context slot in the evidence packet. A sampled reserve drop requires twice the raw observed quote balance to be strictly less than the frozen raw origin; a negative requires a valid sample in every 15-minute elapsed interval. Use finalized block time in (origin, origin + horizon]. A correctly decoded finalized swap for that pool inside the interval can establish a positive. Lack of a witness always censors activity. Use the `independent_evaluation` view for version and scoring status. Historical labels and forecast digests remain available for reconstruction. [Scientific validation](SCIENTIFIC_VALIDATION.md)
+
+
 This specification governs the point-in-time feature contract, forecast targets, horizons, retention-resolvability guards, fair competition protocol, immutable commitment & Merkle attestation envelope, idempotent resolution semantics, and correlated-observation evaluation rules for Dead Reckoning's Proof of Signal engine (`observatory/features.py`, `observatory/forecast.py`, `observatory/models.py`, `observatory/competition.py`, `observatory/evaluation.py`, `observatory/attestation.py`, and `forecast-worker/`).
 
 ## 1. Point-in-time feature contract (`features/v1.0` & `evidence/v1.0`)
