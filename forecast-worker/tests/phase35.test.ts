@@ -46,6 +46,7 @@ const SCHEMA = [
   join(HERE, "..", "migrations", "0003_rpc_governance_and_publication.sql"),
   join(HERE, "..", "migrations", "0004_independent_evidence.sql"),
   join(HERE, "..", "migrations", "0005_alert_delivery.sql"),
+  join(HERE, "..", "migrations", "0006_ai_competition.sql"),
 ];
 const MEMO_SCRIPT = join(HERE, "..", "..", "ops", "solana_memo.mjs");
 // Concatenated so the repository secret scanner keeps flagging real provider URLs in source.

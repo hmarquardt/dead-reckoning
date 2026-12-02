@@ -42,7 +42,11 @@ def test_forecast_worker_template_never_carries_a_plaintext_rpc_url():
     assert int(variables["DR_RPC_CREDITS_PER_TICK"]) >= 1
     assert int(variables["DR_RPC_MAX_CALLS_PER_SECOND"]) <= 10
     assert int(variables["DR_RPC_ENDPOINT_COOLDOWN_S"]) >= 300
-    assert variables["DR_AI_BUDGET_USD_DAY"] == "0"
+    # Phase 5: paid inference is authorized within an explicit, bounded daily cap
+    # ($1.00/day, $10.00 cumulative) enforced in integer micro-USD with a kill
+    # switch. No mainnet spending and no licensed-data on-chain commitment.
+    assert float(variables["DR_AI_BUDGET_USD_DAY"]) <= 1.0
+    assert variables["DR_AI_KILL_SWITCH"] == "0"
     assert variables["DR_ALLOW_LICENSED_FORECASTING"] == "0"
 
     # Publication writes only to the dedicated bucket.

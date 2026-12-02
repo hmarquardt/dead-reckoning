@@ -32,7 +32,7 @@ function concatBytes(...arrays: Uint8Array[]): Uint8Array {
   return out;
 }
 
-function randomHex(numBytes: number): string {
+export function randomHex(numBytes: number): string {
   const buf = new Uint8Array(numBytes);
   crypto.getRandomValues(buf);
   return bytesToHex(buf);

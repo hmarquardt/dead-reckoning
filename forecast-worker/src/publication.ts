@@ -356,6 +356,36 @@ export interface PublicationSnapshot {
     failures24h: number;
   };
   alerts: { kind: string; severity: string; detail: string }[];
+  ai?: {
+    protocol_version: string;
+    roster_version: string;
+    schedule_hours: number[];
+    roster: { slot: string; model_id: string; family: string }[];
+    rounds: number;
+    cases: number;
+    predictions: number;
+    abstentions: number;
+    commitments: number;
+    verified: number;
+    models: {
+      model_id: string;
+      requests: number;
+      ok: number;
+      failed: number;
+      predictions: number;
+      abstentions: number;
+      mean_latency_ms: number | null;
+    }[];
+    evaluation: { eligible_resolved: number; censored: number; status: string };
+    budget: {
+      daily_usd: number;
+      cumulative_usd: number;
+      spent_total_usd: number;
+      spent_today_usd: number;
+      remaining_total_usd: number;
+      requests: number;
+    };
+  };
 }
 
 /** Build the sanitized independent-evidence artifact (aggregates only, never entity identifiers). */
@@ -448,6 +478,7 @@ export function buildIndependentPublicArtifact(snap: PublicationSnapshot): Publi
         evaluation_status: "withheld",
         evaluation_note: "Totals count archived decisions. Legacy outcomes are excluded from skill evaluation. Sampled transaction history cannot establish absence.",
       },
+      ai_competition: buildAiPanel(snap.ai),
       receipt_book: {
         presentation_mode: "live_authorized",
         evidence_classification: ARTIFACT_INDEPENDENT,
@@ -506,6 +537,58 @@ export function parseMemoPayload(memo: string): {
 
 export const RECEIPT_PROOF_SCOPE =
   "Verifiable publicly: the Devnet memo transaction signature, its cluster, the committed memo text (round id, leaf count, Merkle root, deadline) and the finality slot/block time. Individual per-forecast inclusion proofs and reveal material are deliberately not published.";
+
+/**
+ * Public AI competition panel. Aggregates only: no credential, no per-case record,
+ * no billing identifier. Comparative scoring stays `insufficient_evidence` until the
+ * matched-case minimum is met, and the panel says so instead of ranking models.
+ */
+export function buildAiPanel(ai: PublicationSnapshot["ai"]): Record<string, unknown> {
+  const base = {
+    presentation_mode: "temporarily_unavailable",
+    evidence_classification: ARTIFACT_INDEPENDENT,
+    protocol_version: "ai-comp/v1",
+    status: "not_started",
+    limitations: [
+      "AI competitors receive independently sourced Solana evidence only; no CoinGecko observation or licensed derivative is ever sent.",
+      "A model that fails to beat persistence is a valid research result; no AI model has demonstrated predictive skill here.",
+    ],
+  };
+  if (!ai) return base;
+  const evaluationStatus =
+    ai.evaluation.eligible_resolved > 0 ? "collecting" : "insufficient_evidence";
+  return {
+    ...base,
+    presentation_mode: ai.rounds > 0 ? "live_authorized" : "insufficient_evidence",
+    status: ai.rounds > 0 ? "running" : "not_started",
+    roster_version: ai.roster_version,
+    schedule_utc_hours: ai.schedule_hours,
+    roster: ai.roster,
+    rounds: ai.rounds,
+    cases: ai.cases,
+    forecasts_issued: ai.predictions,
+    abstentions: ai.abstentions,
+    commitments: ai.commitments,
+    verified_commitments: ai.verified,
+    models: ai.models,
+    evaluation: {
+      status: evaluationStatus,
+      eligible_resolved: ai.evaluation.eligible_resolved,
+      censored: ai.evaluation.censored,
+      ranking_published: false,
+      note:
+        "Scores and skill comparisons are withheld until matched-case minimums are met for the same target, horizon and origin. Ranking is not a live result.",
+    },
+    budget: {
+      authorized_daily_usd: ai.budget.daily_usd,
+      authorized_cumulative_hackathon_usd: ai.budget.cumulative_usd,
+      spent_total_usd: Math.round(ai.budget.spent_total_usd * 1e6) / 1e6,
+      spent_today_usd: Math.round(ai.budget.spent_today_usd * 1e6) / 1e6,
+      remaining_total_usd: Math.round(ai.budget.remaining_total_usd * 1e6) / 1e6,
+      inference_requests: ai.budget.requests,
+    },
+  };
+}
 
 /** Deterministic key ordering at every nesting level (a replacer array would silently prune it). */
 export function stableStringify(value: unknown): string {

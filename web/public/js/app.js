@@ -755,7 +755,81 @@ function renderProofOfSignal(bundle) {
         </table>
       </div>
     </section>
+  ${renderAiCompetition(bundle)}
   `;
+}
+
+// ---------------------------------------------------------------------------
+// Proof of Signal: AI competition panel (Phase 5)
+// ---------------------------------------------------------------------------
+function renderAiCompetition(bundle) {
+  const ai = bundle.panels?.ai_competition;
+  if (!ai) return "";
+  const roster = ai.roster || [];
+  const models = ai.models || [];
+  const budget = ai.budget || {};
+  const evaluation = ai.evaluation || {};
+  const running = ai.status === "running";
+  return `
+    <section class="panel" id="ai-competition">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">AI competition (Proof of Signal)</h2>
+          <div class="panel-meta">
+            Protocol <span class="mono">${esc(ai.protocol_version || "ai-comp/v1")}</span>
+            &middot; roster <span class="mono">${esc(ai.roster_version || "—")}</span>
+            &middot; schedule ${(ai.schedule_utc_hours || []).map((h) => String(h).padStart(2, "0") + ":00").join(", ")} UTC
+          </div>
+        </div>
+        <span class="badge ${running ? "badge-ok" : "badge-insufficient"}">${running ? "Running" : "Not started"}</span>
+      </div>
+      <p class="section-lead" style="margin-top:0">
+        Five pinned third-party models receive the <strong>same frozen Solana evidence packet</strong> at the same cutoff and
+        answer the same eligible questions as the conventional baselines. Their probabilities are committed to a Devnet memo
+        <em>before</em> the forecast window opens. No model can browse, use tools or see any other competitor's answer.
+      </p>
+
+      <div class="grid grid-4" style="margin-bottom:0.8rem">
+        <div class="kpi-card"><div class="kpi-label">Rounds</div><div class="kpi-value">${fmtNum(ai.rounds)}</div><div class="kpi-sub">${fmtNum(ai.commitments)} committed &middot; ${fmtNum(ai.verified_commitments)} verified</div></div>
+        <div class="kpi-card"><div class="kpi-label">Cases</div><div class="kpi-value">${fmtNum(ai.cases)}</div><div class="kpi-sub">${fmtNum(ai.forecasts_issued)} AI probabilities &middot; ${fmtNum(ai.abstentions)} abstentions</div></div>
+        <div class="kpi-card"><div class="kpi-label">Inference spend</div><div class="kpi-value">$${fmtNum(budget.spent_total_usd, 4)}</div><div class="kpi-sub">of $${fmtNum(budget.authorized_cumulative_hackathon_usd, 2)} authorized &middot; $${fmtNum(budget.authorized_daily_usd, 2)}/day</div></div>
+        <div class="kpi-card"><div class="kpi-label">Evaluation</div><div class="kpi-value" style="font-size:1rem">${evaluation.eligible_resolved > 0 ? "Collecting" : "Insufficient evidence"}</div><div class="kpi-sub">${fmtNum(evaluation.eligible_resolved)} resolved &middot; ${fmtNum(evaluation.censored)} censored</div></div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Family</th><th>Pinned model</th><th class="num">Requests</th><th class="num">OK</th><th class="num">Failed</th><th class="num">Mean latency</th></tr></thead>
+          <tbody>
+            ${roster
+              .map((r) => {
+                const m = models.find((x) => x.model_id && x.model_id.includes(r.slot)) || {};
+                return `<tr>
+                  <td>${esc(r.family)}</td>
+                  <td class="mono" style="font-size:0.75rem">${esc(r.model_id)}</td>
+                  <td class="num">${fmtNum(m.requests)}</td>
+                  <td class="num">${fmtNum(m.ok)}</td>
+                  <td class="num">${fmtNum(m.failed)}</td>
+                  <td class="num">${m.mean_latency_ms === null || m.mean_latency_ms === undefined ? "—" : fmtNum(m.mean_latency_ms, 0) + " ms"}</td>
+                </tr>`;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="notice" style="margin-top:0.9rem">
+        <div class="notice-title">Research status</div>
+        <p style="margin:0 0 0.4rem">
+          ${esc(evaluation.note || "Scores are withheld until matched-case minimums are met.")}
+          No AI model has demonstrated predictive advantage; a model that fails to beat persistence is a valid result.
+          Ranking is deliberately not published while the evidence is insufficient.
+        </p>
+        <p class="panel-meta" style="margin:0">
+          AI competitors receive independently sourced Solana evidence only. No CoinGecko observation or licensed derivative is ever sent to a model.
+          Inference runs autonomously in Cloudflare with integer micro-USD accounting; the key is never exposed.
+        </p>
+      </div>
+    </section>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -881,6 +955,31 @@ function renderReceiptBook(bundle) {
 // ---------------------------------------------------------------------------
 // View 5: The Daily Reckoning (/daily-reckoning)
 // ---------------------------------------------------------------------------
+function renderAiEditionNote(bundle) {
+  const ai = bundle.panels?.ai_competition;
+  if (!ai || !ai.rounds) return "";
+  return `
+    <section class="panel" id="ai-edition-note">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">AI competition dispatch</h2>
+          <div class="panel-meta">
+            ${fmtNum(ai.rounds)} round(s) &middot; ${fmtNum(ai.cases)} cases &middot;
+            ${fmtNum(ai.forecasts_issued)} AI probabilities &middot; ${fmtNum(ai.abstentions)} abstentions &middot;
+            $${fmtNum((ai.budget || {}).spent_total_usd, 4)} inference spend
+          </div>
+        </div>
+        <span class="badge badge-insufficient">Descriptive</span>
+      </div>
+      <p style="margin:0">
+        Every AI prediction in this dispatch was committed to a Solana Devnet memo before its forecast window opened and is
+        scored against the same matched baselines. These notes are generated deterministically from committed records:
+        <strong>no AI model writes this narrative</strong>, and no model receives CoinGecko-licensed evidence.
+        Comparative skill remains unpublished while the evidence is insufficient.
+      </p>
+    </section>`;
+}
+
 function renderDailyReckoning(bundle) {
   const dr = bundle.panels.daily_reckoning ?? { presentation_mode: "licensing_restricted", licensing_notice: "Publication of live CoinGecko-derived editions awaits written authorization." };
   const editions = dr.editions || [];
@@ -904,6 +1003,7 @@ function renderDailyReckoning(bundle) {
       </div>
     </div>
 
+    ${renderAiEditionNote(bundle)}
     ${
       editions.length === 0
         ? `<div class="notice notice-restricted">

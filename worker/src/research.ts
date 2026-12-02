@@ -168,15 +168,31 @@ export async function collectResearchSnapshot(
 
   const perPool = await db
     .prepare(
-      `WITH firsts AS (
-         SELECT o.pool AS pool, o.slot AS first_slot, o.liquidity AS first_liquidity
+      `WITH ranked AS (
+         -- One row per (pool, slot, source) exists in observations, so a pool that
+         -- was discovered and snapshotted in the same tick has two rows at its first
+         -- slot. Selecting by slot alone therefore duplicated such a pool and doubled
+         -- the lifecycle denominator (Phase 5 defect: 69 monitored pools reported as
+         -- 138 classifications). ROW_NUMBER makes both endpoints exactly one row per
+         -- pool, preferring the snapshot source over discovery at equal slots.
+         SELECT o.pool, o.slot, o.liquidity, o.source,
+                row_number() OVER (
+                  PARTITION BY o.pool
+                  ORDER BY o.slot ASC, (o.source = 'snapshot') DESC, o.source ASC
+                ) AS rn_first,
+                row_number() OVER (
+                  PARTITION BY o.pool
+                  ORDER BY o.slot DESC, (o.source = 'snapshot') DESC, o.source ASC
+                ) AS rn_latest
          FROM observations o
-         WHERE o.slot = (SELECT min(i.slot) FROM observations i WHERE i.pool = o.pool)
+       ),
+       firsts AS (
+         SELECT pool, slot AS first_slot, liquidity AS first_liquidity
+         FROM ranked WHERE rn_first = 1
        ),
        latest AS (
-         SELECT o.pool AS pool, o.slot AS latest_slot, o.liquidity AS latest_liquidity
-         FROM observations o
-         WHERE o.slot = (SELECT max(i.slot) FROM observations i WHERE i.pool = o.pool)
+         SELECT pool, slot AS latest_slot, liquidity AS latest_liquidity
+         FROM ranked WHERE rn_latest = 1
        ),
        activity AS (
          SELECT pool,
@@ -341,6 +357,14 @@ export function buildResearchArtifact(
       windows_observed: Number(p.windows_observed ?? 0),
       recorded_gaps: Number(p.recorded_gaps ?? 0),
       monitored_pools_with_observations: poolCount,
+      denominators: {
+        current_monitored_pools: Number(p.selected_pools ?? 0),
+        pools_in_lifecycle_window: poolCount,
+        discovery_frame_pools: totalPools,
+        distinct_base_mints: distinctMints,
+        lifecycle_definition:
+          "One classification per pool: the latest sampled row in the working window, against that pool's first sampled row.",
+      },
     },
     cohorts: snapshot.cohorts.map((row) => ({
       discovery_day_utc: row.day,
@@ -464,6 +488,17 @@ export function buildPublicEdition(
       observations: Number(p.observations ?? 0),
       windows_observed: windowsObserved,
       recorded_gaps: Number(p.recorded_gaps ?? 0),
+      // Explicit denominators: a reader must never have to infer what a share is
+      // divided by. current_monitored_pools is today's panel; lifecycle and distress
+      // shares use pools_in_lifecycle_window (exactly one classification per pool).
+      denominators: {
+        current_monitored_pools: monitored,
+        pools_in_lifecycle_window: snapshot.poolCount,
+        discovery_frame_pools: totalPools,
+        distinct_base_mints: distinctMints,
+      },
+      population_scope:
+        "Cross-sectional: distinct pools observed in the current working window. Rotated-out historical pools appear only in the discovery frame, never in the lifecycle shares.",
     },
     lifecycle_distribution: lifecycle,
     lifecycle_definition:
@@ -471,8 +506,10 @@ export function buildPublicEdition(
     distress_incidence: {
       events: distressStates,
       n_subjects: snapshot.poolCount,
+      denominator: "pools_in_lifecycle_window",
+      current_monitored_pools: monitored,
       definition:
-        "Pools whose latest sampled state is dormant or distressed, over monitored pools with observations in the working window.",
+        "Pools whose latest sampled state is dormant or distressed, over the distinct pools classified in this window (one classification per pool).",
     },
     cohorts: snapshot.cohorts.map((row) => ({
       discovery_day_utc: row.day,
@@ -536,6 +573,14 @@ export function buildPublicEdition(
       preserved_restrictions: Object.keys(PRESERVED_RESTRICTIONS).sort(),
     },
     attribution: ATTRIBUTION,
+    corrections: [
+      {
+        at_utc: "2026-12-03T00:00:00Z",
+        scope: "lifecycle_denominator",
+        detail:
+          "Editions published before this date classified 138 rows for 69 monitored pools: the per-pool first/last-row selection was not unique when a pool had both a discovery and a snapshot row at the same slot, so every pool was counted twice. The aggregation now selects exactly one row per pool and both denominators are published. Earlier artifacts are preserved unchanged.",
+      },
+    ],
     panels: { licensed_research: panel },
   };
 }

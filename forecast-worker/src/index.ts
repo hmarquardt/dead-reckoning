@@ -34,6 +34,15 @@ import {
   runIndependentPumpSwapTick,
 } from "./pumpswap.ts";
 import {
+  AI_PROMPT_VERSION,
+  AI_ROSTER,
+  AI_ROUND_HOURS,
+  AI_ROSTER_VERSION,
+  type BudgetState,
+  readBudget,
+  runAiCompetitionRound,
+} from "./ai_competition.ts";
+import {
   buildIndependentPublicArtifact,
   publishPublicArtifact,
   type PublicationSnapshot,
@@ -68,12 +77,34 @@ export interface ForecastEnv {
   DR_FORECAST_TOKEN?: string;
   /** Encrypted Worker secret: operator webhook for durable alert delivery. */
   DR_ALERT_WEBHOOK_URL?: string;
+  /** Encrypted Worker secret: OpenRouter key. Never logged or persisted. */
+  OPENROUTER_API_KEY?: string;
+  DR_AI_KILL_SWITCH?: string;
+  DR_AI_MAX_CASES?: string;
+  DR_AI_TIMEOUT_MS?: string;
 }
 
 function flag(env: string | undefined, fallback = false): boolean {
   const v = (env ?? "").trim();
   if (v === "") return fallback;
   return v === "1" || v.toLowerCase() === "true";
+}
+
+function budgetView(b: BudgetState): Record<string, unknown> {
+  return {
+    daily_budget_micro: b.daily_budget_micro,
+    cumulative_budget_micro: b.cumulative_budget_micro,
+    day_reserved_micro: b.day.reserved,
+    day_spent_micro: b.day.spent,
+    day_requests: b.day.requests,
+    total_reserved_micro: b.total.reserved,
+    total_spent_micro: b.total.spent,
+    total_requests: b.total.requests,
+    remaining_today_micro: b.remaining_today_micro,
+    remaining_total_micro: b.remaining_total_micro,
+    authorized: b.authorized,
+    expires_utc: b.expires_utc,
+  };
 }
 
 function utcIso(epochSec: number): string {
@@ -202,6 +233,44 @@ async function publishIndependentSnapshot(
     discovery_skipped_backpressure: number;
   }>();
 
+  const aiRounds = await env.FORECAST_DB.prepare(
+    `SELECT count(*) AS rounds, coalesce(sum(leaf_count),0) AS leaves,
+            coalesce(sum(CASE WHEN status = 'committed' THEN 1 ELSE 0 END),0) AS committed
+     FROM ai_rounds`,
+  ).first<{ rounds: number; leaves: number; committed: number }>();
+  const aiCases = await env.FORECAST_DB.prepare(
+    `SELECT count(*) AS challenges FROM forecast_challenges c
+     JOIN forecast_rounds r ON r.round_id = c.round_id WHERE r.round_id LIKE 'ai-%'`,
+  ).first<{ challenges: number }>();
+  const aiRecords = await env.FORECAST_DB.prepare(
+    `SELECT sum(CASE WHEN fr.probability_ppm IS NULL THEN 0 ELSE 1 END) AS predictions,
+            sum(CASE WHEN fr.probability_ppm IS NULL THEN 1 ELSE 0 END) AS abstentions
+     FROM forecast_records fr
+     JOIN forecast_challenges c USING(challenge_id)
+     JOIN forecast_rounds r ON r.round_id = c.round_id
+     WHERE r.round_id LIKE 'ai-%' AND fr.tier = 'ai_competitor'`,
+  ).first<{ predictions: number | null; abstentions: number | null }>();
+  const aiPerModel = await env.FORECAST_DB.prepare(
+    `SELECT model_id, count(*) AS requests,
+            sum(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok,
+            sum(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS failed,
+            round(avg(latency_ms), 0) AS mean_latency_ms
+     FROM ai_inference GROUP BY model_id ORDER BY model_id`,
+  ).all<{ model_id: string; requests: number; ok: number; failed: number; mean_latency_ms: number | null }>();
+  const aiResolved = await env.FORECAST_DB.prepare(
+    `SELECT sum(CASE WHEN r.status IN ('resolved_positive','resolved_negative') THEN 1 ELSE 0 END) AS eligible,
+            sum(CASE WHEN r.status = 'censored_incomplete_coverage' THEN 1 ELSE 0 END) AS censored
+     FROM forecast_challenges c
+     JOIN forecast_rounds f ON f.round_id = c.round_id
+     LEFT JOIN forecast_resolutions r USING(challenge_id)
+     WHERE f.round_id LIKE 'ai-%'`,
+  ).first<{ eligible: number | null; censored: number | null }>();
+  const aiCommit = await env.FORECAST_DB.prepare(
+    `SELECT sum(CASE WHEN verified = 1 THEN 1 ELSE 0 END) AS verified, count(*) AS total
+     FROM forecast_commitments WHERE round_id LIKE 'ai-%'`,
+  ).first<{ verified: number | null; total: number | null }>();
+  const aiBudget = await readBudget(env.FORECAST_DB, now);
+
   const n = (key: string): number => Number(counts?.[key] ?? 0);
   const snapshot: PublicationSnapshot = {
     generatedAtUtc: new Date(now * 1000).toISOString(),
@@ -283,6 +352,44 @@ async function publishIndependentSnapshot(
       failures24h: metrics.publicationFailures24h,
     },
     alerts: alerts.map((a) => ({ kind: a.kind, severity: a.severity, detail: a.detail })),
+    ai: {
+      protocol_version: AI_PROMPT_VERSION,
+      roster_version: AI_ROSTER_VERSION,
+      schedule_hours: [...AI_ROUND_HOURS],
+      roster: AI_ROSTER.map((m) => ({
+        slot: m.slot,
+        model_id: m.model_id,
+        family: m.family,
+      })),
+      rounds: Number(aiRounds?.rounds ?? 0),
+      cases: Number(aiCases?.challenges ?? 0),
+      predictions: Number(aiRecords?.predictions ?? 0),
+      abstentions: Number(aiRecords?.abstentions ?? 0),
+      commitments: Number(aiCommit?.total ?? 0),
+      verified: Number(aiCommit?.verified ?? 0),
+      models: (aiPerModel.results ?? []).map((m) => ({
+        model_id: m.model_id,
+        requests: Number(m.requests),
+        ok: Number(m.ok),
+        failed: Number(m.failed),
+        predictions: 0,
+        abstentions: 0,
+        mean_latency_ms: m.mean_latency_ms === null ? null : Number(m.mean_latency_ms),
+      })),
+      evaluation: {
+        eligible_resolved: Number(aiResolved?.eligible ?? 0),
+        censored: Number(aiResolved?.censored ?? 0),
+        status: "insufficient_evidence",
+      },
+      budget: {
+        daily_usd: aiBudget.daily_budget_micro / 1e6,
+        cumulative_usd: aiBudget.cumulative_budget_micro / 1e6,
+        spent_total_usd: aiBudget.total.spent / 1e6,
+        spent_today_usd: aiBudget.day.spent / 1e6,
+        remaining_total_usd: aiBudget.remaining_total_micro / 1e6,
+        requests: aiBudget.total.requests,
+      },
+    },
   };
 
   const artifact = buildIndependentPublicArtifact(snapshot);
@@ -354,6 +461,30 @@ export async function runForecastTick(
       nowFn,
     );
 
+    // AI competition lane. Fully isolated: a failure here can never interrupt
+    // collection, baseline forecasting, resolution, attestation or publication.
+    let aiCompetition: Awaited<ReturnType<typeof runAiCompetitionRound>> | null = null;
+    try {
+      aiCompetition = await runAiCompetitionRound(env.FORECAST_DB, env, slot, now, {
+        fetchImpl: deps?.fetchImpl,
+        nowFn: nowFn,
+      });
+    } catch (err) {
+      aiCompetition = {
+        ran: false,
+        round_id: "",
+        cases: 0,
+        models_ok: 0,
+        models_failed: 0,
+        predictions: 0,
+        abstentions: 0,
+        reserved_micro: 0,
+        spent_micro: 0,
+        merkle_root: null,
+        reason: `ai_lane_error:${err instanceof Error ? err.message : String(err)}`.slice(0, 160),
+      };
+    }
+
     let attestation: Awaited<ReturnType<typeof attestDevnetCommitment>> | null = null;
     let attestationEndpointFamily = "disabled";
     if (flag(env.DR_ATTEST_DEVNET, true)) {
@@ -419,6 +550,7 @@ export async function runForecastTick(
       resolution: resolved,
       forecast_round: round,
       attestation: { ...(attestation ?? {}), endpoint_family: attestationEndpointFamily },
+      ai_competition: aiCompetition,
       alerts: {
         evaluated: alerts.length,
         written: alertsWritten,
@@ -443,7 +575,9 @@ export async function handleForecastFetch(
     "X-Content-Type-Options": "nosniff",
   };
 
-  if (request.method !== "GET") {
+  const url = new URL(request.url);
+  const isAiRoundPost = url.pathname === "/ai/round" && request.method === "POST";
+  if (request.method !== "GET" && !isAiRoundPost) {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
       status: 405,
       headers,
@@ -460,8 +594,11 @@ export async function handleForecastFetch(
     });
   }
 
-  const url = new URL(request.url);
-  if (url.pathname !== "/health" && url.pathname !== "/diagnostics") {
+  if (
+    url.pathname !== "/health" &&
+    url.pathname !== "/diagnostics" &&
+    url.pathname !== "/ai/round"
+  ) {
     return new Response(JSON.stringify({ error: "not_found" }), {
       status: 404,
       headers,
@@ -469,6 +606,66 @@ export async function handleForecastFetch(
   }
 
   const now = nowFn();
+
+  if (url.pathname === "/ai/round") {
+    // Operator-triggered round for verification and recovery. It still obeys the
+    // kill switch, the budget, the authorization window and the roster; it only
+    // bypasses the clock gate. Every round is prospective: evidence is frozen now
+    // and the origin is 15 minutes ahead.
+    // Use the latest collected snapshot slot: the clock slot may not be collected yet.
+    const latest = await env.FORECAST_DB.prepare(
+      "SELECT max(slot) AS slot FROM indep_snapshots",
+    ).first<{ slot: number | null }>();
+    const slotNow = Number(latest?.slot ?? Math.floor(Math.trunc(now) / SLOT) * SLOT);
+    let attestation: Record<string, unknown> | null = null;
+    const result = await runAiCompetitionRound(env.FORECAST_DB, env, slotNow, now, {
+      nowFn,
+      force: true,
+    });
+    if (result.ran && flag(env.DR_ATTEST_DEVNET, true)) {
+      // Commit -> attest immediately, so the receipt exists before the origin and
+      // the operator never has to wait for the next scheduled tick.
+      try {
+        const devnetEndpoint = deriveDevnetEndpoint({
+          configured: env.DR_DEVNET_RPC_URL ?? "",
+          mainnetSecret: env.SOLANA_RPC_URL ?? "",
+        });
+        const devnetClient = await createRpcClient({
+          db: env.FORECAST_DB,
+          urls: [devnetEndpoint.url],
+          now,
+          maxCallsPerTick: 9,
+          creditsPerTick: 9,
+          dailyCredits: intEnv(env.DR_RPC_DAILY_CREDITS, 5_000, 1, 1_000_000),
+          monthlyCredits: intEnv(env.DR_RPC_MONTHLY_CREDITS, 100_000, 1, 10_000_000),
+          maxCallsPerSecond: intEnv(env.DR_RPC_MAX_CALLS_PER_SECOND, 5, 1, 50),
+          allowPublicHosts: true,
+          cooldownSeconds: intEnv(env.DR_RPC_ENDPOINT_COOLDOWN_S, 900, 60, 86_400),
+          fetchImpl: (...args: Parameters<typeof fetch>) => fetch(...args),
+        });
+        const att = await attestDevnetCommitment({
+          db: env.FORECAST_DB,
+          signer: parseDevnetSignerSecret(env.DR_DEVNET_SIGNER),
+          rpcUrl: devnetEndpoint.url,
+          now,
+          clock: nowFn,
+          fetchImpl: async (_url, init) => {
+            const { method, params } = JSON.parse(String(init?.body));
+            return Response.json(await devnetClient.call(method, params));
+          },
+          cooldownSeconds: intEnv(env.DR_DEVNET_ATTEST_COOLDOWN_S, 900, 60, 86_400),
+        });
+        attestation = { outcomes: att.outcomes, skipped_reason: att.skipped_reason ?? null };
+      } catch (err) {
+        attestation = { error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    return new Response(
+      JSON.stringify({ at: utcIso(now), event: "ai_round", result, attestation }, null, 2),
+      { status: result.ran ? 200 : 409, headers },
+    );
+  }
+
   const [counts, rpcRes, resStatus, latestCommit, byModel, latestCov] = await Promise.all([
     env.FORECAST_DB.prepare(
       `SELECT
@@ -532,6 +729,33 @@ export async function handleForecastFetch(
     env.FORECAST_DB.prepare("SELECT bucket, credits, calls, updated_at FROM indep_rpc_usage ORDER BY bucket DESC LIMIT 4").all(),
   ]);
 
+  const [aiBudget, aiRounds, aiModels, aiLast] = await Promise.all([
+    readBudget(env.FORECAST_DB, now),
+    env.FORECAST_DB.prepare(
+      `SELECT count(*) AS rounds,
+              (SELECT count(*) FROM forecast_challenges c JOIN forecast_rounds r USING(round_id)
+                WHERE r.round_id LIKE 'ai-%') AS challenges,
+              (SELECT count(*) FROM forecast_records fr
+                 JOIN forecast_challenges c USING(challenge_id)
+                 JOIN forecast_rounds r ON r.round_id = c.round_id
+                WHERE r.round_id LIKE 'ai-%' AND fr.probability_ppm IS NOT NULL) AS predictions,
+              (SELECT count(*) FROM forecast_records fr
+                 JOIN forecast_challenges c USING(challenge_id)
+                 JOIN forecast_rounds r ON r.round_id = c.round_id
+                WHERE r.round_id LIKE 'ai-%' AND fr.probability_ppm IS NULL) AS abstentions
+       FROM ai_rounds`,
+    ).first<Record<string, number | null>>(),
+    env.FORECAST_DB.prepare(
+      `SELECT model_id, status, latency_ms, cost_micro, dispatched_at, returned_model
+       FROM ai_inference ORDER BY dispatched_at DESC LIMIT 10`,
+    ).all(),
+    env.FORECAST_DB.prepare(
+      `SELECT round_id, cutoff_utc, origin_utc, deadline_utc, merkle_root, leaf_count, status,
+              evidence_digest
+       FROM ai_rounds ORDER BY created_at DESC LIMIT 1`,
+    ).first<Record<string, unknown>>(),
+  ]);
+
   return new Response(
     JSON.stringify(
       {
@@ -539,6 +763,24 @@ export async function handleForecastFetch(
         event: url.pathname.slice(1),
         service: "dead-reckoning-forecast",
         provenance_tier: PROVENANCE_INDEPENDENT,
+        ai_competition: {
+          roster_version: AI_ROSTER_VERSION,
+          roster: AI_ROSTER.map((m) => ({
+            slot: m.slot,
+            model_id: m.model_id,
+            family: m.family,
+            prompt_micro_per_1k: m.prompt_micro_per_1k,
+            completion_micro_per_1k: m.completion_micro_per_1k,
+            max_completion_tokens: m.max_completion_tokens,
+          })),
+          openrouter_configured: (env.OPENROUTER_API_KEY ?? "").trim().length > 16,
+          kill_switch: (env.DR_AI_KILL_SWITCH ?? "0").trim() === "1",
+          daily_budget_usd: Number(env.DR_AI_BUDGET_USD_DAY ?? "0"),
+          budget: budgetView(aiBudget),
+          rounds: aiRounds ?? {},
+          last_round: aiLast ?? null,
+          model_health: aiModels.results ?? [],
+        },
         controls: {
           kill_switch: (env.DR_KILL_SWITCH ?? "0").trim() === "1",
           allow_licensed_forecasting:
