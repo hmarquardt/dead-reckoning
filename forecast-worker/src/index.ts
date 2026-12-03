@@ -7,7 +7,8 @@
  *     atomic concurrency lease, bounded RPC & challenge budgets, and protected /health + /diagnostics.
  */
 
-import { createRpcClient } from "./rpc.ts";
+import { type RpcClient, createRpcClient } from "./rpc.ts";
+import { runCoverageProbe, runTransactionCoverage } from "./coverage.ts";
 import {
   DEVNET_RPC_URL,
   attestDevnetCommitment,
@@ -67,6 +68,12 @@ export interface ForecastEnv {
   DR_ALLOW_PUBLIC_RPC_FALLBACK?: string;
   DR_MAX_POOLS_TRACKED?: string;
   DR_MAX_CHALLENGES_PER_ROUND?: string;
+  DR_COVERAGE_MAX_WINDOWS?: string;
+  DR_COVERAGE_MAX_TXS?: string;
+  DR_COVERAGE_RESERVE_CREDITS?: string;
+  DR_COVERAGE_RESERVED_CALLS?: string;
+  DR_COVERAGE_PROBE_CALLS?: string;
+  DR_COVERAGE_PROBE_CREDITS?: string;
   DR_AI_BUDGET_USD_DAY?: string;
   DR_ATTEST_DEVNET?: string;
   /** Encrypted Worker secret: `pubkeyBase58:seedBase58` for the Devnet-only signer. */
@@ -429,18 +436,48 @@ export async function runForecastTick(
     const cooldownSeconds = intEnv(env.DR_RPC_ENDPOINT_COOLDOWN_S, 900, 60, 86_400);
     const maxPools = intEnv(env.DR_MAX_POOLS_TRACKED, 20, 1, 50);
     const maxChallenges = intEnv(env.DR_MAX_CHALLENGES_PER_ROUND, 10, 1, 25);
+    const coverageReserve = intEnv(env.DR_COVERAGE_RESERVED_CALLS, 2, 0, 4);
+
+    let observationError: string | null = null;
+    const fetchImpl = deps?.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
+    // A single RPC client per tick, shared by collection and transaction coverage, so
+    // the published per-tick call and credit ceilings cover both lanes. Coverage can
+    // only spend what collection left behind; it can never widen the ceiling.
+    let tickClient: RpcClient | null = null;
+    try {
+      tickClient = await createRpcClient({
+        db: env.FORECAST_DB,
+        urls: rpcUrls,
+        now,
+        maxCallsPerTick: maxRpc,
+        creditsPerTick: rpcCreditsPerTick,
+        dailyCredits,
+        monthlyCredits,
+        maxCallsPerSecond,
+        allowPublicHosts: flag(env.DR_ALLOW_PUBLIC_RPC_FALLBACK, false),
+        cooldownSeconds,
+        fetchImpl,
+      });
+    } catch (err) {
+      tickClient = null;
+      observationError = err instanceof Error ? err.message : String(err);
+    }
 
     let obs: Awaited<ReturnType<typeof runIndependentPumpSwapTick>> | null = null;
-    let observationError: string | null = null;
+    let coverage: Awaited<ReturnType<typeof runTransactionCoverage>> | null = null;
+    let coverageError: string | null = null;
     try {
       obs = await runIndependentPumpSwapTick({
         db: env.FORECAST_DB,
         rpcUrls,
+        client: tickClient ?? undefined,
         slot,
         now,
         receiptClock: nowFn,
-        maxRpcCalls: maxRpc,
-        creditsPerTick: rpcCreditsPerTick,
+        // Collection self-limits below the shared caps so a slice of the same tick
+        // budget is always left for transaction coverage. The totals are unchanged.
+        maxRpcCalls: Math.max(1, maxRpc - coverageReserve),
+        creditsPerTick: Math.max(1, rpcCreditsPerTick - coverageReserve),
         dailyCredits,
         monthlyCredits,
         maxCallsPerSecond,
@@ -451,6 +488,25 @@ export async function runForecastTick(
       });
     } catch (err) {
       observationError = err instanceof Error ? err.message : String(err);
+    }
+
+    // Transaction coverage runs after collection and before resolution, so a window
+    // that closes this tick can settle in the same tick. Credits spent here come out
+    // of the tick budget collection did not use.
+    if (tickClient) {
+      try {
+        coverage = await runTransactionCoverage({
+          db: env.FORECAST_DB,
+          client: tickClient,
+          now: nowFn(),
+          receiptClock: nowFn,
+          maxWindows: intEnv(env.DR_COVERAGE_MAX_WINDOWS, 3, 0, 10),
+          maxTxs: intEnv(env.DR_COVERAGE_MAX_TXS, 6, 0, 20),
+          reserveCredits: intEnv(env.DR_COVERAGE_RESERVE_CREDITS, 2, 0, 20),
+        });
+      } catch (err) {
+        coverageError = err instanceof Error ? err.message : String(err);
+      }
     }
 
     const resolved = await resolveMaturedIndependentChallenges(env.FORECAST_DB, now);
@@ -548,6 +604,8 @@ export async function runForecastTick(
       provenance_tier: PROVENANCE_INDEPENDENT,
       observation: obs,
       observation_error: observationError,
+      transaction_coverage: coverage,
+      coverage_error: coverageError,
       resolution: resolved,
       forecast_round: round,
       attestation: { ...(attestation ?? {}), endpoint_family: attestationEndpointFamily },
@@ -562,6 +620,51 @@ export async function runForecastTick(
   } finally {
     await releaseForecastLease(env.FORECAST_DB, nowFn(), leaseOwner);
   }
+}
+
+/** Aggregate transaction-coverage state for /diagnostics. Counts only. */
+async function readCoverageDiagnostics(db: D1Database, now: number): Promise<Record<string, unknown>> {
+  const [byStatus, resolved, probes, signatures] = await Promise.all([
+    db
+      .prepare(
+        `SELECT status, count(*) AS n, sum(signatures_in_window) AS sigs,
+                sum(txs_fetched) AS txs, sum(swaps_found) AS swaps
+           FROM indep_coverage_windows WHERE protocol = 'txcov/v1' GROUP BY status`,
+      )
+      .all(),
+    db
+      .prepare(
+        `SELECT r.coverage_protocol, r.status, count(*) AS n
+           FROM forecast_resolutions r JOIN forecast_challenges c USING(challenge_id)
+          WHERE c.target = 'swap_activity_persists'
+          GROUP BY r.coverage_protocol, r.status`,
+      )
+      .all(),
+    db
+      .prepare(
+        `SELECT run_id, method, count(*) AS pools, sum(requests) AS requests,
+                sum(credits) AS credits, avg(latency_ms) AS latency_ms,
+                sum(signatures) AS signatures, sum(swaps) AS swaps,
+                sum(CASE WHEN error != '' THEN 1 ELSE 0 END) AS errors
+           FROM indep_coverage_probes WHERE observed_at > ?1
+          GROUP BY run_id, method ORDER BY run_id DESC LIMIT 6`,
+      )
+      .bind(now - 7 * 86_400)
+      .all(),
+    db
+      .prepare(
+        `SELECT classification, count(*) AS n FROM indep_coverage_signatures
+          GROUP BY classification`,
+      )
+      .all(),
+  ]);
+  return {
+    protocol: "txcov/v1",
+    windows: byStatus.results,
+    resolutions: resolved.results,
+    signatures: signatures.results,
+    recent_probes: probes.results,
+  };
 }
 
 export async function handleForecastFetch(
@@ -579,7 +682,8 @@ export async function handleForecastFetch(
   const url = new URL(request.url);
   const isAiRoundPost = url.pathname === "/ai/round" && request.method === "POST";
   const isReconcilePost = url.pathname === "/ai/reconcile" && request.method === "POST";
-  if (request.method !== "GET" && !isAiRoundPost && !isReconcilePost) {
+  const isProbePost = url.pathname === "/coverage/probe" && request.method === "POST";
+  if (request.method !== "GET" && !isAiRoundPost && !isReconcilePost && !isProbePost) {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
       status: 405,
       headers,
@@ -600,7 +704,8 @@ export async function handleForecastFetch(
     url.pathname !== "/health" &&
     url.pathname !== "/diagnostics" &&
     url.pathname !== "/ai/round" &&
-    url.pathname !== "/ai/reconcile"
+    url.pathname !== "/ai/reconcile" &&
+    url.pathname !== "/coverage/probe"
   ) {
     return new Response(JSON.stringify({ error: "not_found" }), {
       status: 404,
@@ -619,6 +724,46 @@ export async function handleForecastFetch(
     });
     return new Response(
       JSON.stringify({ at: utcIso(now), event: "ai_reconcile", report }, null, 2),
+      { status: 200, headers },
+    );
+  }
+
+  if (url.pathname === "/coverage/probe") {
+    // Operator-triggered feasibility comparison. Bounded by the same credit ceiling and
+    // by an explicit cap well below a normal tick, so it cannot disturb collection.
+    if (request.method !== "POST") {
+      return new Response(JSON.stringify({ error: "method_not_allowed" }), { status: 405, headers });
+    }
+    const urls = [env.SOLANA_RPC_URL ?? ""].map((u) => u.trim()).filter((u) => u.length > 0);
+    const probeClient = await createRpcClient({
+      db: env.FORECAST_DB,
+      urls,
+      now,
+      maxCallsPerTick: intEnv(env.DR_COVERAGE_PROBE_CALLS, 20, 1, 30),
+      creditsPerTick: intEnv(env.DR_COVERAGE_PROBE_CREDITS, 40, 1, 60),
+      dailyCredits: intEnv(env.DR_RPC_DAILY_CREDITS, 5_000, 1, 1_000_000),
+      monthlyCredits: intEnv(env.DR_RPC_MONTHLY_CREDITS, 100_000, 1, 10_000_000),
+      maxCallsPerSecond: intEnv(env.DR_RPC_MAX_CALLS_PER_SECOND, 5, 1, 50),
+      // Same governance as collection: production blocks public hosts, so the probe can
+      // only ever measure the authenticated endpoint.
+      allowPublicHosts: flag(env.DR_ALLOW_PUBLIC_RPC_FALLBACK, false),
+      cooldownSeconds: intEnv(env.DR_RPC_ENDPOINT_COOLDOWN_S, 900, 60, 86_400),
+      fetchImpl: (...args: Parameters<typeof fetch>) => fetch(...args),
+    });
+    const probe = await runCoverageProbe({
+      db: env.FORECAST_DB,
+      client: probeClient,
+      now,
+      pools: intEnv(url.searchParams.get("pools") ?? "", 3, 1, 5),
+      txPerPool: intEnv(url.searchParams.get("tx") ?? "", 3, 0, 10),
+      pages: intEnv(url.searchParams.get("pages") ?? "", 2, 1, 4),
+    });
+    return new Response(
+      JSON.stringify(
+        { at: utcIso(now), event: "coverage_probe", ...probe, rpc: probeClient.stats() },
+        null,
+        2,
+      ),
       { status: 200, headers },
     );
   }
@@ -828,6 +973,7 @@ export async function handleForecastFetch(
         models_active: byModel.results,
         resolution_statuses: resStatus.results,
         latest_coverage: latestCov ?? null,
+        transaction_coverage: await readCoverageDiagnostics(env.FORECAST_DB, now),
         latest_commitment: latestCommit ?? null,
         rpc_24h: rpcRes.results,
         rpc_budget: {

@@ -422,14 +422,38 @@ export async function resolveMaturedIndependentChallenges(
     let obsSlots = 0;
     let explanation = "Historical cohort lacks timestamped raw outcome evidence.";
     const end = ch.origin_utc + ch.horizon_hours * 3600;
+    let coverageProtocol: string | null = null;
     if (ch.feature_version === FEATURE_VERSION && ch.target === "swap_activity_persists") {
       const hit = await db.prepare(`SELECT signature FROM indep_swap_witnesses
         WHERE pool = ?1 AND block_time > ?2 AND block_time <= ?3 AND received <= ?4 LIMIT 1`)
         .bind(ch.subject_id, ch.origin_utc, end, now).first<{signature: string}>();
+      const coverage = await db.prepare(
+        `SELECT status, gaps, signatures_in_window, txs_fetched, swaps_found,
+                evidence_digest, closed_at, last_error
+           FROM indep_coverage_windows
+          WHERE pool = ?1 AND window_start = ?2 AND window_end = ?3 AND protocol = 'txcov/v1'`)
+        .bind(ch.subject_id, ch.origin_utc, end)
+        .first<{ status: string; gaps: number; signatures_in_window: number;
+          txs_fetched: number; swaps_found: number; evidence_digest: string | null;
+          closed_at: number | null; last_error: string }>();
       if (hit) {
         status = "resolved_positive";
         outcome = 1;
+        coverageProtocol = coverage?.status === "complete" ? "txcov/v1" : null;
         explanation = `Finalized in-window swap transaction ${hit.signature}.`;
+      } else if (coverage && coverage.status === "complete" && coverage.closed_at !== null) {
+        // A negative answer requires demonstrated completeness, never an empty page.
+        status = "resolved_negative";
+        outcome = 0;
+        coverageProtocol = "txcov/v1";
+        explanation = `Complete finalized signature coverage of the window: ` +
+          `${coverage.signatures_in_window} signatures examined, ` +
+          `${coverage.txs_fetched} transactions classified, ` +
+          `${coverage.swaps_found} qualifying swaps (txcov/v1, digest ${coverage.evidence_digest}).`;
+      } else if (coverage) {
+        explanation = `Transaction coverage ${coverage.status}` +
+          (coverage.last_error ? ` (${coverage.last_error})` : "") +
+          `; an incomplete sweep cannot establish a swap-free interval.`;
       } else {
         explanation = "Sampled transaction history cannot establish a swap-free interval.";
       }
@@ -459,8 +483,8 @@ export async function resolveMaturedIndependentChallenges(
       .prepare(
         `INSERT OR IGNORE INTO forecast_resolutions
            (challenge_id, status, outcome, resolved_at, observed_slots,
-            expected_slots, explanation, provenance_tier)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8)`,
+            expected_slots, explanation, provenance_tier, coverage_protocol)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)`,
       )
       .bind(
         ch.challenge_id,
@@ -471,6 +495,7 @@ export async function resolveMaturedIndependentChallenges(
         expectedSlots,
         explanation,
         ch.provenance_tier,
+        coverageProtocol,
       )
       .run();
     if (res.meta?.changes === 1) settled += 1;

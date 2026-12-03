@@ -40,6 +40,12 @@ export const CREDIT_WEIGHTS: Readonly<Record<string, number>> = {
   simulateTransaction: 1,
   getAccountInfo: 1,
   getProgramAccounts: 10,
+  getProgramAccountsV2: 1,
+  // Provider extensions. Helius publishes getTransactionsForAddress at 10+ credits,
+  // metered by returned results, and getTransfersByAddress at 10; charging the floor
+  // keeps the budget conservative for the calls we actually make.
+  getTransactionsForAddress: 10,
+  getTransfersByAddress: 10,
 };
 export const DEFAULT_CREDIT_WEIGHT = 5;
 export const ENDPOINT_FAILURE_BLOCK_THRESHOLD = 3;

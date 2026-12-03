@@ -38,6 +38,12 @@ export interface AiModel {
   structured_outputs: boolean;
   reasoning: boolean;
   reasoning_effort?: "low" | "medium" | "high";
+  /**
+   * Explicit cap on hidden reasoning tokens. Lowering this is the correct repair for a
+   * model whose answer is starved by reasoning: raising the completion allowance spends
+   * more money on the same failure. Undefined = provider default.
+   */
+  reasoning_max_tokens?: number;
 }
 
 /** Pinned roster. Changing an id, price or max-token bound starts a NEW cohort. */
@@ -50,9 +56,12 @@ export const AI_ROSTER: readonly AiModel[] = [
     prompt_micro_per_1k: 51,
     completion_micro_per_1k: 480,
     context_tokens: 1_048_576,
-    // Reasoning-capable: 1,200 was consumed by internal reasoning before any JSON,
-    // so the first production round returned empty content. Raised, still bounded.
+    // Reasoning-capable: 1,200 was consumed by internal reasoning before any JSON, so
+    // the first production round returned empty content. The bound is unchanged at
+    // 4,000; the repair is an explicit reasoning cap, since 4,000 tokens of hidden
+    // reasoning also ended at finish_reason=length with no visible answer.
     max_completion_tokens: 4000,
+    reasoning_max_tokens: 768,
     structured_outputs: true,
     reasoning_effort: "low",
     reasoning: false,
@@ -209,7 +218,12 @@ export async function reserveBudget(
   db: D1Database,
   now: number,
   costMicro: number,
+  options: { serialize?: boolean } = {},
 ): Promise<{ ok: boolean; reason?: string; reserved_micro: number }> {
+  // `serialize: false` is used by the cross-isolate regression test to prove that the
+  // conditional UPDATE in D1 is sufficient on its own: two isolates do not share this
+  // promise chain, so the database guard must hold without it.
+  const gate = options.serialize === false ? <T>(fn: () => Promise<T>) => fn() : withBudgetLock;
   const { day, total } = budgetBuckets(now);
   for (const bucket of [day, total]) {
     await db
@@ -222,46 +236,45 @@ export async function reserveBudget(
   if (now >= AI_AUTHORIZATION_EXPIRES_UTC) {
     return { ok: false, reason: "authorization_expired", reserved_micro: 0 };
   }
-  return withBudgetLock(async () => {
-    // Success is verified by re-reading the bucket inside the lock. A driver `changes`
-    // count is not a reliable success signal here, and a snapshot restore would erase
-    // concurrent reservations made between the read and the write.
-    const dayBefore = await bucketState(db, day);
-    await db
-      .prepare(
-        `UPDATE ai_budget SET reserved_micro = reserved_micro + ?1,
-                              requests = requests + 1, updated_at = ?2
-         WHERE bucket = ?3 AND reserved_micro + spent_micro + ?1 <= ?4`,
-      )
-      .bind(costMicro, now, day, AI_DAILY_BUDGET_MICRO)
-      .run();
-    const dayAfter = await bucketState(db, day);
-    if (dayAfter.reserved !== dayBefore.reserved + costMicro) {
-      return { ok: false, reason: "daily_budget_exhausted", reserved_micro: 0 };
-    }
-
-    const totalBefore = await bucketState(db, total);
-    await db
-      .prepare(
-        `UPDATE ai_budget SET reserved_micro = reserved_micro + ?1,
-                              requests = requests + 1, updated_at = ?2
-         WHERE bucket = ?3 AND reserved_micro + spent_micro + ?1 <= ?4`,
-      )
-      .bind(costMicro, now, total, AI_CUMULATIVE_BUDGET_MICRO)
-      .run();
-    const totalAfter = await bucketState(db, total);
-    if (totalAfter.reserved !== totalBefore.reserved + costMicro) {
-      await db
+  return gate(async () => {
+    // One atomic transaction over both buckets. `RETURNING` reports whether *this*
+    // statement applied, which is the only reliable success signal: a read-after-write
+    // check is wrong under concurrency (another isolate can move the bucket between the
+    // two reads, so a granted reservation reports failure and is never released).
+    const apply = (bucket: string, limit: number) =>
+      db
+        .prepare(
+          `UPDATE ai_budget SET reserved_micro = reserved_micro + ?1,
+                                requests = requests + 1, updated_at = ?2
+             WHERE bucket = ?3 AND reserved_micro + spent_micro + ?1 <= ?4
+             RETURNING reserved_micro`,
+        )
+        .bind(costMicro, now, bucket, limit);
+    const [dayRes, totalRes] = (await db.batch([
+      apply(day, AI_DAILY_BUDGET_MICRO),
+      apply(total, AI_CUMULATIVE_BUDGET_MICRO),
+    ])) as { results?: unknown[] }[];
+    const dayOk = (dayRes?.results ?? []).length > 0;
+    const totalOk = (totalRes?.results ?? []).length > 0;
+    if (dayOk && totalOk) return { ok: true, reserved_micro: costMicro };
+    // A partially applied pair must be rolled back on the side that did apply, and only
+    // on that side: the increment is our own, so the decrement is exact.
+    const undo = async (bucket: string) =>
+      db
         .prepare(
           `UPDATE ai_budget SET reserved_micro = max(0, reserved_micro - ?1),
                                 requests = max(0, requests - 1), updated_at = ?2
-           WHERE bucket = ?3`,
+             WHERE bucket = ?3`,
         )
-        .bind(costMicro, now, day)
+        .bind(costMicro, now, bucket)
         .run();
-      return { ok: false, reason: "cumulative_budget_exhausted", reserved_micro: 0 };
-    }
-    return { ok: true, reserved_micro: costMicro };
+    if (dayOk) await undo(day);
+    if (totalOk) await undo(total);
+    return {
+      ok: false,
+      reason: dayOk ? "cumulative_budget_exhausted" : "daily_budget_exhausted",
+      reserved_micro: 0,
+    };
   });
 }
 
@@ -724,6 +737,7 @@ export async function runAiCompetitionRound(
       user: userPrompt,
       maxTokens: model.max_completion_tokens,
       reasoningEffort: model.reasoning_effort,
+      reasoningMaxTokens: model.reasoning_max_tokens,
       timeoutMs,
       fetchImpl: deps.fetchImpl,
     });
@@ -743,8 +757,8 @@ export async function runAiCompetitionRound(
         `INSERT OR REPLACE INTO ai_inference
            (round_id, model_id, provider, returned_model, dispatched_at, responded_at, latency_ms,
             http_status, prompt_tokens, completion_tokens, cost_micro, reserved_micro, status, detail,
-            provider_request_id)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)`,
+            provider_request_id, finish_reason, reasoning_tokens, provider_meta)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)`,
       )
       .bind(
         roundId,

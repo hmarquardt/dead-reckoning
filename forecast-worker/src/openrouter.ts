@@ -18,6 +18,8 @@ export const APP_TITLE = "Dead Reckoning Proof of Signal";
 export interface OpenRouterUsage {
   prompt_tokens: number | null;
   completion_tokens: number | null;
+  /** Hidden reasoning spend, when the provider reports it separately. */
+  reasoning_tokens: number | null;
 }
 
 export interface OpenRouterReply {
@@ -30,6 +32,8 @@ export interface OpenRouterReply {
   provider: string | null;
   /** Provider-side request id, so a charge can be matched to a request. */
   requestId: string | null;
+  /** \`stop\` = the model finished; \`length\` = the token bound starved the answer. */
+  finishReason: string | null;
   error?: string;
 }
 
@@ -42,6 +46,9 @@ export interface OpenRouterRequest {
   /** Ask reasoning-capable providers for a low reasoning effort, so the visible
    *  JSON answer is not starved by hidden reasoning tokens. */
   reasoningEffort?: "low" | "medium" | "high";
+  /** Explicit reasoning budget: shrink unnecessary reasoning instead of growing the
+   *  completion allowance, which is what actually starves the visible answer. */
+  reasoningMaxTokens?: number;
   temperature?: number;
   timeoutMs?: number;
   fetchImpl?: FetchLike;
@@ -81,7 +88,14 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
         ],
         max_tokens: req.maxTokens,
         temperature: req.temperature ?? 0,
-        ...(req.reasoningEffort ? { reasoning: { effort: req.reasoningEffort } } : {}),
+        ...(req.reasoningEffort
+          ? {
+              reasoning: {
+                effort: req.reasoningEffort,
+                ...(req.reasoningMaxTokens ? { max_tokens: req.reasoningMaxTokens } : {}),
+              },
+            }
+          : {}),
         // Deterministic, tool-free, retrieval-free inference only.
         tools: undefined,
         plugins: undefined,
@@ -96,10 +110,11 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
         status: res.status,
         latencyMs,
         content: null,
-        usage: { prompt_tokens: null, completion_tokens: null },
+        usage: { prompt_tokens: null, completion_tokens: null, reasoning_tokens: null },
         returnedModel: null,
         provider: null,
         requestId: null,
+        finishReason: null,
         // Keep the body short and never echo credentials.
         error: text.slice(0, 200),
       };
@@ -113,10 +128,11 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
         status: res.status,
         latencyMs,
         content: null,
-        usage: { prompt_tokens: null, completion_tokens: null },
+        usage: { prompt_tokens: null, completion_tokens: null, reasoning_tokens: null },
         returnedModel: null,
         provider: null,
         requestId: null,
+        finishReason: null,
         error: "unparseable_response",
       };
     }
@@ -125,6 +141,10 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
     const content =
       typeof message.content === "string" ? message.content : null;
     const usage = (parsed.usage as Record<string, unknown> | undefined) ?? {};
+    const details =
+      (usage.completion_tokens_details as Record<string, unknown> | undefined) ?? {};
+    const finishReason =
+      typeof choice?.finish_reason === "string" ? choice.finish_reason : null;
     return {
       ok: true,
       status: res.status,
@@ -133,10 +153,12 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
       usage: {
         prompt_tokens: asInt(usage.prompt_tokens),
         completion_tokens: asInt(usage.completion_tokens),
+        reasoning_tokens: asInt(details.reasoning_tokens ?? usage.native_tokens_reasoning),
       },
       returnedModel: typeof parsed.model === "string" ? parsed.model : null,
       provider: typeof parsed.provider === "string" ? parsed.provider : null,
       requestId: typeof parsed.id === "string" ? parsed.id : null,
+      finishReason,
     };
   } catch (err) {
     const aborted = err instanceof Error && err.name === "AbortError";
@@ -145,10 +167,11 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
       status: 0,
       latencyMs: Date.now() - started,
       content: null,
-      usage: { prompt_tokens: null, completion_tokens: null },
+      usage: { prompt_tokens: null, completion_tokens: null, reasoning_tokens: null },
       returnedModel: null,
       provider: null,
       requestId: null,
+      finishReason: null,
       error: aborted ? "timeout" : "transport_error",
     };
   } finally {

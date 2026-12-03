@@ -43,6 +43,7 @@ const SCHEMA = [
   "0005_alert_delivery.sql",
   "0006_ai_competition.sql",
   "0007_ai_integrity.sql",
+  "0008_transaction_coverage.sql",
 ].map((f) => join(HERE, "..", "migrations", f));
 
 /** 2026-12-03T04:00:00Z — inside the authorization window, on an AI round hour. */

@@ -3,6 +3,7 @@
  * Provenance: strictly `independently_sourced_evidence` (zero CoinGecko dependency).
  */
 
+import type { RpcClient } from "./rpc.ts";
 import { createRpcClient, methodCreditWeight } from "./rpc.ts";
 
 export const PUMPSWAP_PROGRAM_ID = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA";
@@ -209,6 +210,12 @@ export interface IndependentTickOptions {
   endpointCooldownSeconds: number;
   maxPoolsTracked: number;
   fetchImpl: FetchLike;
+  /**
+   * Shared RPC client. When supplied, the caller has already applied the tick's call
+   * and credit caps; the lanes then share one budget instead of each opening its own
+   * (which would silently exceed the published per-tick ceiling).
+   */
+  client?: RpcClient;
 }
 
 export interface IndependentTickResult {
@@ -234,7 +241,7 @@ export async function runIndependentPumpSwapTick(
   opts: IndependentTickOptions,
 ): Promise<IndependentTickResult> {
   const { db, slot, now, maxRpcCalls, maxPoolsTracked, fetchImpl } = opts;
-  const client = await createRpcClient({
+  const client = opts.client ?? (await createRpcClient({
     db,
     urls: opts.rpcUrls,
     now,
@@ -246,7 +253,7 @@ export async function runIndependentPumpSwapTick(
     allowPublicHosts: opts.allowPublicHosts,
     cooldownSeconds: opts.endpointCooldownSeconds,
     fetchImpl,
-  });
+  }));
   const rpc = client.call;
 
   let discoveryError: string | null = null;
