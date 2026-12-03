@@ -116,3 +116,29 @@ small reserved slice (2 calls/credits). That slice proves roughly one quiet wind
 
 That deferral is a deliberate trade: a pending challenge is honest, a prematurely censored one wastes
 paid evidence, and the deadline bounds how long any challenge can stay open.
+
+---
+
+## 4. AI reliability, verified in parallel
+
+**Scheduled rounds.** The fresh-clock repair (Phase 5.1) is untouched and still in force: the evidence
+cutoff is read from a fresh clock after collection has persisted its receipts, and the packet pins to
+`max(slot) WHERE received <= cutoff`. Schedule unchanged: six rounds/day at 00/04/08/12/16/20 UTC.
+
+**DeepSeek diagnosis, from its own metadata instead of guesswork.** `ai_inference` now stores the
+provider's `finish_reason`, the hidden `reasoning_tokens` and a `provider_meta` blob (finish reason,
+reasoning spend, provider, returned model, both token bounds, effort). The previous round's failure
+was invisible because none of that was recorded. The repair is a **reduction**: DeepSeek keeps its
+4,000-token completion bound and gains an explicit `reasoning: {effort: low, max_tokens: 768}` cap.
+Raising the completion allowance was rejected — the earlier 1,200 → 4,000 increase produced exactly
+the same empty answer, which is the signature of reasoning consuming the whole budget, not of an
+allowance that is too small. No model was substituted.
+
+**Cross-isolate budget protection.** The in-isolate promise chain was never sufficient on its own, and
+the previous verification method was not safe: a read-after-write comparison cannot distinguish *our*
+increment from a concurrent one, so under true concurrency a granted reservation reported failure.
+Measured on the previous code: 12 concurrent reservations of $0.10 left the day bucket at $1.00 / 10
+requests but the total bucket at $1.30 / 13, and only 9 callers believed they had succeeded. Both
+buckets are now reserved in **one atomic transaction** using `RETURNING`, and a partially applied pair
+is undone on exactly the side that applied. The regression test drives 12 reservations with the
+in-isolate lock bypassed and asserts 10 grants with both buckets byte-identical afterwards.

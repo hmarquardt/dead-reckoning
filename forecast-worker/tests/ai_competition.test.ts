@@ -702,7 +702,8 @@ test("a starved answer is recorded with its finish reason and reasoning spend", 
   // The reasoning cap is *lowered* rather than the completion allowance raised.
   const deepseek = calls.find((c) => c.model === "deepseek/deepseek-v4.1-flash");
   const reasoning = (deepseek?.body.reasoning ?? {}) as Record<string, unknown>;
-  assert.equal(reasoning.effort, "low");
+  // A hard reasoning cap only: the provider rejects effort and max_tokens together.
   assert.equal(reasoning.max_tokens, 768);
+  assert.equal(reasoning.effort, undefined);
   assert.equal(deepseek?.body.max_tokens, 4000);
 });

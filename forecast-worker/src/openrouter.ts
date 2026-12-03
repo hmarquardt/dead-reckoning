@@ -88,14 +88,14 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
         ],
         max_tokens: req.maxTokens,
         temperature: req.temperature ?? 0,
-        ...(req.reasoningEffort
-          ? {
-              reasoning: {
-                effort: req.reasoningEffort,
-                ...(req.reasoningMaxTokens ? { max_tokens: req.reasoningMaxTokens } : {}),
-              },
-            }
-          : {}),
+        // The provider rejects a request that sets BOTH reasoning.effort and
+        // reasoning.max_tokens ("Only one of ... can be specified"), so a hard cap wins:
+        // it is the bound that actually stops reasoning from starving the answer.
+        ...(req.reasoningMaxTokens
+          ? { reasoning: { max_tokens: req.reasoningMaxTokens } }
+          : req.reasoningEffort
+            ? { reasoning: { effort: req.reasoningEffort } }
+            : {}),
         // Deterministic, tool-free, retrieval-free inference only.
         tools: undefined,
         plugins: undefined,

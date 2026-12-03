@@ -59,6 +59,25 @@ All three chain-native targets are defined strictly over `independently_sourced_
 
 Resolution enforces full coverage (`4 * H` 15-minute slots) before recording `resolved_negative`; incomplete coverage without an observed positive trigger resolves strictly as `censored_incomplete_coverage` (`outcome = None`).
 
+### Transaction-coverage protocol (`txcov/v1`, Phase 5.2)
+
+For `swap_activity_persists`, a *positive* answer still comes from a single qualifying witness, but a
+*negative* answer now requires a demonstrated complete transaction sweep:
+
+| Element | Rule |
+| --- | --- |
+| Interval | The exact challenge window `[origin_utc, origin_utc + 3600]`, finalized; sweeping starts at `window_end + 300 s` |
+| Sweep | `getSignaturesForAddress` on the pool account, newest→oldest, 1,000 per page, durable `before` cursor, ≤3 pages/tick |
+| Completeness | The cursor provably crossed `window_start`, **every** in-window signature was fetched and classified, and no gap was recorded |
+| Never proof | A short or empty page from an account with no observed history (a misconfigured address is indistinguishable from a quiet one) |
+| Evidence | `indep_coverage_windows` (boundary, cursor, counters, gaps, `evidence_digest`); `indep_coverage_signatures` (one classification per signature, reused across overlapping windows) |
+| Decision | `resolved_negative` + `coverage_protocol='txcov/v1'` only for `status='complete'`; otherwise `censored_incomplete_coverage` with the reason (`partial`, `failed`, `unsupported_version`) |
+| Deferral | A challenge whose sweep is `partial` is held open until `window_end + 7200 s`, then censored explicitly |
+| Cost | Collection and coverage share one per-tick RPC budget: 10 calls for collection, 2 reserved for coverage, out of the unchanged published cap |
+
+Retrospective recovery is not used: a censored challenge is final and never re-enters the cohort.
+
+
 ## Empirical Mainnet Pilot Results (2026-12-01)
 
 - **Endpoint:** `https://api.mainnet-beta.solana.com` (`solana-core 4.4.2`), typical latency `180–700 ms` per JSON-RPC call.

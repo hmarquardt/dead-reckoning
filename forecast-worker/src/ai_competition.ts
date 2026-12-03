@@ -63,7 +63,6 @@ export const AI_ROSTER: readonly AiModel[] = [
     max_completion_tokens: 4000,
     reasoning_max_tokens: 768,
     structured_outputs: true,
-    reasoning_effort: "low",
     reasoning: false,
   },
   {

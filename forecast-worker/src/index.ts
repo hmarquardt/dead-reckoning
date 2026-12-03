@@ -444,13 +444,18 @@ export async function runForecastTick(
     // the published per-tick call and credit ceilings cover both lanes. Coverage can
     // only spend what collection left behind; it can never widen the ceiling.
     let tickClient: RpcClient | null = null;
+    let coverageClient: RpcClient | null = null;
     try {
+      // Two clients with non-overlapping caps instead of one shared client: the
+      // collection lane can stop mid-phase (its final snapshot steps issue more than one
+      // call), so a shared cap cannot guarantee the coverage slice. Caps sum to the
+      // published per-tick limit, which is therefore unchanged.
       tickClient = await createRpcClient({
         db: env.FORECAST_DB,
         urls: rpcUrls,
         now,
-        maxCallsPerTick: maxRpc,
-        creditsPerTick: rpcCreditsPerTick,
+        maxCallsPerTick: Math.max(1, maxRpc - coverageReserve),
+        creditsPerTick: Math.max(1, rpcCreditsPerTick - coverageReserve * 2),
         dailyCredits,
         monthlyCredits,
         maxCallsPerSecond,
@@ -458,8 +463,25 @@ export async function runForecastTick(
         cooldownSeconds,
         fetchImpl,
       });
+      coverageClient =
+        coverageReserve > 0
+          ? await createRpcClient({
+              db: env.FORECAST_DB,
+              urls: rpcUrls,
+              now,
+              maxCallsPerTick: coverageReserve,
+              creditsPerTick: coverageReserve * 2,
+              dailyCredits,
+              monthlyCredits,
+              maxCallsPerSecond,
+              allowPublicHosts: flag(env.DR_ALLOW_PUBLIC_RPC_FALLBACK, false),
+              cooldownSeconds,
+              fetchImpl,
+            })
+          : null;
     } catch (err) {
       tickClient = null;
+      coverageClient = null;
       observationError = err instanceof Error ? err.message : String(err);
     }
 
@@ -493,11 +515,11 @@ export async function runForecastTick(
     // Transaction coverage runs after collection and before resolution, so a window
     // that closes this tick can settle in the same tick. Credits spent here come out
     // of the tick budget collection did not use.
-    if (tickClient) {
+    if (coverageClient) {
       try {
         coverage = await runTransactionCoverage({
           db: env.FORECAST_DB,
-          client: tickClient,
+          client: coverageClient,
           now: nowFn(),
           receiptClock: nowFn,
           maxWindows: intEnv(env.DR_COVERAGE_MAX_WINDOWS, 3, 0, 10),
