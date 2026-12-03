@@ -32,6 +32,10 @@ export const COVERAGE_METHOD = "getSignaturesForAddress+getTransaction";
 /** Provider maximum page size for getSignaturesForAddress. */
 export const COVERAGE_PAGE_LIMIT = 1000;
 export const COVERAGE_MAX_PAGES_PER_WINDOW = 3;
+/** A window is only final once the provider can no longer add finalized entries. */
+export const COVERAGE_FINALITY_MARGIN = 300;
+/** How long an in-progress sweep may hold a challenge open before it is censored. */
+export const COVERAGE_DEFER_SECONDS = 7_200;
 
 export interface CoverageTarget {
   pool: string;
@@ -93,13 +97,15 @@ export async function planCoverageWindows(
         WHERE r.challenge_id IS NULL
           AND c.target = 'swap_activity_persists'
           AND f.feature_version = ?2
-          AND c.origin_utc + c.horizon_hours * 3600 + 1200 <= ?3
+          -- Sweeping starts a short finality margin after the window closes, which
+          -- gives the lane several ticks of lead time before the challenge matures.
+          AND c.origin_utc + c.horizon_hours * 3600 + ?5 <= ?3
           AND (w.status IS NULL OR w.status IN ('partial', 'failed'))
         GROUP BY c.subject_id, c.origin_utc, c.horizon_hours
         ORDER BY due_at ASC, c.subject_id ASC
         LIMIT ?4`,
     )
-    .bind(COVERAGE_PROTOCOL, featureVersion, now, limit)
+    .bind(COVERAGE_PROTOCOL, featureVersion, now, limit, COVERAGE_FINALITY_MARGIN)
     .all<CoverageTarget>();
   return res.results ?? [];
 }
@@ -160,6 +166,7 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
       status: existing?.status ?? "partial",
       cursor_before: existing?.cursor_before ?? null,
       pages: Number(existing?.pages ?? 0),
+      signatures_seen: 0,
       signatures_in_window: Number(existing?.signatures_in_window ?? 0),
       txs_fetched: Number(existing?.txs_fetched ?? 0),
       swaps_found: Number(existing?.swaps_found ?? 0),
@@ -217,6 +224,7 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
         const slot = Number(entry.slot);
         stats.signatures_seen += 1;
         seenThisWindow += 1;
+        state.signatures_seen += 1;
         if (blockTime !== null) lastBlockTime = blockTime;
         // Without a block time a signature cannot be placed inside a finalized interval,
         // so the window can never be declared complete on this evidence.
@@ -378,7 +386,7 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
       .bind(
         target.pool, target.window_start, target.window_end, COVERAGE_PROTOCOL, COVERAGE_METHOD,
         state.status, state.cursor_before, state.pages,
-        stats.signatures_seen, state.signatures_in_window, state.txs_fetched, state.swaps_found,
+        state.signatures_seen, state.signatures_in_window, state.txs_fetched, state.swaps_found,
         state.gaps, lastError.slice(0, 200), digest, existing?.opened_at ?? now,
         state.status === "complete" ? now : null,
       )

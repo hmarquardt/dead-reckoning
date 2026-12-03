@@ -652,3 +652,57 @@ test("concurrent reservations cannot exceed the cap; timeouts are charged conser
     adapter.close();
   }
 });
+
+test("a starved answer is recorded with its finish reason and reasoning spend", async () => {
+  const { db, adapter } = makeDb();
+  seed(adapter);
+  const calls: { model: string; body: Record<string, unknown> }[] = [];
+  const starved = async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    calls.push({ model: String(body.model), body });
+    return new Response(
+      JSON.stringify({
+        id: `req-${String(body.model)}`,
+        model: body.model,
+        provider: "test-provider",
+        choices: [{ message: { content: "" }, finish_reason: "length" }],
+        usage: {
+          prompt_tokens: 900,
+          completion_tokens: 4000,
+          completion_tokens_details: { reasoning_tokens: 3_995 },
+        },
+      }),
+      { status: 200 },
+    );
+  };
+  const env = aiEnv({ DR_AI_MAX_CASES: "2" });
+  env.FORECAST_DB = adapter as unknown as D1Database;
+  const res = await runAiCompetitionRound(db as unknown as D1Database, env, SLOT, NOW, {
+    fetchImpl: starved as never,
+    nowFn: () => NOW,
+  });
+  // Every model was dispatched and every answer was starved: the round is recorded as
+  // failed, which is exactly what must not be hidden.
+  assert.equal(res.reason, "all_models_failed");
+  assert.equal(res.models_failed, AI_ROSTER.length);
+  const rows = await db
+    .prepare(
+      "SELECT model_id, status, finish_reason, reasoning_tokens, provider_meta FROM ai_inference ORDER BY model_id",
+    )
+    .all<{ model_id: string; status: string; finish_reason: string; reasoning_tokens: number;
+      provider_meta: string }>();
+  assert.equal(rows.results.length, AI_ROSTER.length);
+  for (const row of rows.results) {
+    assert.equal(row.status, "invalid_output");
+    assert.equal(row.finish_reason, "length");
+    assert.equal(Number(row.reasoning_tokens), 3_995);
+    const meta = JSON.parse(row.provider_meta) as Record<string, unknown>;
+    assert.equal(meta.finish_reason, "length");
+  }
+  // The reasoning cap is *lowered* rather than the completion allowance raised.
+  const deepseek = calls.find((c) => c.model === "deepseek/deepseek-v4.1-flash");
+  const reasoning = (deepseek?.body.reasoning ?? {}) as Record<string, unknown>;
+  assert.equal(reasoning.effort, "low");
+  assert.equal(reasoning.max_tokens, 768);
+  assert.equal(deepseek?.body.max_tokens, 4000);
+});

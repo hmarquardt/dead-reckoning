@@ -270,10 +270,16 @@ export async function runIndependentPumpSwapTick(
   );
   const discoverySkippedBackpressure = existingSet.size > 0 && discoveryCreditCap < 3;
   const snapshotReserve = existingSet.size > 0 ? snapshotCreditWeight : 0;
+  // The injected client is shared with the coverage lane, so collection also respects
+  // its own call share: otherwise it would consume the whole tick budget and leave
+  // nothing for the reserved coverage slice.
+  const withinCallShare = (): boolean => client.stats().calls < maxRpcCalls;
   const canSpend = (weight: number): boolean =>
-    client.remainingCredits() >= weight + snapshotReserve;
+    withinCallShare() && client.remainingCredits() >= weight + snapshotReserve;
   const canSpendTracked = (): boolean =>
-    client.remainingCredits() >= (methodCreditWeight("getMultipleAccounts") * 2 + methodCreditWeight("getBlockTime"));
+    withinCallShare() &&
+    client.remainingCredits() >=
+      methodCreditWeight("getMultipleAccounts") * 2 + methodCreditWeight("getBlockTime");
 
   const activity = new Map<
     string,

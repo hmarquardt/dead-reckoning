@@ -450,6 +450,11 @@ export async function resolveMaturedIndependentChallenges(
           `${coverage.signatures_in_window} signatures examined, ` +
           `${coverage.txs_fetched} transactions classified, ` +
           `${coverage.swaps_found} qualifying swaps (txcov/v1, digest ${coverage.evidence_digest}).`;
+      } else if (coverage && coverage.status === "partial" && now <= end + 7_200) {
+        // A sweep is in progress for this window. Censoring now would throw away paid
+        // evidence that is a tick or two from completing, so the challenge stays pending
+        // until either the sweep closes the window or the deferral deadline passes.
+        continue;
       } else if (coverage) {
         explanation = `Transaction coverage ${coverage.status}` +
           (coverage.last_error ? ` (${coverage.last_error})` : "") +

@@ -776,6 +776,17 @@ export async function runAiCompetitionRound(
         status,
         parsed.valid ? "" : String(parsed.reason ?? "").slice(0, 200),
         reply.requestId,
+        reply.finishReason,
+        reply.usage.reasoning_tokens,
+        JSON.stringify({
+          finish_reason: reply.finishReason,
+          reasoning_tokens: reply.usage.reasoning_tokens,
+          provider: reply.provider,
+          returned_model: reply.returnedModel,
+          max_completion_tokens: model.max_completion_tokens,
+          reasoning_max_tokens: model.reasoning_max_tokens ?? null,
+          reasoning_effort: model.reasoning_effort ?? null,
+        }),
       )
       .run();
     outcomes.push({

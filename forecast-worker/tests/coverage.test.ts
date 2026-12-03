@@ -144,11 +144,15 @@ function signature(page: string, blockTime: number, slot: number) {
   return { signature: page, blockTime, slot, err: null };
 }
 
-test("coverage is planned only for matured, unresolved swap challenges", async () => {
+test("coverage is planned for final windows of unresolved swap challenges", async () => {
   const { db } = createTestD1(SCHEMA);
   await seed(db, "pool-a", "ch-a");
-  const immature = await planCoverageWindows(db, NOW - 2_000, 10, FEATURE_VERSION);
-  assert.equal(immature.length, 0);
+  // Not scheduled while the window is still open, nor during the finality margin.
+  const open = await planCoverageWindows(db, END - 500, 10, FEATURE_VERSION);
+  assert.equal(open.length, 0);
+  const margin = await planCoverageWindows(db, END + 120, 10, FEATURE_VERSION);
+  assert.equal(margin.length, 0);
+  // Scheduled once final, which is ~15 minutes before the challenge matures.
   const planned = await planCoverageWindows(db, NOW, 10, FEATURE_VERSION);
   assert.equal(planned.length, 1);
   assert.equal(planned[0].pool, "pool-a");
@@ -211,7 +215,16 @@ test("an empty response with no observed history never proves a swap-free window
   assert.notEqual(row?.status, "complete");
   assert.equal(row?.last_error, "no_signature_history_observed");
 
+  // A sweep is still notionally in progress, so the challenge is held open rather than
+  // censored on the spot.
   await resolveMaturedIndependentChallenges(db, NOW);
+  const held = await db
+    .prepare("SELECT status FROM forecast_resolutions WHERE challenge_id = 'ch-quiet'")
+    .first<{ status: string }>();
+  assert.equal(held, null);
+
+  // Once the deferral deadline passes, censoring is recorded explicitly.
+  await resolveMaturedIndependentChallenges(db, END + 9_000);
   const res2 = await db
     .prepare(
       "SELECT status, outcome, coverage_protocol FROM forecast_resolutions WHERE challenge_id = 'ch-quiet'",
