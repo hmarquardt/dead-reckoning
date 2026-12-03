@@ -40,6 +40,7 @@ import {
   AI_ROSTER_VERSION,
   type BudgetState,
   readBudget,
+  reconcileAiAccounting,
   runAiCompetitionRound,
 } from "./ai_competition.ts";
 import {
@@ -577,7 +578,8 @@ export async function handleForecastFetch(
 
   const url = new URL(request.url);
   const isAiRoundPost = url.pathname === "/ai/round" && request.method === "POST";
-  if (request.method !== "GET" && !isAiRoundPost) {
+  const isReconcilePost = url.pathname === "/ai/reconcile" && request.method === "POST";
+  if (request.method !== "GET" && !isAiRoundPost && !isReconcilePost) {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
       status: 405,
       headers,
@@ -597,7 +599,8 @@ export async function handleForecastFetch(
   if (
     url.pathname !== "/health" &&
     url.pathname !== "/diagnostics" &&
-    url.pathname !== "/ai/round"
+    url.pathname !== "/ai/round" &&
+    url.pathname !== "/ai/reconcile"
   ) {
     return new Response(JSON.stringify({ error: "not_found" }), {
       status: 404,
@@ -606,6 +609,19 @@ export async function handleForecastFetch(
   }
 
   const now = nowFn();
+
+  if (url.pathname === "/ai/reconcile") {
+    // Dry run on GET, apply on POST. Idempotent: re-running changes nothing.
+    const report = await reconcileAiAccounting(env.FORECAST_DB, now, {
+      apply: request.method === "POST",
+      // Explicit bucket selection for a historical repair (default: the bucket holding money).
+      dayKey: url.searchParams.get("day_key") ?? undefined,
+    });
+    return new Response(
+      JSON.stringify({ at: utcIso(now), event: "ai_reconcile", report }, null, 2),
+      { status: 200, headers },
+    );
+  }
 
   if (url.pathname === "/ai/round") {
     // Operator-triggered round for verification and recovery. It still obeys the
@@ -621,6 +637,8 @@ export async function handleForecastFetch(
     const result = await runAiCompetitionRound(env.FORECAST_DB, env, slotNow, now, {
       nowFn,
       force: true,
+      // Operator-triggered rounds are operational pilots, never scheduled cohort members.
+      pilot: true,
     });
     if (result.ran && flag(env.DR_ATTEST_DEVNET, true)) {
       // Commit -> attest immediately, so the receipt exists before the origin and

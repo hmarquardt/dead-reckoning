@@ -170,6 +170,38 @@ export async function readBudget(db: D1Database, now: number): Promise<BudgetSta
 }
 
 /**
+ * In-isolate serialization for budget mutations.
+ *
+ * D1 has no cross-isolate transaction, so the ledger is protected in two layers:
+ *   1. this lock, which makes each reservation and rollback atomic *within* an isolate
+ *      (the realistic retry / duplicate-dispatch case), and
+ *   2. `reconcileAiAccounting`, which repairs any cross-isolate skew idempotently.
+ * Success is detected by re-reading the bucket inside the lock rather than trusting a
+ * driver `changes` count, which is not a reliable success signal here.
+ */
+let budgetLock: Promise<unknown> = Promise.resolve();
+
+function withBudgetLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = budgetLock.then(fn, fn);
+  budgetLock = run.catch(() => undefined);
+  return run;
+}
+
+async function bucketState(
+  db: D1Database,
+  bucket: string,
+): Promise<{ reserved: number; requests: number }> {
+  const row = await db
+    .prepare("SELECT reserved_micro, requests FROM ai_budget WHERE bucket = ?1")
+    .bind(bucket)
+    .first<{ reserved_micro: number; requests: number }>();
+  return {
+    reserved: Number(row?.reserved_micro ?? 0),
+    requests: Number(row?.requests ?? 0),
+  };
+}
+
+/**
  * Atomically reserve worst-case cost in both buckets. If either bucket cannot
  * absorb it, nothing is charged and the caller records an explicit abstention.
  */
@@ -190,36 +222,47 @@ export async function reserveBudget(
   if (now >= AI_AUTHORIZATION_EXPIRES_UTC) {
     return { ok: false, reason: "authorization_expired", reserved_micro: 0 };
   }
-  const dayRes = await db
-    .prepare(
-      `UPDATE ai_budget SET reserved_micro = reserved_micro + ?1, requests = requests + 1, updated_at = ?2
-       WHERE bucket = ?3 AND reserved_micro + spent_micro + ?1 <= ?4`,
-    )
-    .bind(costMicro, now, day, AI_DAILY_BUDGET_MICRO)
-    .run();
-  if (dayRes.meta?.changes !== 1) {
-    return { ok: false, reason: "daily_budget_exhausted", reserved_micro: 0 };
-  }
-  const totalRes = await db
-    .prepare(
-      `UPDATE ai_budget SET reserved_micro = reserved_micro + ?1,
-                            requests = requests + 1, updated_at = ?2
-       WHERE bucket = ?3 AND reserved_micro + spent_micro + ?1 <= ?4`,
-    )
-    .bind(costMicro, now, total, AI_CUMULATIVE_BUDGET_MICRO)
-    .run();
-  if (totalRes.meta?.changes !== 1) {
+  return withBudgetLock(async () => {
+    // Success is verified by re-reading the bucket inside the lock. A driver `changes`
+    // count is not a reliable success signal here, and a snapshot restore would erase
+    // concurrent reservations made between the read and the write.
+    const dayBefore = await bucketState(db, day);
     await db
       .prepare(
-        `UPDATE ai_budget SET reserved_micro = max(0, reserved_micro - ?1),
-                             requests = max(0, requests - 1), updated_at = ?2
-         WHERE bucket = ?3`,
+        `UPDATE ai_budget SET reserved_micro = reserved_micro + ?1,
+                              requests = requests + 1, updated_at = ?2
+         WHERE bucket = ?3 AND reserved_micro + spent_micro + ?1 <= ?4`,
       )
-      .bind(costMicro, now, day)
+      .bind(costMicro, now, day, AI_DAILY_BUDGET_MICRO)
       .run();
-    return { ok: false, reason: "cumulative_budget_exhausted", reserved_micro: 0 };
-  }
-  return { ok: true, reserved_micro: costMicro };
+    const dayAfter = await bucketState(db, day);
+    if (dayAfter.reserved !== dayBefore.reserved + costMicro) {
+      return { ok: false, reason: "daily_budget_exhausted", reserved_micro: 0 };
+    }
+
+    const totalBefore = await bucketState(db, total);
+    await db
+      .prepare(
+        `UPDATE ai_budget SET reserved_micro = reserved_micro + ?1,
+                              requests = requests + 1, updated_at = ?2
+         WHERE bucket = ?3 AND reserved_micro + spent_micro + ?1 <= ?4`,
+      )
+      .bind(costMicro, now, total, AI_CUMULATIVE_BUDGET_MICRO)
+      .run();
+    const totalAfter = await bucketState(db, total);
+    if (totalAfter.reserved !== totalBefore.reserved + costMicro) {
+      await db
+        .prepare(
+          `UPDATE ai_budget SET reserved_micro = max(0, reserved_micro - ?1),
+                                requests = max(0, requests - 1), updated_at = ?2
+           WHERE bucket = ?3`,
+        )
+        .bind(costMicro, now, day)
+        .run();
+      return { ok: false, reason: "cumulative_budget_exhausted", reserved_micro: 0 };
+    }
+    return { ok: true, reserved_micro: costMicro };
+  });
 }
 
 /** Release a reservation and charge the reconciled (or worst-case) actual cost. */
@@ -231,16 +274,19 @@ export async function reconcileBudget(
 ): Promise<void> {
   const { day, total } = budgetBuckets(now);
   const charge = Math.max(actualMicro, 0);
-  for (const bucket of [day, total]) {
-    await db
-      .prepare(
-        `UPDATE ai_budget SET reserved_micro = max(0, reserved_micro - ?1),
-                             spent_micro = spent_micro + ?2, updated_at = ?3
-         WHERE bucket = ?4`,
-      )
-      .bind(reservedMicro, charge, now, bucket)
-      .run();
-  }
+  await withBudgetLock(() =>
+    db.batch(
+      [day, total].map((bucket) =>
+        db
+          .prepare(
+            `UPDATE ai_budget SET reserved_micro = max(0, reserved_micro - ?1),
+                                  spent_micro = spent_micro + ?2, updated_at = ?3
+             WHERE bucket = ?4`,
+          )
+          .bind(reservedMicro, charge, now, bucket),
+      ),
+    ),
+  );
 }
 
 /** Worst-case cost in micro-USD for one request (rounded up). */
@@ -434,6 +480,7 @@ const RESOLUTION_RULES: Record<string, string> = {
 };
 
 interface SubjectRow {
+  slot: number;
   pool: string;
   base_mint: string;
   quote_asset_class: string;
@@ -449,13 +496,17 @@ interface SubjectRow {
 /** Build the frozen packet from independently sourced evidence only. */
 export async function buildAiPacket(
   db: D1Database,
-  slot: number,
   cutoff: number,
   maxCases: number,
 ): Promise<AiPacket | null> {
+  // The packet is pinned to the newest snapshot that was *persisted* at or before the
+  // cutoff, not to the slot that scheduled this tick. In production the tick begins
+  // ~9 s before its own snapshots land, so selecting by scheduling slot excluded them
+  // and produced no_eligible_evidence for four consecutive scheduled rounds.
+  if (!Number.isFinite(cutoff) || cutoff <= 0) return null;
   const rows = await db
     .prepare(
-      `SELECT s.pool, p.base_mint, p.quote_asset_class, s.quote_vault_amount, s.quote_raw,
+      `SELECT s.slot, s.pool, p.base_mint, p.quote_asset_class, s.quote_vault_amount, s.quote_raw,
               s.quote_decimals, s.received, s.finalized_slot,
               (SELECT count(*) FROM indep_swap_witnesses w
                 WHERE w.pool = s.pool AND w.block_time > ?2 - 900 AND w.block_time <= ?2
@@ -464,23 +515,27 @@ export async function buildAiPacket(
                 WHERE w.pool = s.pool AND w.block_time > ?2 - 900 AND w.block_time <= ?2) AS unique_signers
        FROM indep_snapshots s
        JOIN indep_pools p ON p.pool = s.pool
-       WHERE s.slot = ?1 AND s.received <= ?2 AND s.chain_time BETWEEN ?2 - 1200 AND ?2
+       WHERE s.slot = (SELECT max(i.slot) FROM indep_snapshots i WHERE i.received <= ?1)
+         AND s.received <= ?1 AND s.chain_time BETWEEN ?1 - 1200 AND ?1
          AND s.quote_raw IS NOT NULL AND s.quote_vault_amount IS NOT NULL
          AND s.quote_vault_amount > 0
-       ORDER BY s.pool LIMIT ?3`,
+       ORDER BY s.pool LIMIT ?2`,
     )
-    .bind(slot, cutoff, maxCases)
+    .bind(cutoff, maxCases)
     .all<SubjectRow>();
   const subjects = rows.results ?? [];
   if (subjects.length === 0) return null;
 
   const cases: AiCase[] = [];
+  // The 1-hour reference slot is derived from the selected evidence slot, not from the
+  // scheduling tick, so a late tick cannot shift the lookback.
+  const evidenceSlot = Math.max(...subjects.map((r) => Number(r.slot ?? 0)));
   for (const s of subjects) {
     const prev = await db
       .prepare(
         "SELECT quote_vault_amount FROM indep_snapshots WHERE pool = ?1 AND slot = ?2 AND received <= ?3 AND quote_raw IS NOT NULL",
       )
-      .bind(s.pool, slot - 4 * SLOT, cutoff)
+      .bind(s.pool, evidenceSlot - 4 * SLOT, cutoff)
       .first<{ quote_vault_amount: number | null }>();
     const ratio =
       prev?.quote_vault_amount && prev.quote_vault_amount > 0
@@ -540,6 +595,8 @@ export async function runAiCompetitionRound(
     nowFn?: () => number;
     /** Operator-triggered round: bypasses the clock gate only, never a safety guard. */
     force?: boolean;
+    /** Marks the round as an operational pilot (excluded from scheduled cohorts). */
+    pilot?: boolean;
     attest?: (roundId: string) => Promise<{ verified: boolean; reason?: string }>;
   } = {},
 ): Promise<AiTickResult> {
@@ -583,11 +640,42 @@ export async function runAiCompetitionRound(
   if (existing) return { ...base, round_id: roundId, reason: "round_exists" };
 
   const maxCases = Math.max(2, Math.min(40, Number(env.DR_AI_MAX_CASES ?? "20")));
-  const cutoff = Math.ceil(now);
-  const packet = await buildAiPacket(db, slot, cutoff, maxCases);
+  // Evidence cutoff on a FRESH clock, read after the collector has persisted this
+  // tick's snapshots. `now` is the tick-start time and is retained only for the
+  // hourly schedule decision below, never for evidence selection.
+  const cutoff = Math.ceil((deps.nowFn ?? (() => now))());
+  const packet = await buildAiPacket(db, cutoff, maxCases);
   if (!packet) return { ...base, round_id: roundId, reason: "no_eligible_evidence" };
   const originUtc = packet.origin_utc;
   const deadlineUtc = originUtc - AI_COMMIT_MARGIN_SECONDS;
+  // Claim the round atomically BEFORE any inference. Two concurrent executions of the
+  // same round (a retried operator call, a retried HTTP request) previously both
+  // dispatched and both charged, while the per-request receipts were overwritten on the
+  // (round_id, model_id) primary key - charges with no surviving receipt.
+  const claim = await db
+    .prepare(
+      `INSERT OR IGNORE INTO ai_rounds
+         (round_id, created_at, cutoff_utc, origin_utc, deadline_utc, horizon_hours,
+          evidence_digest, prompt_version, model_roster, merkle_root, leaf_count, status,
+          evidence_frozen_at, pilot)
+       VALUES (?1,?2,?3,?4,?5,1,?6,?7,?8,NULL,0,'dispatching',?3,?9)`,
+    )
+    .bind(
+      roundId,
+      now,
+      cutoff,
+      originUtc,
+      deadlineUtc,
+      packet.packet_digest,
+      AI_PROMPT_VERSION,
+      JSON.stringify(AI_ROSTER.map((m) => ({ slot: m.slot, model_id: m.model_id }))),
+      deps.pilot ? 1 : 0,
+    )
+    .run();
+  if (claim.meta?.changes !== 1) {
+    return { ...base, round_id: roundId, cases: packet.cases.length, reason: "round_claimed_elsewhere" };
+  }
+
   const known = new Set(packet.cases.map((c) => c.case_id));
   const userPrompt = buildUserPrompt(packet);
   const promptTokens = Math.ceil((AI_SYSTEM_PROMPT.length + userPrompt.length) / 3.2);
@@ -654,8 +742,9 @@ export async function runAiCompetitionRound(
       .prepare(
         `INSERT OR REPLACE INTO ai_inference
            (round_id, model_id, provider, returned_model, dispatched_at, responded_at, latency_ms,
-            http_status, prompt_tokens, completion_tokens, cost_micro, reserved_micro, status, detail)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)`,
+            http_status, prompt_tokens, completion_tokens, cost_micro, reserved_micro, status, detail,
+            provider_request_id)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)`,
       )
       .bind(
         roundId,
@@ -672,6 +761,7 @@ export async function runAiCompetitionRound(
         reservation.reserved_micro,
         status,
         parsed.valid ? "" : String(parsed.reason ?? "").slice(0, 200),
+        reply.requestId,
       )
       .run();
     outcomes.push({
@@ -689,6 +779,10 @@ export async function runAiCompetitionRound(
 
   const okModels = outcomes.filter((o) => o.ok);
   if (okModels.length === 0) {
+    await db
+      .prepare("UPDATE ai_rounds SET status = 'failed_all_models' WHERE round_id = ?1 AND status = 'dispatching'")
+      .bind(roundId)
+      .run();
     return {
       ...base,
       round_id: roundId,
@@ -768,6 +862,7 @@ export async function runAiCompetitionRound(
       probabilityPpm: number | null,
       abstainReason: string | null,
       settings: Record<string, unknown>,
+      requestCostMicro: number,
     ) => {
       seq += 1;
       const nonce = randomHex(16);
@@ -809,7 +904,9 @@ export async function runAiCompetitionRound(
             abstainReason,
             cutoff,
             Number(settings.latency_ms ?? 0),
-            Number(settings.cost_micro ?? 0) / 1_000_000,
+            // Share of the request charge attributable to this one forecast, not the
+            // whole-request charge repeated on every record.
+            requestCostMicro / Math.max(1, packet.cases.length) / 1_000_000,
             digest,
             nonce,
             seq,
@@ -835,6 +932,7 @@ export async function runAiCompetitionRound(
         Number.isFinite(ppm) ? Math.round(ppm) : null,
         Number.isFinite(ppm) ? null : "baseline_unavailable",
         { packet_digest: packet.packet_digest, lane: "ai_competition_matched_baseline" },
+        0,
       );
     }
 
@@ -860,9 +958,11 @@ export async function runAiCompetitionRound(
           roster_version: AI_ROSTER_VERSION,
           packet_digest: packet.packet_digest,
           latency_ms: outcome.latency,
-          cost_micro: outcome.cost,
+          request_cost_micro: outcome.cost,
+          cost_share_micro: Math.round(outcome.cost / Math.max(1, packet.cases.length)),
           status: outcome.status,
         },
+        outcome.cost,
       );
     }
   }
@@ -882,23 +982,10 @@ export async function runAiCompetitionRound(
   stmts.push(
     db
       .prepare(
-        `INSERT OR IGNORE INTO ai_rounds
-           (round_id, created_at, cutoff_utc, origin_utc, deadline_utc, horizon_hours,
-            evidence_digest, prompt_version, model_roster, merkle_root, leaf_count, status)
-         VALUES (?1,?2,?3,?4,?5,1,?6,?7,?8,?9,?10,'committed')`,
+        `UPDATE ai_rounds SET merkle_root = ?1, leaf_count = ?2, status = 'committed'
+         WHERE round_id = ?3 AND status = 'dispatching'`,
       )
-      .bind(
-        roundId,
-        now,
-        cutoff,
-        originUtc,
-        deadlineUtc,
-        packet.packet_digest,
-        AI_PROMPT_VERSION,
-        JSON.stringify(AI_ROSTER.map((m) => ({ slot: m.slot, model_id: m.model_id }))),
-        merkleRoot,
-        leaves.length,
-      ),
+      .bind(merkleRoot, leaves.length, roundId),
   );
   await db.batch(stmts);
 
@@ -927,5 +1014,252 @@ export async function runAiCompetitionRound(
       latency_ms: o.latency,
       cost_micro: o.cost,
     })),
+  };
+}
+
+export interface AccountingReport {
+  at: string;
+  ledger: Record<string, number | string>;
+  receipts: Record<string, number>;
+  applied: { key: string; scope: string; bucket: string; d_reserved: number; d_spent: number; d_requests: number }[];
+  corrections: { key: string; scope: string; detail: string; delta_micro: number }[];
+  unattributed_micro: number;
+  ok: boolean;
+}
+
+/**
+ * Idempotent repair of the AI budget ledgers and of per-record cost apportioning.
+ *
+ * Nothing is reset to make the numbers agree. Each movement is written to
+ * `ai_budget_adjustments` under a unique key BEFORE it is applied, so re-running is a
+ * no-op; a reservation with no matching receipt is charged conservatively (never
+ * refunded); and every repair is recorded in `ai_accounting_corrections`.
+ */
+export async function reconcileAiAccounting(
+  db: D1Database,
+  now: number,
+  opts: { apply?: boolean; dayKey?: string } = {},
+): Promise<AccountingReport> {
+  const apply = opts.apply === true;
+  const { day, total } = budgetBuckets(now);
+  // Target the day bucket that actually holds money, not necessarily today: a stranded
+  // reservation or an unattributed charge belongs to the day it was incurred.
+  const held = await db
+    .prepare(
+      "SELECT bucket FROM ai_budget WHERE bucket LIKE 'day:%' AND (reserved_micro > 0 OR spent_micro > 0) ORDER BY bucket LIMIT 1",
+    )
+    .first<{ bucket: string }>();
+  const dayKey = opts.dayKey ?? held?.bucket ?? day;
+  const readBuckets = async () => {
+    const res = await db
+      .prepare("SELECT bucket, reserved_micro, spent_micro, requests FROM ai_budget")
+      .all<{ bucket: string; reserved_micro: number; spent_micro: number; requests: number }>();
+    const pick = (name: string) => {
+      const row = (res.results ?? []).find((r) => r.bucket === name);
+      return {
+        reserved: Number(row?.reserved_micro ?? 0),
+        spent: Number(row?.spent_micro ?? 0),
+        requests: Number(row?.requests ?? 0),
+      };
+    };
+    return { day: pick(dayKey), total: pick(total) };
+  };
+  const receipts = await db
+    .prepare(
+      `SELECT count(*) AS requests, coalesce(sum(reserved_micro),0) AS reserved,
+              coalesce(sum(cost_micro),0) AS cost,
+              sum(CASE WHEN provider_request_id IS NOT NULL THEN 1 ELSE 0 END) AS with_id
+       FROM ai_inference`,
+    )
+    .first<{ requests: number; reserved: number; cost: number; with_id: number | null }>();
+  const receiptCount = Number(receipts?.requests ?? 0);
+  const receiptCost = Number(receipts?.cost ?? 0);
+  const before = await readBuckets();
+  const strandedCharged = await db
+    .prepare(
+      "SELECT coalesce(sum(delta_spent_micro),0) AS s FROM ai_budget_adjustments WHERE scope = 'stranded_reservation' AND bucket = ?1",
+    )
+    .bind(total)
+    .first<{ s: number }>();
+  const applied: AccountingReport["applied"] = [];
+  const corrections: AccountingReport["corrections"] = [];
+
+  const adjust = async (
+    bucket: string,
+    key: string,
+    scope: string,
+    dReserved: number,
+    dSpent: number,
+    dRequests: number,
+    reason: string,
+    evidence: string,
+  ) => {
+    if (!apply) return;
+    const ins = await db
+      .prepare(
+        `INSERT OR IGNORE INTO ai_budget_adjustments
+           (at, key, scope, bucket, delta_reserved_micro, delta_spent_micro, delta_requests,
+            reason, evidence, applied)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,0)`,
+      )
+      .bind(now, key, scope, bucket, dReserved, dSpent, dRequests, reason, evidence)
+      .run();
+    if (ins.meta?.changes !== 1) return;
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE ai_budget SET reserved_micro = max(0, reserved_micro + ?1),
+                                spent_micro = max(0, spent_micro + ?2),
+                                requests = max(0, requests + ?3), updated_at = ?4
+           WHERE bucket = ?5`,
+        )
+        .bind(dReserved, dSpent, dRequests, now, bucket),
+      db.prepare("UPDATE ai_budget_adjustments SET applied = 1 WHERE key = ?1").bind(key),
+    ]);
+    applied.push({ key, scope, bucket, d_reserved: dReserved, d_spent: dSpent, d_requests: dRequests });
+  };
+
+  // 1. Stranded reservation, evaluated per bucket: no receipt can prove a reservation
+  //    was unused, so it is charged conservatively rather than refunded.
+  for (const [bucket, held] of [
+    [dayKey, before.day.reserved],
+    [total, before.total.reserved],
+  ] as [string, number][]) {
+    if (held > 0) {
+      await adjust(
+        bucket,
+        `stranded_reservation:${bucket}:${held}`,
+        "stranded_reservation",
+        -held,
+        held,
+        0,
+        "Reservation without a matching receipt; charged conservatively to protect the ceiling.",
+        `ledger_reserved=${held} receipts_reserved=${Number(receipts?.reserved ?? 0)}`,
+      );
+    }
+  }
+
+  // 2. Counters must equal the number of recorded dispatches.
+  for (const [bucket, observed] of [
+    [dayKey, before.day.requests],
+    [total, before.total.requests],
+  ] as [string, number][]) {
+    if (observed !== receiptCount) {
+      await adjust(
+        bucket,
+        `counter_repair:${bucket}:${observed}->${receiptCount}`,
+        "counter_repair",
+        0,
+        0,
+        receiptCount - observed,
+        "Counter drifted from the dispatch count after interrupted non-atomic reservations.",
+        `observed=${observed} receipts=${receiptCount}`,
+      );
+    }
+  }
+
+  // 3. Charges above the receipt total are retained and documented, never reversed.
+  const unattributed = Math.max(
+    0,
+    before.total.spent - receiptCost - Number(strandedCharged?.s ?? 0),
+  );
+  if (unattributed > 0) {
+    const key = `unattributed:${unattributed}`;
+    if (apply) {
+      await db
+        .prepare(
+          `INSERT OR IGNORE INTO ai_accounting_corrections (at, key, scope, detail, affected_rows, delta_micro)
+           VALUES (?1,?2,'unattributed_charges',?3,0,?4)`,
+        )
+        .bind(
+          now,
+          key,
+          "Ledger spend exceeds the sum of per-request receipts. Retained conservatively: a duplicate or interrupted dispatch cannot be disproved.",
+          unattributed,
+        )
+        .run();
+    }
+    corrections.push({
+      key,
+      scope: "unattributed_charges",
+      detail: "ledger spend above receipts; retained conservatively",
+      delta_micro: unattributed,
+    });
+  }
+
+  // 4. Whole-request cost replication: apportion each request's charge across its own
+  //    records, so summing cost_usd can no longer overstate spend.
+  const bySlot = new Map(AI_ROSTER.map((m) => [m.model_id, `ai:${m.slot}`]));
+  const inferences = await db
+    .prepare("SELECT round_id, model_id, cost_micro FROM ai_inference WHERE cost_micro > 0")
+    .all<{ round_id: string; model_id: string; cost_micro: number }>();
+  for (const row of inferences.results ?? []) {
+    const modelSlot = bySlot.get(String(row.model_id)) ?? `ai:${String(row.model_id)}`;
+    const agg = await db
+      .prepare(
+        `SELECT count(*) AS n, coalesce(sum(cost_usd),0) AS old_sum
+         FROM forecast_records f JOIN forecast_challenges c USING(challenge_id)
+         WHERE c.round_id = ?1 AND f.model_id = ?2`,
+      )
+      .bind(row.round_id, modelSlot)
+      .first<{ n: number; old_sum: number }>();
+    const n = Number(agg?.n ?? 0);
+    if (n === 0) continue;
+    const target = Number(row.cost_micro) / 1_000_000;
+    const deltaMicro = Math.round((Number(agg?.old_sum ?? 0) - target) * 1_000_000);
+    if (deltaMicro <= 0) continue;
+    const key = `cost_apportion:${row.round_id}:${modelSlot}`;
+    if (apply) {
+      const ins = await db
+        .prepare(
+          `INSERT OR IGNORE INTO ai_accounting_corrections (at, key, scope, detail, affected_rows, delta_micro)
+           VALUES (?1,?2,'cost_apportion',?3,?4,?5)`,
+        )
+        .bind(
+          now,
+          key,
+          `Whole-request charge was copied onto every record; apportioned ${row.cost_micro} micro-USD across ${n} records (${row.round_id}, ${modelSlot}).`,
+          n,
+          deltaMicro,
+        )
+        .run();
+      if (ins.meta?.changes !== 1) continue;
+      await db
+        .prepare(
+          `UPDATE forecast_records SET cost_usd = ?1
+           WHERE model_id = ?2 AND challenge_id IN
+             (SELECT challenge_id FROM forecast_challenges WHERE round_id = ?3)`,
+        )
+        .bind(target / n, modelSlot, row.round_id)
+        .run();
+    }
+    corrections.push({ key, scope: "cost_apportion", detail: `round ${row.round_id} ${modelSlot}: ${n} records`, delta_micro: deltaMicro });
+  }
+
+  const after = await readBuckets();
+  return {
+    at: new Date(now * 1000).toISOString(),
+    ledger: {
+      day: dayKey,
+      day_reserved: after.day.reserved,
+      day_spent: after.day.spent,
+      day_requests: after.day.requests,
+      total_reserved: after.total.reserved,
+      total_spent: after.total.spent,
+      total_requests: after.total.requests,
+    },
+    receipts: {
+      requests: receiptCount,
+      reserved_micro: Number(receipts?.reserved ?? 0),
+      cost_micro: receiptCost,
+      provider_requests_recorded: Number(receipts?.with_id ?? 0),
+    },
+    applied,
+    corrections,
+    unattributed_micro: unattributed,
+    ok:
+      after.total.reserved === 0 &&
+      after.day.reserved === 0 &&
+      after.total.requests === receiptCount,
   };
 }

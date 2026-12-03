@@ -28,6 +28,8 @@ export interface OpenRouterReply {
   usage: OpenRouterUsage;
   returnedModel: string | null;
   provider: string | null;
+  /** Provider-side request id, so a charge can be matched to a request. */
+  requestId: string | null;
   error?: string;
 }
 
@@ -97,6 +99,7 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
         usage: { prompt_tokens: null, completion_tokens: null },
         returnedModel: null,
         provider: null,
+        requestId: null,
         // Keep the body short and never echo credentials.
         error: text.slice(0, 200),
       };
@@ -113,6 +116,7 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
         usage: { prompt_tokens: null, completion_tokens: null },
         returnedModel: null,
         provider: null,
+        requestId: null,
         error: "unparseable_response",
       };
     }
@@ -132,6 +136,7 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
       },
       returnedModel: typeof parsed.model === "string" ? parsed.model : null,
       provider: typeof parsed.provider === "string" ? parsed.provider : null,
+      requestId: typeof parsed.id === "string" ? parsed.id : null,
     };
   } catch (err) {
     const aborted = err instanceof Error && err.name === "AbortError";
@@ -143,6 +148,7 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
       usage: { prompt_tokens: null, completion_tokens: null },
       returnedModel: null,
       provider: null,
+      requestId: null,
       error: aborted ? "timeout" : "transport_error",
     };
   } finally {

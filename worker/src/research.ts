@@ -415,6 +415,131 @@ export function buildResearchArtifact(
 /** Base58-shaped token: used only to *reject* an aggregate artifact that leaks one. */
 const BASE58_ENTITY_RE = /\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/;
 
+/**
+ * Editorial research digests, one per dated edition.
+ *
+ * These are *findings*, not model output: every figure is a recorded aggregate from the
+ * two evidence lanes, every claim carries its denominator, and `classification` separates
+ * descriptive observation, exploratory pilot scoring and operational notes. Nothing here
+ * asserts causation or predictive skill, and no licensed row, pool identifier or
+ * credential is included.
+ */
+export interface ResearchDigest {
+  edition_date_utc: string;
+  as_of_utc: string;
+  headline: string;
+  observation_windows: Record<string, string>;
+  findings: {
+    id: string;
+    headline: string;
+    detail: string;
+    denominator: string;
+    classification: string;
+    lane: string;
+  }[];
+  units_and_attribution: Record<string, string>;
+  evaluation_status: Record<string, string | number | boolean>;
+  cross_lane_note: string;
+  limitations: string[];
+}
+
+export const RESEARCH_DIGESTS: Readonly<Record<string, ResearchDigest>> = {
+  "2026-12-03": {
+    edition_date_utc: "2026-12-03",
+    as_of_utc: "2026-12-03T14:30:00Z",
+    headline:
+      "An apparent liquidity collapse that is mostly a changing population and a common quote-side repricing",
+    observation_windows: {
+      coinGecko_reference_utc: "2026-12-02T23:00:00Z",
+      coinGecko_window_utc: "2026-12-02T23:00:00Z to 2026-12-03T14:15:00Z",
+      independent_window_utc: "2026-12-02T23:00:00Z to 2026-12-03T14:00:00Z (hourly rounds)",
+      ai_pilot_cutoffs_utc: "2026-12-02T22:52:34Z and 2026-12-02T23:01:42Z",
+    },
+    findings: [
+      {
+        id: "denominator",
+        headline: "The headline dollar decline is mostly panel turnover",
+        detail:
+          "The published USD total fell from about 2.02M to about 1.08M across the window, but the number of observed pools also moved between 59 and 73 per slot. Restricting to pools present at both ends leaves 22 pools with a median ratio of 0.923, not 0.5. A raw total over a changing population cannot measure a market move.",
+        denominator: "22 paired pools of 59-73 observed per slot",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "repricing",
+        headline: "Matched pools show one common move, not many withdrawals",
+        detail:
+          "21 of 22 paired pools sit within 0.90-0.94 of their own baseline liquidity while their quoted token prices are unchanged within one percent. A near-uniform shift at flat prices is consistent with the quote asset repricing rather than 21 independent liquidity exits. Roughly 2.4 percent of the decline is price; the remainder is this common factor plus composition.",
+        denominator: "22 paired pools",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "native-units",
+        headline: "Independent native-unit reserves rose rather than drained",
+        detail:
+          "In the 20-pool independent panel the mean raw quote-unit ratio rose from 1.000 to 1.222, with three pools above +20 percent and one below -20 percent; no pool halved. Quote assets are mixed (native wrapped SOL and exotics), so this lane carries no USD series and its reserves are never summed into dollars.",
+        denominator: "20 fixed pools, hourly",
+        classification: "descriptive",
+        lane: "independent",
+      },
+      {
+        id: "outlier",
+        headline: "One pool is genuinely distressed",
+        detail:
+          "A single paired pool fell to 0.4675 of its baseline liquidity with its quoted price at 0.4498 - a real, pool-specific collapse rather than the common move. It is the only pool below 80 percent of baseline in the paired set.",
+        denominator: "1 of 22 paired pools (4.5 percent)",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "ai-pilot",
+        headline: "AI probabilities were low; the night produced no positive outcome to test them",
+        detail:
+          "Three of five third-party models returned probabilities in the pilot rounds (means 0.04-0.18); persistence held 0.35. All 40 scored reserve cases resolved negative and all 40 swap cases were censored, so Brier differences measure how strongly each competitor believed a drop would happen, not discrimination. Two models returned no content at all.",
+        denominator: "40 scored cases, 0 positives, 2 pilot rounds",
+        classification: "exploratory_pilot",
+        lane: "independent",
+      },
+      {
+        id: "schedule-gap",
+        headline: "Four scheduled AI rounds produced no predictions, and we can show why",
+        detail:
+          "The lane's evidence cutoff was sampled at tick start, before that tick had persisted its own snapshots (cutoff 1796256048, receipts 1796256057). The 00, 04, 08 and 12 UTC rounds found no eligible evidence and returned before dispatch, charging nothing. The cutoff now reads a fresh clock after persistence. Missed rounds stay missed: nothing was reconstructed or backdated.",
+        denominator: "4 scheduled rounds, 0 dispatches, 0 USD charged",
+        classification: "operational",
+        lane: "independent",
+      },
+    ],
+    units_and_attribution: {
+      coinGecko_lane:
+        "Liquidity and token prices are provider-reported USD values per pool; every share is against that pool's own 23:00Z value.",
+      independent_lane:
+        "Reserves are raw quote-vault integers with decimals preserved. No USD price is ingested in this lane, so reserves are reported as ratios only.",
+      quote_repricing_caveat:
+        "A uniform cross-pool ratio at flat token prices is consistent with a quote-asset repricing, but no SOL/USD rate is ingested to prove it. Treat it as an inference from cross-pool uniformity, not a measured decomposition.",
+      attribution: "Data by Coingecko API - On-chain data provided by GeckoTerminal",
+    },
+    evaluation_status: {
+      attested_scientifically_eligible_ai_cases: 0,
+      exploratory_pilot_scored_cases: 40,
+      positive_outcomes_in_window: 0,
+      censored_swap_cases: 180,
+      ranking_published: false,
+      note:
+        "Pilot Brier scores are exploratory and are not an evaluation. No AI model has demonstrated predictive skill, and no ranking is published until matched-case minimums are met with attested commitments.",
+    },
+    cross_lane_note:
+      "The two lanes are measured and reported separately and never pooled: CoinGecko figures are licensed provider aggregates, Solana figures are independently sourced chain evidence.",
+    limitations: [
+      "Panels are small and rotate: 20 independent pools and 59-73 CoinGecko pools per slot, 22 paired end-to-end.",
+      "One night, one reserve target, zero positive outcomes; the swap target was censored in every case.",
+      "The common repricing is inferred from cross-pool uniformity; no exchange rate is ingested for the independent lane.",
+      "Two of five AI models returned no output in the pilot rounds; coverage is reported, not adjusted.",
+    ],
+  },
+};
+
 export const RESEARCH_WRITER = "licensed-research-writer";
 
 /** Public edition artifact (Phase 4.2). Narrowly scoped: aggregates only. */
@@ -528,6 +653,8 @@ export function buildPublicEdition(
       collection_windows_expected_per_day: 96,
     },
     horizons,
+    // Dated editorial findings, attached only when a digest exists for this edition.
+    research_digest: RESEARCH_DIGESTS[editionDate] ?? null,
     edition: {
       edition_date_utc: editionDate,
       slug: editionDate,

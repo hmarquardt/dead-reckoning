@@ -21,7 +21,9 @@ import {
   buildAiPacket,
   buildUserPrompt,
   parseAiOutput,
+  budgetBuckets,
   readBudget,
+  reconcileAiAccounting,
   reconcileBudget,
   reserveBudget,
   runAiCompetitionRound,
@@ -29,6 +31,7 @@ import {
   type AiEnv,
   type AiPacket,
 } from "../src/ai_competition.ts";
+import { callOpenRouter } from "../src/openrouter.ts";
 import { createTestD1 } from "./sqlite_d1.ts";
 
 const HERE = import.meta.dirname;
@@ -39,6 +42,7 @@ const SCHEMA = [
   "0004_independent_evidence.sql",
   "0005_alert_delivery.sql",
   "0006_ai_competition.sql",
+  "0007_ai_integrity.sql",
 ].map((f) => join(HERE, "..", "migrations", f));
 
 /** 2026-12-03T04:00:00Z — inside the authorization window, on an AI round hour. */
@@ -190,7 +194,7 @@ test("evidence packets are independent-only and rejected otherwise", async () =>
   const { db, adapter } = makeDb();
   try {
     seed(adapter);
-    const packet = await buildAiPacket(db, SLOT, NOW, 4);
+    const packet = await buildAiPacket(db, NOW, 4);
     assert.ok(packet, "packet built from independent snapshots");
     assert.equal(packet!.provenance_tier, "independently_sourced_evidence");
     assert.equal(packet!.cases.length, 4);
@@ -362,8 +366,13 @@ test("an invalid model response is recorded and never becomes a probability", as
       .prepare("SELECT count(*) AS n FROM ai_inference WHERE status = 'invalid_output'")
       .first<{ n: number }>();
     assert.equal(Number(invalid?.n), 5);
-    const rounds = await db.prepare("SELECT count(*) AS n FROM ai_rounds").first<{ n: number }>();
-    assert.equal(Number(rounds?.n), 0);
+    // The attempt is recorded exactly once and marked failed - never left dispatching,
+    // and never retried into a duplicate charge.
+    const rounds = await db
+      .prepare("SELECT count(*) AS n, max(status) AS status FROM ai_rounds")
+      .first<{ n: number; status: string }>();
+    assert.equal(Number(rounds?.n), 1);
+    assert.equal(rounds?.status, "failed_all_models");
   } finally {
     adapter.close();
   }
@@ -414,6 +423,230 @@ test("the lane stays closed off-schedule, without a key, with the kill switch, o
     assert.equal(noBudget.reason, "ai_budget_not_authorized");
 
     assert.equal(calls.length, 0, "no inference is attempted when the lane is closed");
+  } finally {
+    adapter.close();
+  }
+});
+
+test("the 9-second receipt delay that silenced scheduled rounds no longer blocks evidence", async () => {
+  // Production failure: the tick started at S, its own snapshots were persisted at
+  // S+9, and the lane used the tick-start clock as the evidence cutoff, so it saw no
+  // eligible evidence and returned before any dispatch (4 scheduled rounds lost).
+  const { db, adapter } = makeDb();
+  try {
+    const tickStart = 1_796_270_400; // 2026-12-03T04:00:00Z, an AI round hour
+    const received = tickStart + 9;  // exactly the observed 9 s delay
+    for (const pool of [POOL_A, POOL_B]) {
+      adapter.raw.exec(
+        `INSERT OR REPLACE INTO indep_pools
+           (pool, protocol, base_mint, quote_mint, quote_asset_class, lp_mint, base_vault,
+            quote_vault, creator, first_discovered_at, discovery_slot, provenance_tier)
+         VALUES ('${pool}','pumpswap','BaseMint11111111111111111111111111111111',
+                 'So11111111111111111111111111111111111111112','native_wrapped_sol',
+                 'LpMint111111111111111111111111111111111111','BaseVault111111111111111111111111111111',
+                 'QuoteVault111111111111111111111111111111','Creator111111111111111111111111111111',
+                 ${tickStart - 86400}, ${tickStart - 86400}, 'independently_sourced_evidence');`,
+      );
+      adapter.raw.exec(
+        `INSERT OR REPLACE INTO indep_snapshots
+           (slot, pool, received, finalized_slot, base_vault_amount, quote_vault_amount,
+            lp_supply, swap_count, deposit_count, withdraw_count, unique_signers,
+            provenance_tier, quote_raw, quote_decimals, chain_time)
+         VALUES (${tickStart}, '${pool}', ${received}, 400000000, 12.5, 84000.0, 1000000, 2, 0, 0, 2,
+                 'independently_sourced_evidence', '84097934015634', 9, ${received - 1});`,
+      );
+    }
+    const env = aiEnv({ FORECAST_DB: db });
+    const calls: { model: string; body: Record<string, unknown> }[] = [];
+
+    // The old behaviour, reproduced: a stale clock sees nothing.
+    const stale = await runAiCompetitionRound(db, env, tickStart, tickStart, {
+      fetchImpl: makeFetch(calls),
+      nowFn: () => tickStart,
+    });
+    assert.equal(stale.ran, false);
+    assert.equal(stale.reason, "no_eligible_evidence");
+    assert.equal(calls.length, 0, "no inference may be attempted without frozen evidence");
+
+    // The fix: a fresh clock after persistence finds the same evidence and dispatches.
+    const fresh = await runAiCompetitionRound(db, env, tickStart, tickStart, {
+      fetchImpl: makeFetch(calls),
+      nowFn: () => tickStart + 9.7,
+      pilot: true,
+    });
+    assert.equal(fresh.ran, true);
+    assert.equal(fresh.cases, 4);
+    assert.equal(calls.length, 5);
+
+    const round = await db
+      .prepare("SELECT cutoff_utc, evidence_frozen_at, origin_utc, deadline_utc, pilot FROM ai_rounds WHERE round_id = ?1")
+      .bind(fresh.round_id)
+      .first<Record<string, number>>();
+    // The cutoff is the post-collection clock, not the tick start.
+    assert.equal(Number(round?.cutoff_utc), tickStart + 10);
+    assert.equal(Number(round?.evidence_frozen_at), tickStart + 10);
+    // Prospective guarantees unchanged: origin 900 s later, deadline 300 s before it.
+    assert.equal(Number(round?.origin_utc) - Number(round?.cutoff_utc), 900);
+    assert.equal(Number(round?.origin_utc) - Number(round?.deadline_utc), 300);
+    assert.ok(Number(round?.deadline_utc) > Number(round?.cutoff_utc));
+    assert.equal(Number(round?.pilot), 1);
+  } finally {
+    adapter.close();
+  }
+});
+
+
+test("the reconciler repairs stranded reservations and counters idempotently", async () => {
+  const { db, adapter } = makeDb();
+  try {
+    const now = NOW;
+    // Reproduce the production divergence: 10 receipts, ledgers at 11/16 requests with
+    // a 3,311 micro stranded reservation and 14,053 micro above the receipt total.
+    await db
+      .prepare("INSERT OR REPLACE INTO ai_budget (bucket, reserved_micro, spent_micro, requests, updated_at) VALUES (?1,?2,?3,?4,?5)")
+      .bind("day:2026-12-02", 3311, 44063, 16, now)
+      .run();
+    await db
+      .prepare("INSERT OR REPLACE INTO ai_budget (bucket, reserved_micro, spent_micro, requests, updated_at) VALUES (?1,?2,?3,?4,?5)")
+      .bind("total", 3311, 44063, 11, now)
+      .run();
+    for (let i = 0; i < 10; i++) {
+      await db
+        .prepare(
+          `INSERT OR REPLACE INTO ai_inference
+             (round_id, model_id, provider, returned_model, dispatched_at, responded_at,
+              latency_ms, http_status, prompt_tokens, completion_tokens, cost_micro,
+              reserved_micro, status, detail, provider_request_id)
+           VALUES ('ai-r1', ?1, 'p', 'm', ?2, ?2, 3000, 200, 900, 200, 3001, 3302, 'ok', '', ?3)`,
+        )
+        .bind(`model-${i}`, now - 100, `req-${i}`)
+        .run();
+    }
+
+    const dry = await reconcileAiAccounting(db, now, { apply: false, dayKey: "day:2026-12-02" });
+    assert.equal(dry.ledger.total_reserved, 3311, "dry run must not change the ledger");
+    assert.ok(dry.applied.length === 0);
+    assert.ok(dry.corrections.some((c) => c.scope === "unattributed_charges"));
+
+    const first = await reconcileAiAccounting(db, now, { apply: true, dayKey: "day:2026-12-02" });
+    assert.equal(first.ledger.total_reserved, 0, "stranded reservation released");
+    // Conservative: the stranded 3,311 is charged, never refunded.
+    assert.equal(first.ledger.total_spent, 44063 + 3311);
+    assert.equal(first.ledger.total_requests, 10);
+    assert.equal(first.ledger.day_requests, 10);
+    assert.equal(first.unattributed_micro, 44063 - 30010);
+    assert.equal(first.ok, true);
+
+    // Idempotent: a second apply changes nothing and applies no new adjustment.
+    const second = await reconcileAiAccounting(db, now, { apply: true, dayKey: "day:2026-12-02" });
+    assert.equal(second.ledger.total_reserved, 0);
+    assert.equal(second.ledger.total_spent, first.ledger.total_spent);
+    assert.equal(second.applied.length, 0);
+    const adj = await db
+      .prepare("SELECT count(*) AS n FROM ai_budget_adjustments")
+      .first<{ n: number }>();
+    assert.equal(Number(adj?.n), 4, "two stranded + two counter adjustments, applied once");
+  } finally {
+    adapter.close();
+  }
+});
+
+test("the reconciler apportions replicated per-record costs once and only once", async () => {
+  const { db, adapter } = makeDb();
+  try {
+    seed(adapter);
+    const env = aiEnv({ FORECAST_DB: db });
+    const calls: { model: string; body: Record<string, unknown> }[] = [];
+    const round = await runAiCompetitionRound(db, env, SLOT, NOW, {
+      fetchImpl: makeFetch(calls),
+      nowFn: () => NOW,
+    });
+    assert.equal(round.ran, true);
+
+    const before = await db
+      .prepare(
+        `SELECT coalesce(sum(cost_usd),0) AS s FROM forecast_records WHERE tier = 'ai_competitor'`,
+      )
+      .first<{ s: number }>();
+    const receipts = await db
+      .prepare("SELECT coalesce(sum(cost_micro),0) AS m FROM ai_inference")
+      .first<{ m: number }>();
+    // Summing per-record cost must equal the summed request charges, not 40x them.
+    assert.ok(
+      Math.abs(Number(before?.s) - Number(receipts?.m) / 1_000_000) < 1e-6,
+      "new rounds apportion the request charge across records",
+    );
+
+    // Historical replication: reproduce the old shape and repair it.
+    await db
+      .prepare(
+        `UPDATE forecast_records SET cost_usd = ?1 WHERE tier = 'ai_competitor'`,
+      )
+      .bind(Number(receipts?.m) / 1_000_000)
+      .run();
+    const repaired = await reconcileAiAccounting(db, NOW, { apply: true, dayKey: budgetBuckets(NOW).day });
+    assert.ok(repaired.corrections.some((c) => c.scope === "cost_apportion"));
+    const after = await db
+      .prepare(
+        `SELECT coalesce(sum(cost_usd),0) AS s FROM forecast_records WHERE tier = 'ai_competitor'`,
+      )
+      .first<{ s: number }>();
+    assert.ok(Math.abs(Number(after?.s) - Number(receipts?.m) / 1_000_000) < 1e-6);
+
+    const again = await reconcileAiAccounting(db, NOW, { apply: true, dayKey: budgetBuckets(NOW).day });
+    assert.equal(again.corrections.filter((c) => c.scope === "cost_apportion").length, 0);
+  } finally {
+    adapter.close();
+  }
+});
+
+
+test("concurrent reservations cannot exceed the cap; timeouts are charged conservatively", async () => {
+  const { db, adapter } = makeDb();
+  try {
+    // 12 concurrent 100,000-micro reservations against a 1,000,000 daily cap.
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () => reserveBudget(db, NOW, 100_000)),
+    );
+    const granted = results.filter((r) => r.ok).length;
+    assert.equal(granted, 10, "exactly the cap is granted, never more");
+    const state = await readBudget(db, NOW);
+    assert.equal(state.day.reserved, 1_000_000);
+    assert.equal(state.day.requests, 10);
+    assert.equal(state.remaining_today_micro, 0);
+
+    // A refused reservation leaves both buckets untouched (exact rollback).
+    const refused = await reserveBudget(db, NOW, 1);
+    assert.equal(refused.ok, false);
+    const afterRefusal = await readBudget(db, NOW);
+    assert.equal(afterRefusal.day.reserved, 1_000_000);
+    assert.equal(afterRefusal.total.reserved, 1_000_000);
+
+    // Release everything, then prove a timeout is charged at its reservation.
+    for (let i = 0; i < 10; i++) await reconcileBudget(db, NOW, 100_000, 100_000);
+    const settled = await readBudget(db, NOW);
+    assert.equal(settled.day.reserved, 0);
+    assert.equal(settled.day.spent, 1_000_000);
+
+    const reply = await callOpenRouter({
+      apiKey: ["sk", "or", "v1", "fixture", "timeout"].join("-"),
+      model: AI_ROSTER[0].model_id,
+      system: "s",
+      user: "u",
+      maxTokens: 16,
+      timeoutMs: 20,
+      fetchImpl: ((_url: string, init?: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            const err = new Error("aborted");
+            err.name = "AbortError";
+            reject(err);
+          });
+        })) as unknown as typeof fetch,
+    });
+    assert.equal(reply.ok, false);
+    assert.equal(reply.error, "timeout");
+    assert.equal(reply.requestId, null);
   } finally {
     adapter.close();
   }

@@ -760,6 +760,72 @@ function renderProofOfSignal(bundle) {
 }
 
 // ---------------------------------------------------------------------------
+// Dated research digest (Daily Reckoning edition body)
+// ---------------------------------------------------------------------------
+function renderResearchDigest(bundle) {
+  const d = bundle.panels?.licensed_research?.research_digest;
+  if (!d) return "";
+  const badge = (c) =>
+    c === "descriptive"
+      ? '<span class="badge badge-ok">Descriptive</span>'
+      : c === "exploratory_pilot"
+        ? '<span class="badge badge-insufficient">Exploratory pilot</span>'
+        : '<span class="badge badge-restricted">Operational</span>';
+  const lane = (l) =>
+    l === "coingecko" ? "CoinGecko lane" : "Independent Solana lane";
+  return `
+    <article class="panel" id="research-digest">
+      <div class="panel-header">
+        <div>
+          <h2 class="panel-title">${esc(d.headline)}</h2>
+          <div class="panel-meta">
+            Edition ${esc(d.edition_date_utc)} &middot; data as of ${esc(d.as_of_utc)} &middot;
+            ${Object.entries(d.observation_windows || {})
+              .map(([k, v]) => `${esc(k.replace(/_/g, " "))}: ${esc(v)}`)
+              .join(" &middot; ")}
+          </div>
+        </div>
+      </div>
+      ${(d.findings || [])
+        .map(
+          (f, i) => `
+        <section style="margin:1rem 0;padding-bottom:0.9rem;border-bottom:1px solid var(--border-hairline)">
+          <div class="panel-header" style="margin-bottom:0.35rem">
+            <h3 class="panel-title" style="font-size:0.98rem">${i + 1}. ${esc(f.headline)}</h3>
+            <span style="display:flex;gap:0.35rem;align-items:center">${badge(f.classification)}<span class="panel-meta">${esc(lane(f.lane))}</span></span>
+          </div>
+          <p style="margin:0 0 0.4rem">${esc(f.detail)}</p>
+          <p class="panel-meta" style="margin:0">Denominator: ${esc(f.denominator)}</p>
+        </section>`,
+        )
+        .join("")}
+      <div class="notice" style="margin-top:0.9rem">
+        <div class="notice-title">Units, attribution and lane separation</div>
+        <ul style="margin:0.3rem 0 0 1rem;padding:0">
+          ${Object.entries(d.units_and_attribution || {})
+            .map(([k, v]) => `<li>${esc(k.replace(/_/g, " "))}: ${esc(v)}</li>`)
+            .join("")}
+        </ul>
+        <p class="panel-meta" style="margin:0.5rem 0 0">${esc(d.cross_lane_note)}</p>
+      </div>
+      <div class="notice notice-restricted" style="margin-top:0.9rem">
+        <div class="notice-title">Evaluation status</div>
+        <p style="margin:0 0 0.35rem">
+          Attested, scientifically eligible AI cases: <strong>${fmtNum(d.evaluation_status?.attested_scientifically_eligible_ai_cases)}</strong>
+          &middot; exploratory pilot scored cases: <strong>${fmtNum(d.evaluation_status?.exploratory_pilot_scored_cases)}</strong>
+          &middot; positive outcomes in window: <strong>${fmtNum(d.evaluation_status?.positive_outcomes_in_window)}</strong>
+          &middot; ranking published: <strong>${d.evaluation_status?.ranking_published ? "yes" : "no"}</strong>
+        </p>
+        <p style="margin:0">${esc(d.evaluation_status?.note || "")}</p>
+      </div>
+      <div class="panel-foot">
+        <span>${esc((d.limitations || [])[0] || "")}</span>
+        <span>Exploratory research. No predictive-skill or causal claim.</span>
+      </div>
+    </article>`;
+}
+
+// ---------------------------------------------------------------------------
 // Proof of Signal: AI competition panel (Phase 5)
 // ---------------------------------------------------------------------------
 function renderAiCompetition(bundle) {
@@ -1003,6 +1069,7 @@ function renderDailyReckoning(bundle) {
       </div>
     </div>
 
+    ${renderResearchDigest(bundle)}
     ${renderAiEditionNote(bundle)}
     ${
       editions.length === 0

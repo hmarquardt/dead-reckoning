@@ -31,6 +31,7 @@ const SCHEMA = [
   join(HERE, "..", "migrations", "0004_independent_evidence.sql"),
   join(HERE, "..", "migrations", "0005_alert_delivery.sql"),
   join(HERE, "..", "migrations", "0006_ai_competition.sql"),
+  join(HERE, "..", "migrations", "0007_ai_integrity.sql"),
 ];
 
 function makePoolAccountBase64(opts: {
