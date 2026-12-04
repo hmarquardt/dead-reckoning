@@ -70,9 +70,29 @@ no weighted credits against the Mainnet ceiling.
 
 **Coverage throughput.** Measured pre-change baseline: 108 windows in 24 h (107 complete,
 1 failed), mean sweep start 1,280 s after window end, 97 of 360 swap challenges resolved
-(**67.5 % censored**), one explicit `tick_call_budget_exhausted`. The post-change
-throughput is being observed on the ticks that follow the deploy; **the 80–100 % figure
-in the brief is a projection and is not claimed as achieved here.**
+(**67.5 % censored**), one explicit `tick_call_budget_exhausted`. After the fix below, the
+16:00 UTC tick is the first to run under the new split and reports a **collection budget
+of 12 calls** (20 − 8) with 10 used — the slice is live and collection is not starved.
+`txcov/v1` still shows 109 complete windows because no candidate was due in that single
+tick. **A throughput claim needs at least a full hour of ticks; the 80–100 % figure in the
+brief remains a projection and is not reported as achieved.**
+
+### 2.1 Deployment incident (found, fixed, verified)
+
+| Time (UTC) | Event |
+|---|---|
+| 15:39 | `forecast-worker` deployed with `DR_COVERAGE_RESERVED_CALLS=8` (approved) |
+| 15:45 | **Tick failed before any RPC call.** The code validated that variable against `0..4`, so `intEnv` threw `RangeError` on every invocation |
+| 15:51 | Detected by this review: the newest snapshot was still the 15:30 slot although the 15:45 lease had been acquired and released in under a second |
+| 15:53 | Fixed: bound raised to `0..8` with an explicit `coverageReserve < maxRpc` assertion, plus a test that the deployed pair is valid and that an over-large slice is refused |
+| 15:54 | Redeployed (`4b2f084f-c418-4b95-877f-a5d6032cb5a1`) |
+| 16:00 | **Recovered**: 20/20 snapshots, collection budget 12 calls (10 used), both attestation lanes verified (AI 566 s early, conventional 118 s early, attempts 1) |
+
+Accountable summary: one missed 15-minute tick (`missing_windows_24h: 1`), no data loss, no
+rewritten outcome, no credit overspend (daily credits moved 751 → 761, i.e. one tick's
+worth). The root cause is a **config/code-bound mismatch**, not the capacity decision
+itself; the decision stands and is now guarded by a test that fails if the published slice
+is outside the code's accepted range.
 
 **Queue behaviour and premature censoring.** The resolver already keeps a `partial`
 window open for up to 7,200 s (`continue` in the swap branch), so a merely slow sweep is
@@ -156,20 +176,22 @@ unmeasurable — only clicks to `/rss.xml` are observable.
 
 | Check | Result |
 |---|---|
-| CoinGecko collection | 96–97 windows per 24 h; one missed window observed immediately after the deploy (deploy-boundary artifact, not a gap record); archive 20,919 rows, 0 unarchived, 50/50 digests OK |
-| Conventional attestation | 57 verified · 1 `finalized_unverified` (pre-fix 00:00 round) · 1 expired — unchanged by this assignment |
-| AI attestation | 5 verified (2 pilots + 04/08/12 UTC) · 4 expired (pre-fix) — unchanged |
+| CoinGecko collection | 96–97 windows per 24 h; archive 20,919 rows at 15:47, 0 unarchived, 50/50 digests OK; one missed window at 15:45 caused by the incident in §2.1 and closed by 16:00 |
+| Independent collection (post-fix) | 16:00 tick wrote **20/20 snapshots**; collection RPC budget now 12 calls, 10 used |
+| Conventional attestation | 57 verified · 1 `finalized_unverified` (pre-fix 00:00 round) · 1 expired · 1 `locally_committed` (16:00, verified moments later at 16:01:28, 118 s before deadline) |
+| AI attestation | 5 verified before 16:00, and the 16:00 round verified at 16:01:32, **566 s before its deadline**, attempts 1 |
 | Publication | live bundle refreshed each tick; licensed edition regenerated `15:48:49Z` with the digest |
-| CI | five jobs green on `c235040` (`Python`, `Security`, `worker`, `web`, `forecast-worker`) |
+| CI | five jobs green through `c235040`; the two later commits (`ef84e8d`, `d0c47f8`) re-run the same suite locally (79 Python · 35 ingest · **54 forecast** · 12 web) |
 | Secret/private-data scan | clean (488 indexed and historical versions checked) |
 
 ## 7. Residual risk and open items
 
-1. Coverage uplift is **not yet measured**; the first full hour of ticks after the deploy
-   gives the first honest number. The 80–100 % projection must not be quoted as a result
-   until then.
-2. The missed collection window at the deploy boundary is a deploy-time artifact; if it
-   recurs on subsequent ticks it needs investigation.
+1. Coverage uplift is **not yet measured**. The 16:00 tick proves the split is live and
+   collection is healthy; the first honest throughput number needs a full hour of ticks.
+   The 80–100 % projection must not be quoted as a result until then.
+2. A **config value can outrun a code bound** (this happened). Every future capacity change
+   must add the paired validation test at the same time — the new test now does that for
+   the coverage slice.
 3. Zero-reserve ambiguity needs an independent on-chain vault read to resolve; not added.
 4. A future collection-reader change could start a new unit epoch without a marker;
    persisting a `reader_version` is the recommended follow-up.
