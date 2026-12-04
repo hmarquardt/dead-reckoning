@@ -18,5 +18,8 @@
     "miniflare": {
       "ws": "8.23.1"
     }
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2"
   }
 }

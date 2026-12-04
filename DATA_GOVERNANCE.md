@@ -69,6 +69,25 @@ CoinGecko's published API Terms and licensing documentation generally prohibit c
 - Hard anti-circumvention caps enforced in code (`DailyReckoningEdition` & `generate_daily_reckoning_package`): maximum **12** aggregate attributed figures per edition, mandatory CoinGecko + GeckoTerminal attribution, and automatic `PermissionError` rejection of any per-entity Solana base58 address or bulk dataset dump.
 - **No circumvention:** *The Daily Reckoning* will never be used to archive or publish restricted derivative tables or circumvent deletion obligations. Non-synthetic publication referencing CoinGecko data is enabled only through `DR_LICENSED_PUBLICATION_ENABLED=1` + a live entitlement, and is limited to ≤12 aggregate attributed figures with no per-entity identifiers.
 
+### 2.1 Edition registry: presentation state only
+
+The automated edition pipeline keeps a Workers KV registry (`EDITIONS`) so that dated
+editions, their cards and their sitemap/RSS entries survive bundle churn. What it stores is
+deliberately narrow:
+
+| Stored | Not stored |
+|---|---|
+| edition slug (a date) | raw observations |
+| the already-published title and summary | licensed market figures beyond the published text |
+| a SHA-256 over those public fields | pool, token or wallet identifiers |
+| the rendered 1200x630 card PNG | evidence packets, forecasts, model outputs |
+| the list of card versions | any credential or API key |
+
+Ingest refuses any edition whose text matches a restricted-identifier pattern (base58
+mint/pool ids, 0x addresses, raw-observation wording, API-key wording), so a mis-licensed
+field cannot reach an image, a meta tag or a feed. Card rendering reads only the sanitised
+record; it never touches the research archive.
+
 ## 3. Retention enforcement audit (Phase 1–2)
 
 Audited across every storage surface on `2026-12-01 UTC` (`observatory/governance.py:audit_retention`):

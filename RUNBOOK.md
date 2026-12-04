@@ -299,6 +299,40 @@ Local `launchd` service commands (plist lives at `~/Library/LaunchAgents/com.ela
 - `uv run --locked python ops/local_agent.py install` — installs/bootstraps on a fresh macOS host.
 - `uv run --locked python ops/local_agent.py stop` — unloads and deletes plist permanently.
 
+## Publishing a Daily Reckoning edition (automated)
+
+Editions are published by the Worker, not by hand. The operator never edits a date list and
+never runs a card-generation command.
+
+1. **Publish.** `observatory/publish.py` writes the dated edition into the public bundle
+   (`panels.daily_reckoning.editions`) as it always has. That is the whole manual step, and
+   it stays gated by the licensing determination.
+2. **Reconcile.** The `dead-reckoning-web` cron (`7,17,27,37,47,57 * * * *`) sanitises the
+   edition, hashes its public presentation fields, writes it to the KV registry and renders
+   a 1200x630 PNG card. The same path runs on demand if a card is requested before a tick.
+3. **Derived surfaces.** `/daily-reckoning/<slug>` metadata, `/og/edition-<slug>-v<N>.png`,
+   `/api/editions`, `/rss.xml` and `/sitemap.xml` all read the registry, so they update
+   together with no further action.
+4. **Corrections.** Publishing corrected text for the same slug changes the content hash,
+   which increments `card_version`: the pinned card URL changes (busting every platform
+   cache), the permanent article URL does not, and the previous card stays resolvable.
+
+Health check (see `EDITION_AUTOMATION.md` for the full contract):
+
+```bash
+curl -s  https://deadreckoning.elasticbanana.com/api/editions | jq '.edition_index'
+curl -sI https://deadreckoning.elasticbanana.com/og/edition-<slug>-v<N>.png
+npx wrangler tail dead-reckoning-web --format json   # one edition_reconcile line per tick
+```
+
+A failed card render does **not** withhold the edition: the record is written first, the
+failure is logged as `card_failures`, and the next tick retries it. Duplicate reconciles are
+no-ops. The registry is presentation state only (slug, published title/summary, hash, PNG);
+it holds no licensed market data and no evidence payloads.
+
+Static route cards (the seven primary sections) are still committed PNGs produced by
+`python3 ops/generate_social_cards.py`; only dated-edition cards are generated at runtime.
+
 ## Licensing activation operations (ticket #26850)
 
 All licensing gates default closed; each requires an explicit flag **and** a live

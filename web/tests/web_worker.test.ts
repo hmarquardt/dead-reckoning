@@ -608,15 +608,71 @@ test("serves route-specific Open Graph and Twitter metadata with absolute PNG ca
     assert.ok(body.includes("og:image:alt"), "alt text for crawlers");
   }
 
-  // Dated editions get their own card and canonical URL.
-  const ed = await handleWebRequest(
+  // An edition date with no registry record is a soft 404: the canonical URL is kept, but
+  // the page is marked noindex and falls back to the section card rather than advertising
+  // a card for an edition that does not exist.
+  const unknown = await handleWebRequest(
+    new Request("https://deadreckoning.elasticbanana.com/daily-reckoning/2099-01-01"),
+    env,
+  );
+  const unknownBody = await unknown.text();
+  assert.ok(unknownBody.includes('name="robots" content="noindex, follow"'));
+  assert.ok(unknownBody.includes("/og/daily-reckoning.png?v="));
+  assert.ok(
+    unknownBody.includes(
+      'rel="canonical" href="https://deadreckoning.elasticbanana.com/daily-reckoning/2099-01-01"',
+    ),
+  );
+});
+
+test("a published edition renders pinned Open Graph metadata from the registry", async () => {
+  const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf-8");
+  const record = {
+    slug: "2026-12-04",
+    title: "Most liquidity halvings are not withdrawals",
+    summary: "47 apparent crashes decomposed into repricing, zero and near-zero reserves.",
+    published_at_utc: "2026-12-04T16:00:49Z",
+    revision: "v1.1",
+    synthetic_draft: false,
+    headline: "47 apparent crashes",
+    revisions: 2,
+    content_hash: "abc",
+    card_version: 2,
+    first_seen_utc: "2026-12-04T16:05:00Z",
+    card_updated_utc: "2026-12-05T09:30:00Z",
+    source: "bundle",
+  };
+  const kv = {
+    async get(key: string, type?: string) {
+      if (key !== "editions/index.json") return null;
+      return type === "json" ? [record] : JSON.stringify([record]);
+    },
+    async put() {},
+  };
+  const env = {
+    ASSETS: makeMockAssets({ "/": html }),
+    CANONICAL_ORIGIN: "https://deadreckoning.elasticbanana.com",
+    EDITIONS: kv,
+  } as unknown as WebEnv;
+
+  const res = await handleWebRequest(
     new Request("https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-04"),
     env,
   );
-  const edBody = await ed.text();
-  assert.ok(edBody.includes("/og/edition-2026-12-04.png?v="));
-  assert.ok(edBody.includes("rel=\"canonical\" href=\"https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-04\""));
-  assert.ok(edBody.includes("2026-12-04"));
+  const body = await res.text();
+  // Pinned, immutable card for the current content version: a correction changes this URL
+  // and leaves the article URL untouched.
+  assert.ok(
+    body.includes('content="https://deadreckoning.elasticbanana.com/og/edition-2026-12-04-v2.png"'),
+  );
+  assert.ok(
+    body.includes(
+      'rel="canonical" href="https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-04"',
+    ),
+  );
+  assert.ok(body.includes(record.title));
+  assert.ok(body.includes(record.summary));
+  assert.ok(!body.includes("noindex"), "a published edition is indexable");
 });
 
 test("serves real PNG cards with a long cache and rejects unknown slugs", async () => {

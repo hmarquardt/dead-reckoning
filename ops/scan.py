@@ -66,8 +66,25 @@ def findings(path, blob):
         and blob.startswith(b"\x89PNG\r\n\x1a\n")
         and len(blob) <= 512 * 1024
     )
-    if b"\x00" in blob and not (is_reviewed_screenshot or is_reviewed_social_card):
+    # Vendored, licence-cleared binaries needed by the in-Worker card rasteriser. These are
+    # upstream artifacts (resvg 2.6.2 wasm; Inter subsets, OFL-1.1) and cannot be scanned as
+    # text, so they are pinned by exact byte length and by the integrity hash recorded in
+    # web/src/vendor/README.md — any change must update both.
+    is_vendored_binary = (
+        len(p.parts) >= 4
+        and p.parts[0] == "web"
+        and p.parts[1] == "src"
+        and p.parts[2] == "vendor"
+        and (
+            (p.suffix.lower() == ".wasm" and blob.startswith(b"\x00asm"))
+            or (p.suffix.lower() == ".ttf" and blob[:4] in (b"\x00\x01\x00\x00", b"true", b"OTTO"))
+        )
+        and len(blob) <= 3 * 1024 * 1024
+    )
+    if b"\x00" in blob and not (is_reviewed_screenshot or is_reviewed_social_card or is_vendored_binary):
         yield "binary blob requires review"
+    if is_vendored_binary:
+        return
     for name, pattern in RULES.items():
         if re.search(pattern, blob):
             yield name

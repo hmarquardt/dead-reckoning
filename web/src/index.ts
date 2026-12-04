@@ -9,6 +9,16 @@
  */
 
 import { type PublicBundle, validatePublicArtifact } from "./publication.ts";
+import { planReconcile, sortEditions, type EditionRecord } from "./editions.ts";
+import { kvStore, memoryStore, type EditionStore } from "./registry.ts";
+import {
+  editionIndex,
+  parseEditionCardPath,
+  reconcileEditions,
+  serveEditionCard,
+  type PublicationDeps,
+} from "./edition-publication.ts";
+import type { SvgRasteriser } from "./raster.ts";
 
 export interface WebEnv {
   ASSETS: Fetcher;
@@ -26,6 +36,35 @@ export interface WebEnv {
   PUBLICATION_EDITION_MAX_AGE_S?: string;
   CANONICAL_ORIGIN?: string;
   PUBLIC_ANALYTICS_BEACON_TOKEN?: string;
+  /**
+   * Edition registry (presentation state only). KV is the one write capability this
+   * Worker holds: slugs, already-published titles/summaries, content hashes and rendered
+   * cards. It is not a research store and holds no licensed market data.
+   */
+  EDITIONS?: KVNamespace;
+}
+
+/** Registry access, with an in-isolate fallback for `wrangler dev` and unit tests. */
+const devStores = new WeakMap<object, EditionStore>();
+function editionStore(env: WebEnv): EditionStore {
+  if (env.EDITIONS) return kvStore(env.EDITIONS);
+  let store = devStores.get(env as unknown as object);
+  if (!store) {
+    store = memoryStore();
+    devStores.set(env as unknown as object, store);
+  }
+  return store;
+}
+
+/**
+ * Dependencies for the publication pipeline. The rasteriser is imported dynamically so the
+ * wasm module is only instantiated when a card is actually rendered — unit tests and every
+ * non-image request path never pay for it.
+ */
+async function publicationDeps(env: WebEnv): Promise<PublicationDeps> {
+  const { rasteriseSvg } = await import("./raster.ts");
+  const render: SvgRasteriser = rasteriseSvg;
+  return { store: editionStore(env), render, nowUtc: () => new Date().toISOString() };
 }
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -91,16 +130,17 @@ const OG_CARD_SLUGS = new Set([
   "daily-reckoning",
   "methodology",
   "about",
-  "edition-2026-12-03",
-  "edition-2026-12-04",
 ]);
 
 interface RouteMeta {
   title: string;
   description: string;
+  /** Absolute path of the social card image. */
   card: string;
   alt: string;
   path: string;
+  /** Set for edition dates that are not in the registry. */
+  noindex?: boolean;
 }
 
 const ROUTE_META: Record<string, RouteMeta> = {
@@ -162,28 +202,76 @@ const ROUTE_META: Record<string, RouteMeta> = {
   },
 };
 
-const EDITION_CARDS: Record<string, string> = {
-  "2026-12-03": "edition-2026-12-03",
-  "2026-12-04": "edition-2026-12-04",
-};
-
-/** Route metadata for a path, including dated editions and unknown paths. */
-function routeMeta(pathname: string): RouteMeta {
+/**
+ * Route metadata for a path. Dated editions are resolved from the durable registry, so a
+ * published edition's title, description and pinned card URL are always current and no
+ * per-edition map has to be maintained here.
+ */
+function routeMeta(pathname: string, editions: EditionRecord[] = []): RouteMeta {
   const clean = pathname.replace(/\/+$/, "") || "/";
-  const edition = clean.match(/^\/daily-reckoning\/(\d{4}-\d{2}-\d{2})$/);
-  if (edition) {
-    const date = edition[1];
+  const editionMatch = clean.match(/^\/daily-reckoning\/(\d{4}-\d{2}-\d{2})$/);
+  if (editionMatch) {
+    const slug = editionMatch[1];
+    const record = editions.find((e) => e.slug === slug);
+    if (!record) {
+      return {
+        title: `The Daily Reckoning — ${slug} — Dead Reckoning`,
+        description:
+          "This dated edition is not published. The Daily Reckoning publishes dated Solana " +
+          "market ecology research with stated uncertainty and a visible correction record.",
+        card: "/og/daily-reckoning.png",
+        alt: "The Daily Reckoning card: dark tile, teal radar sweep.",
+        path: `/daily-reckoning/${slug}`,
+        noindex: true,
+      };
+    }
+    const corrected = record.card_version > 1 || record.revisions > 1;
+    // Publisher titles often already carry the section name; never repeat it.
+    const titled = /^the\s+daily\s+reckoning/i.test(record.title)
+      ? record.title
+      : `${record.title} — The Daily Reckoning ${slug}`;
     return {
-      title: `The Daily Reckoning — ${date} UTC — Dead Reckoning`,
-      description:
-        `Dated Solana market ecology research for ${date} UTC: original findings, limited ` +
-        "attributed figures, sample sizes, uncertainty and limitations.",
-      card: EDITION_CARDS[date] ?? "daily-reckoning",
-      alt: `The Daily Reckoning edition card for ${date} UTC.`,
-      path: `/daily-reckoning/${date}`,
+      title: titled,
+      description: record.summary,
+      card: `/og/edition-${record.slug}-v${record.card_version}.png`,
+      alt: `The Daily Reckoning ${slug}${corrected ? " (corrected)" : ""}: ${record.title}`,
+      path: `/daily-reckoning/${slug}`,
     };
   }
-  return ROUTE_META[clean] ?? ROUTE_META["/"];
+  const base = ROUTE_META[clean] ?? ROUTE_META["/"];
+  return { ...base, card: `/og/${base.card}.png` };
+}
+
+/**
+ * Raw editions published in the bundle (live first, then demo). This is the only place the
+ * Worker learns about a new edition; everything downstream reads the registry.
+ */
+async function bundleEditions(env: WebEnv, origin: string): Promise<unknown[]> {
+  const live = await loadValidatedBundle(env, "live", origin);
+  const demo = await loadValidatedBundle(env, "demo", origin);
+  const pick = (b: typeof live) =>
+    b.ok && Array.isArray(b.bundle.panels.daily_reckoning?.editions)
+      ? (b.bundle.panels.daily_reckoning.editions as unknown[])
+      : [];
+  return [...pick(live), ...pick(demo)];
+}
+
+/**
+ * Registry editions, newest first. A cold registry (first deploy, or after a namespace
+ * reset) derives ephemeral records from the bundle so metadata never regresses while the
+ * cron catches up.
+ */
+async function currentEditions(env: WebEnv, origin: string): Promise<EditionRecord[]> {
+  const store = editionStore(env);
+  const stored = await store.listEditions();
+  if (stored.length > 0) return sortEditions(stored);
+  const { upserts } = await planReconcile([], await bundleEditions(env, origin), new Date().toISOString());
+  return sortEditions(upserts);
+}
+
+/** Publish every edition currently in the bundle. Idempotent: safe to run every tick. */
+async function reconcileFromBundles(env: WebEnv, origin: string) {
+  return reconcileEditions(await publicationDeps(env), await bundleEditions(env, origin));
 }
 
 function escapeAttr(value: string): string {
@@ -197,7 +285,11 @@ function escapeAttr(value: string): string {
 /** Server-rendered head block, so crawlers never depend on client-side rendering. */
 function metaBlock(meta: RouteMeta, canonical: string): string {
   const url = `${canonical}${meta.path}`;
-  const image = `${canonical}/og/${meta.card}.png?v=${OG_CARD_VERSION}`;
+  // Static route cards carry a cache-busting version; edition cards are already pinned to
+  // their content-hash version and are served immutable, so they need no query string.
+  const image = meta.card.startsWith("/og/edition-")
+    ? `${canonical}${meta.card}`
+    : `${canonical}${meta.card}?v=${OG_CARD_VERSION}`;
   const t = escapeAttr(meta.title);
   const d = escapeAttr(meta.description);
   const a = escapeAttr(meta.alt);
@@ -205,6 +297,7 @@ function metaBlock(meta: RouteMeta, canonical: string): string {
     `  <title>${t}</title>`,
     `  <meta name="description" content="${d}" />`,
     `  <link rel="canonical" href="${url}" />`,
+    ...(meta.noindex ? [`  <meta name="robots" content="noindex, follow" />`] : []),
     `  <meta property="og:type" content="website" />`,
     `  <meta property="og:site_name" content="Dead Reckoning — Elastic Banana Research" />`,
     `  <meta property="og:title" content="${t}" />`,
@@ -695,6 +788,10 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
         "no-store",
       );
     }
+    // The registry index is authoritative for the public edition listing: it is what the
+    // sitemap, the feed and every card URL are derived from, so the client and crawlers see
+    // exactly the same set of permanently addressable editions.
+    const editions = await currentEditions(env, url.origin);
     return withHeaders(
       JSON.stringify(
         {
@@ -702,6 +799,7 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
           presentation_mode: loaded.bundle.presentation_mode,
           generated_at_utc: loaded.bundle.generated_at_utc,
           daily_reckoning: loaded.bundle.panels.daily_reckoning,
+          edition_index: editionIndex(editions),
         },
         null,
         2,
@@ -739,91 +837,83 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
     return withHeaders(buildOgCardSvg(t, s, b), 200, "image/svg+xml; charset=utf-8", "public, max-age=3600");
   }
 
-  // RSS 2.0 Feed for The Daily Reckoning
+  // RSS 2.0 Feed for The Daily Reckoning. Items come from the registry, so a newly
+  // published edition appears without touching this feed, and each item pins the card
+  // version that matches the text it describes.
   if (url.pathname === "/rss.xml") {
-    const live = await loadValidatedBundle(env, "live", url.origin);
-    const demo = await loadValidatedBundle(env, "demo", url.origin);
-    const liveEds =
-      live.ok && Array.isArray(live.bundle.panels.daily_reckoning?.editions)
-        ? (live.bundle.panels.daily_reckoning.editions as Record<string, unknown>[])
-        : [];
-    const demoEds =
-      demo.ok && Array.isArray(demo.bundle.panels.daily_reckoning?.editions)
-        ? (demo.bundle.panels.daily_reckoning.editions as Record<string, unknown>[])
-        : [];
-    const items = (liveEds.length > 0 ? liveEds : demoEds)
+    const editions = await currentEditions(env, url.origin);
+    const items = editions
       .map((ed) => {
-        const link = `${canonical}/daily-reckoning/${xmlEscape(String(ed.slug ?? ""))}`;
-        return `    <item>
-      <title>${xmlEscape(String(ed.title ?? "The Daily Reckoning"))}</title>
-      <link>${link}</link>
-      <guid isPermaLink="true">${link}</guid>
-      <pubDate>${new Date(String(ed.published_at_utc ?? new Date().toISOString())).toUTCString()}</pubDate>
-      <description>${xmlEscape(String(ed.summary ?? ""))}</description>
-      <enclosure url="${canonical}/og/edition-${xmlEscape(String(ed.slug ?? ""))}.png?v=${OG_CARD_VERSION}" type="image/png" length="0"/>
-      <media:content xmlns:media="http://search.yahoo.com/mrss/" url="${canonical}/og/edition-${xmlEscape(String(ed.slug ?? ""))}.png?v=${OG_CARD_VERSION}" medium="image" type="image/png"/>
-    </item>`;
+        const link = `${canonical}/daily-reckoning/${xmlEscape(ed.slug)}`;
+        const cardUrl = `${canonical}/og/edition-${xmlEscape(ed.slug)}-v${ed.card_version}.png`;
+        return [
+          "    <item>",
+          `      <title>${xmlEscape(ed.title)}</title>`,
+          `      <link>${link}</link>`,
+          `      <guid isPermaLink="true">${link}</guid>`,
+          `      <pubDate>${new Date(ed.published_at_utc).toUTCString()}</pubDate>`,
+          `      <description>${xmlEscape(ed.summary)}</description>`,
+          `      <enclosure url="${cardUrl}" type="image/png" length="0"/>`,
+          `      <media:content url="${cardUrl}" medium="image" type="image/png"/>`,
+          "    </item>",
+        ].join(String.fromCharCode(10));
       })
-      .join("\n");
-    const rss = `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
-  <channel>
-    <title>The Daily Reckoning — Elastic Banana Research</title>
-    <link>${canonical}/daily-reckoning</link>
-    <atom:link href="${canonical}/rss.xml" rel="self" type="application/rss+xml"/>
-    <description>Dated Solana Market Ecology research dispatches and Proof of Signal benchmarks.</description>
-    <language>en-us</language>
-${items}
-  </channel>
-</rss>`;
+      .join(String.fromCharCode(10));
+    const rss = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">',
+      "  <channel>",
+      "    <title>The Daily Reckoning — Elastic Banana Research</title>",
+      `    <link>${canonical}/daily-reckoning</link>`,
+      `    <atom:link href="${canonical}/rss.xml" rel="self" type="application/rss+xml"/>`,
+      "    <description>Dated Solana Market Ecology research dispatches and Proof of Signal benchmarks.</description>",
+      "    <language>en-us</language>",
+      items,
+      "  </channel>",
+      "</rss>",
+    ].join(String.fromCharCode(10));
     return withHeaders(rss, 200, "application/rss+xml; charset=utf-8", "public, max-age=300");
   }
 
-  // Sitemap XML
+  // Sitemap XML. Dated editions come from the registry (bundle-derived when the registry is
+  // cold), so publishing an edition needs no edit here and historical editions keep their
+  // permanent URLs even if the bundle stops listing them.
   if (url.pathname === "/sitemap.xml") {
-    // Dated editions are discovered from the published bundle so every edition has a
-    // permanent, discoverable URL without editing this file.
-    const live = await loadValidatedBundle(env, "live", url.origin);
-    const demo = await loadValidatedBundle(env, "demo", url.origin);
-    const pick = (b: typeof live) =>
-      b.ok && Array.isArray(b.bundle.panels.daily_reckoning?.editions)
-        ? (b.bundle.panels.daily_reckoning.editions as Record<string, unknown>[])
-        : [];
-    const editionSlugs = Array.from(
-      new Set([
-        ...pick(live),
-        ...pick(demo),
-        // Editions published through the publication store are not always present in
-        // the observatory bundle yet, so known published dates are listed explicitly.
-        // Add a date here when an edition is published (see RUNBOOK, edition workflow).
-        ...["2026-12-03", "2026-12-04"].map((slug) => ({ slug })),
-      ]
-        .map((ed) => String(ed.slug ?? ""))
-        .filter((slug) => /^\d{4}-\d{2}-\d{2}$/.test(slug))),
-    ).sort();
-    const routes = [
-      "/",
-      "/atlas",
-      "/proof-of-signal",
-      "/receipts",
-      "/daily-reckoning",
-      ...editionSlugs.map((slug) => `/daily-reckoning/${slug}`),
-      "/methodology",
-      "/about",
+    const editions = await currentEditions(env, url.origin);
+    const routes: { path: string; changefreq: string; lastmod?: string }[] = [
+      { path: "/", changefreq: "hourly" },
+      { path: "/atlas", changefreq: "hourly" },
+      { path: "/proof-of-signal", changefreq: "hourly" },
+      { path: "/receipts", changefreq: "hourly" },
+      { path: "/daily-reckoning", changefreq: "hourly" },
+      ...editions.map((e) => ({
+        path: `/daily-reckoning/${e.slug}`,
+        changefreq: "daily",
+        lastmod: (e.card_updated_utc || e.published_at_utc).slice(0, 10),
+      })),
+      { path: "/methodology", changefreq: "weekly" },
+      { path: "/about", changefreq: "weekly" },
     ];
+    const NL = String.fromCharCode(10);
     const entries = routes
-      .map(
-        (r) => `  <url>
-    <loc>${canonical}${r}</loc>
-    <changefreq>${r.startsWith("/daily-reckoning/") ? "daily" : "hourly"}</changefreq>
-  </url>`,
-      )
-      .join("\n");
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${entries}
-</urlset>`;
-    return withHeaders(xml, 200, "application/xml; charset=utf-8", "public, max-age=3600");
+      .map((r) => {
+        const lines = [
+          "  <url>",
+          `    <loc>${canonical}${r.path}</loc>`,
+          `    <changefreq>${r.changefreq}</changefreq>`,
+        ];
+        if (r.lastmod) lines.push(`    <lastmod>${r.lastmod}</lastmod>`);
+        lines.push("  </url>");
+        return lines.join(NL);
+      })
+      .join(NL);
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      entries,
+      "</urlset>",
+    ].join(NL);
+    return withHeaders(xml, 200, "application/xml; charset=utf-8", "public, max-age=900");
   }
 
   // Robots.txt
@@ -842,9 +932,43 @@ ${entries}
     );
   }
 
-  // Social cards: committed 1200x630 PNGs, served from static assets with a long
-  // edge cache. The slug is checked against the catalogue so no arbitrary path can be
-  // reached through this branch.
+  // Dated-edition cards are rendered in-Worker from the registry record, so a new edition
+  // needs no committed file and no operator step. Pinned versions (`-v<N>`) are immutable;
+  // the unversioned path always resolves to the current version so a correction reaches
+  // crawlers quickly while every historical pin keeps resolving.
+  const cardRequest = parseEditionCardPath(url.pathname);
+  if (cardRequest) {
+    let served = await serveEditionCard(await publicationDeps(env), cardRequest);
+    if (!served) {
+      // Unknown edition, cold registry, or a render failure: try one reconcile pass so a
+      // freshly published edition can be served on first request.
+      try {
+        await reconcileFromBundles(env, url.origin);
+        served = await serveEditionCard(await publicationDeps(env), cardRequest);
+      } catch {
+        served = null;
+      }
+    }
+    if (!served) {
+      return withHeaders(JSON.stringify({ error: "not_found" }), 404, "application/json", "no-store");
+    }
+    return new Response(served.png as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Content-Length": String(served.png.byteLength),
+        "Cache-Control": served.immutable
+          ? "public, max-age=31536000, immutable"
+          : "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+        "ETag": `"edition-card-${cardRequest.slug}-v${served.version}"`,
+        ...SECURITY_HEADERS,
+      },
+    });
+  }
+
+  // Static route cards: committed 1200x630 PNGs served from static assets with a long edge
+  // cache. The slug is checked against the catalogue so no arbitrary path is reachable.
   if (url.pathname.startsWith("/og/") && url.pathname.endsWith(".png")) {
     const slug = url.pathname.slice(4, -4);
     if (OG_CARD_SLUGS.has(slug)) {
@@ -877,7 +1001,8 @@ ${entries}
   }
   if (isHtmlRoute && assetPath === "/") {
     const served = await assetResp.text();
-    const html = injectMeta(served, routeMeta(url.pathname), canonical);
+    const editions = await currentEditions(env, url.origin);
+    const html = injectMeta(served, routeMeta(url.pathname, editions), canonical);
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("Cache-Control", "public, max-age=300");
     return new Response(html, { status: 200, headers });
@@ -892,5 +1017,23 @@ ${entries}
 export default {
   async fetch(request: Request, env: WebEnv): Promise<Response> {
     return handleWebRequest(request, env);
+  },
+  /**
+   * Cron: publish any newly seen edition, render its card, and retry cards that failed.
+   * This is what removes the laptop from the loop — the publisher only has to put an
+   * edition in the public bundle, and the next tick makes it a permanent, carded edition.
+   */
+  async scheduled(_event: ScheduledController, env: WebEnv, ctx: ExecutionContext): Promise<void> {
+    const origin = env.CANONICAL_ORIGIN ?? "https://deadreckoning.elasticbanana.com";
+    ctx.waitUntil(
+      reconcileFromBundles(env, origin)
+        .then((outcome) => {
+          console.log(JSON.stringify({ event: "edition_reconcile", ...outcome }));
+        })
+        .catch((error) => {
+          // A failed tick must never take the site down; the next tick retries.
+          console.log(JSON.stringify({ event: "edition_reconcile_failed", error: String(error) }));
+        }),
+    );
   },
 };

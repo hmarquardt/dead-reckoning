@@ -6,6 +6,12 @@ why the previous `/og/card.svg` cards produced no preview. The cards are committ
 static assets, so the Worker serves them with no runtime rendering and CI needs no
 browser.
 
+Scope: the SEVEN static route cards only (Observatory, Atlas, Proof of Signal, Receipt
+Book, Daily Reckoning, Methodology, About). Dated-edition cards are rendered inside the
+Worker from the edition registry -- see `web/src/cards.ts` (the ported design system) and
+`EDITION_AUTOMATION.md`. Do not add editions here: that would put an operator command back
+in a publication path that is now automatic.
+
 Design rules
   * dark observatory tile (#0b1220), teal accents (#5eead4 / #2dd4bf), radar rings;
   * strong typography, nothing smaller than 19 px at 1200x630;
@@ -84,24 +90,6 @@ CARDS: list[tuple[str, str, str, str, str]] = [
     ),
 ]
 
-# Dated editions carry only figures published in that edition. 2026-12-03 keeps the
-# as-published interpretation for that day; 2026-12-04 carries the corrected one.
-EDITIONS: list[tuple[str, str, str, str, str]] = [
-    (
-        "edition-2026-12-03",
-        "THE DAILY RECKONING - 2026-12-03",
-        "A liquidity collapse that was mostly panel turnover",
-        "22 pools paired end to end, median liquidity ratio 0.923",
-        "21 of 22 moved together at flat token prices",
-    ),
-    (
-        "edition-2026-12-04",
-        "THE DAILY RECKONING - 2026-12-04",
-        "Most liquidity halvings are not withdrawals",
-        "47 crashes: 14 repricing, 4 exact zero, 28 near zero, 1 moderate",
-        "No collapse recovered within two hours",
-    ),
-]
 
 
 def radar_svg() -> str:
@@ -205,7 +193,7 @@ def render() -> int:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         view = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT})
-        for slug, kicker, title, subtitle, note in CARDS + EDITIONS:
+        for slug, kicker, title, subtitle, note in CARDS:
             view.set_content(page(title, kicker, subtitle, note), wait_until="load")
             target = OUT_DIR / f"{slug}.png"
             view.screenshot(path=str(target), type="png")
@@ -216,7 +204,7 @@ def render() -> int:
 
 
 def check() -> int:
-    expected = CARDS + EDITIONS
+    expected = CARDS
     missing = [
         f"{slug}.png" for slug, *_ in expected if not (OUT_DIR / f"{slug}.png").exists()
     ]

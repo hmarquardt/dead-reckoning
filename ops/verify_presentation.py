@@ -44,10 +44,10 @@ def run() -> int:
                 page = ctx.new_page()
                 errors: list[str] = []
                 csp: list[str] = []
-                page.on("pageerror", lambda e: errors.append(str(e)))
+                page.on("pageerror", lambda e, sink=errors: sink.append(str(e)))
                 page.on(
                     "console",
-                    lambda m: csp.append(m.text)
+                    lambda m, sink=csp: sink.append(m.text)
                     if "Content Security Policy" in m.text or "Refused to" in m.text
                     else None,
                 )

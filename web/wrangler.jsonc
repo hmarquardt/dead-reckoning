@@ -22,6 +22,17 @@
   // the publication bucket's public origin, so it holds no write/delete/list capability:
   // read-only access is enforced by infrastructure, not by convention. It still has ZERO
   // bindings to the private ingestion or forecasting D1 databases.
+  // Module rules: the card rasteriser ships as compiled wasm plus licence-cleared Inter
+  // subsets (see src/vendor/fonts/OFL.txt). Needed because Playwright cannot run here.
+  "rules": [
+    { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": false },
+    { "type": "Data", "globs": ["**/*.ttf"], "fallthrough": false }
+  ],
+  // Presentation-state registry only: edition slugs, already-published titles/summaries,
+  // content hashes and rendered cards. No licensed market data, no raw observations.
+  "kv_namespaces": [{ "binding": "EDITIONS", "id": "e4b36d37424a4cef96c01f7a21922032" }],
+  // Reconcile every ten minutes: publish newly seen editions and render their cards.
+  "triggers": { "crons": ["7,17,27,37,47,57 * * * *"] },
   "vars": {
     "CANONICAL_ORIGIN": "https://deadreckoning.elasticbanana.com",
     // Custom hostname on the publication bucket (no r2.dev in production).
