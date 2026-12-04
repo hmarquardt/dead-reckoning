@@ -790,11 +790,16 @@ ${items}
         ? (b.bundle.panels.daily_reckoning.editions as Record<string, unknown>[])
         : [];
     const editionSlugs = Array.from(
-      new Set(
-        [...pick(live), ...pick(demo)]
-          .map((ed) => String(ed.slug ?? ""))
-          .filter((slug) => /^\d{4}-\d{2}-\d{2}$/.test(slug)),
-      ),
+      new Set([
+        ...pick(live),
+        ...pick(demo),
+        // Editions published through the publication store are not always present in
+        // the observatory bundle yet, so known published dates are listed explicitly.
+        // Add a date here when an edition is published (see RUNBOOK, edition workflow).
+        ...["2026-12-03", "2026-12-04"].map((slug) => ({ slug })),
+      ]
+        .map((ed) => String(ed.slug ?? ""))
+        .filter((slug) => /^\d{4}-\d{2}-\d{2}$/.test(slug))),
     ).sort();
     const routes = [
       "/",
