@@ -1218,6 +1218,7 @@ function bindViewEvents(bundle) {
     try {
       const parsed = JSON.parse(ta.value);
       const res = await verifyReceiptLocally(parsed);
+      track("receipt_verify", { result: res.ok ? "pass" : "fail" });
       out.innerHTML = `
         <div style="margin-bottom:0.5rem">
           ${res.ok ? '<span class="badge badge-ok">VERIFIED — ALL CRYPTOGRAPHIC CHECKS PASSED</span>' : '<span class="badge badge-fail">VERIFICATION FAILED — TAMPERING OR MISMATCH DETECTED</span>'}
@@ -1363,6 +1364,7 @@ function navigate(path) {
   state.route = path;
   window.history.pushState({}, "", path);
   loadAndRender();
+  track("section_view", { section: sectionOf(path) });
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
@@ -1371,10 +1373,80 @@ function switchMode(mode) {
   state.mode = mode;
   state.selectedReceiptIdx = 0;
   loadAndRender();
+  track("mode_change", { mode });
+}
+
+// ---------------------------------------------------------------------------
+// Analytics (CFLab shared collector — reused, never reimplemented)
+// ---------------------------------------------------------------------------
+// The collector script sends one pageview per full page load and attaches UTM
+// parameters and a sessionStorage-only session id. Everything else is emitted here
+// through window.cflabAnalytics.track(). Payloads are deliberately minimal: a
+// section name, a mode, a date slug, or a boolean outcome. No licensed
+// observation, no pool or mint identifier, no forecast evidence and no personal
+// data is ever sent, and a missing or blocked collector degrades to a no-op.
+const ANALYTICS_SECTIONS = {
+  "/": "observatory",
+  "/atlas": "lifecycle_atlas",
+  "/proof-of-signal": "proof_of_signal",
+  "/receipts": "receipt_book",
+  "/daily-reckoning": "daily_reckoning",
+  "/methodology": "methodology",
+};
+
+function sectionOf(path) {
+  const clean = String(path || "/").split("?")[0].replace(/\/+$/, "") || "/";
+  if (clean.startsWith("/daily-reckoning/")) return "daily_reckoning_edition";
+  return ANALYTICS_SECTIONS[clean] || "other";
+}
+
+function track(name, props) {
+  try {
+    const lib = window.cflabAnalytics;
+    if (!lib || typeof lib.track !== "function") return;
+    lib.track(name, props || undefined);
+  } catch {
+    /* analytics must never break the page */
+  }
+}
+
+function initAnalytics() {
+  track("section_view", { section: sectionOf(state.route), initial: true });
+
+  // Outbound links, RSS, receipt verification and edition selection are delegated
+  // once so re-renders cannot double-count.
+  document.addEventListener("click", (ev) => {
+    const anchor = ev.target.closest?.("a[href]");
+    if (anchor) {
+      const href = anchor.getAttribute("href") || "";
+      if (href.includes("explorer.solana.com")) {
+        track("outbound_click", { target: "solana_explorer" });
+      } else if (href.includes("github.com")) {
+        track("outbound_click", { target: "github" });
+      } else if (href === "/rss.xml" || href.endsWith("/rss.xml")) {
+        track("rss_click", { section: sectionOf(state.route) });
+      } else if (href.startsWith("/daily-reckoning/")) {
+        const slug = href.split("/").filter(Boolean).pop() || "";
+        track("edition_open", { edition: /^\d{4}-\d{2}-\d{2}$/.test(slug) ? slug : "unknown" });
+      }
+      if (href.includes("/proof-of-signal") && sectionOf(state.route) !== "proof_of_signal") {
+        track("benchmark_click", { from: sectionOf(state.route) });
+      }
+    }
+
+    const target = ev.target.closest?.("[id]");
+    const id = target?.id || "";
+    if (id === "btn-verify-local") track("receipt_verify", { action: "requested" });
+    if (id === "btn-tamper-test") track("receipt_tamper_test", {});
+    if (id === "atlas-switch-demo" || id === "pos-switch-demo" || id === "rb-switch-demo" || id === "dr-switch-demo") {
+      track("demo_invite_click", { section: sectionOf(state.route) });
+    }
+  });
 }
 
 function init() {
   initTheme();
+  initAnalytics();
   const params = new URLSearchParams(window.location.search);
   if (params.get("mode") === "demo") state.mode = "demo";
 

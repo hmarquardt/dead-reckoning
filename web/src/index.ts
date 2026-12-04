@@ -34,9 +34,11 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
   "Content-Security-Policy":
-    // Cloudflare injects its own Web Analytics beacon at the edge for this zone; the
-    // CSP allows exactly that host and nothing else.
-    "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    // Cloudflare injects its own Web Analytics beacon at the edge for this zone.
+    // CFLab's shared collector (analytics.aismallbizguru.com) is the only other
+    // allowed script host: it is the same cookie-free collector used across the
+    // operator's sites, so no third-party analytics vendor is introduced.
+    "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com https://analytics.aismallbizguru.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com https://analytics.aismallbizguru.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
 };
 
 function withHeaders(

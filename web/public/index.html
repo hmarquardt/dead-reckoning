@@ -22,6 +22,10 @@
   <meta name="twitter:description" content="Every token has a life expectancy. Every prediction has a receipt." />
   <meta name="twitter:image" content="https://deadreckoning.elasticbanana.com/og/card.svg?section=observatory" />
 
+  <!-- Inline SVG favicon: no extra request, no text, dark observatory tile with a
+       teal radar sweep and crosshair so it stays legible at 16x16 and 32x32.
+       Allowed by CSP img-src data: and needs no asset file. -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2032%2032%22%3E%3Crect%20width=%2232%22%20height=%2232%22%20rx=%227%22%20fill=%22%230b1220%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%2211%22%20fill=%22none%22%20stroke=%22%23134e4a%22%20stroke-width=%222%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%226.5%22%20fill=%22none%22%20stroke=%22%235eead4%22%20stroke-width=%221.6%22%20opacity=%220.9%22/%3E%3Cpath%20d=%22M16%2016%20L16%205%20A11%2011%200%200%201%2025.5%2010.2%20Z%22%20fill=%22%232dd4bf%22%20opacity=%220.55%22/%3E%3Ccircle%20cx=%2216%22%20cy=%2216%22%20r=%222%22%20fill=%22%235eead4%22/%3E%3Cpath%20d=%22M16%203.5v2.2M16%2026.3v2.2M3.5%2016h2.2M26.3%2016h2.2%22%20stroke=%22%235eead4%22%20stroke-width=%221.5%22%20opacity=%220.55%22/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
@@ -107,5 +111,11 @@
   </footer>
 
   <script type="module" src="/js/app.js"></script>
+
+  <!-- CFLab analytics collector (reused, not reimplemented): cookie-free, IP-free,
+       DNT/GPC-honouring, sessionStorage-only session id. It sends one pageview per
+       full page load; the app emits SPA navigation and interaction events through
+       window.cflabAnalytics.track(). -->
+  <script defer src="https://analytics.aismallbizguru.com/script.js" data-site="as_ZS2dFsruFE4QNOnrzbJJg1"></script>
 </body>
 </html>

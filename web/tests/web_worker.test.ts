@@ -496,3 +496,75 @@ test("a missing or leaking licensed edition degrades to independent-only, never 
     restoreLeaky();
   }
 });
+
+/**
+ * 2026-12-04 presentation integrity: inline SVG favicon and CFLab analytics.
+ *
+ * Both are static-presentation concerns, so they are pinned here rather than in a
+ * browser suite: the favicon must stay self-contained (no extra request, no text)
+ * and the analytics integration must reuse the shared CFLab collector with the
+ * registered site id, allowed by exactly the two CSP hosts it needs.
+ */
+test("serves a self-contained inline SVG favicon with no extra request", () => {
+  const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf-8");
+  const icon = html.match(/<link rel="icon"[^>]*href="([^"]+)"/);
+  assert.ok(icon, "index.html must declare a favicon");
+  const href = icon![1];
+  assert.ok(href.startsWith("data:image/svg+xml,"), "favicon must be an inline SVG data URI");
+  const svg = decodeURIComponent(href.slice("data:image/svg+xml,".length));
+  assert.ok(svg.startsWith("<svg"), "decoded payload must be SVG");
+  assert.ok(!/<text/i.test(svg), "favicon must not contain text");
+  assert.ok(!/href="http/.test(svg), "favicon must not reference external assets");
+  assert.match(svg, /#0b1220/, "dark observatory tile background");
+  assert.match(svg, /#5eead4|#2dd4bf/, "teal sweep/crosshair accent");
+  assert.match(svg, /viewBox="0 0 32 32"/, "square 32x32 viewport scales to 16x16");
+  // No asset file is added: the only favicon is the inline URI.
+  assert.ok(!html.includes("/favicon.ico"));
+});
+
+test("loads the shared CFLab collector and permits it in the CSP", async () => {
+  const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf-8");
+  const script = html.match(/<script[^>]*src="https:\/\/analytics\.aismallbizguru\.com\/script\.js"[^>]*>/);
+  assert.ok(script, "index.html must load the CFLab collector");
+  const site = script![0].match(/data-site="(as_[A-Za-z0-9]{22})"/);
+  assert.ok(site, "collector must carry the registered site id");
+
+  const env: WebEnv = {
+    ASSETS: makeMockAssets({ "/": html }),
+    PUBLICATION_R2: undefined as never,
+    CANONICAL_ORIGIN: "https://deadreckoning.elasticbanana.com",
+  } as unknown as WebEnv;
+  const res = await handleWebRequest(new Request("https://deadreckoning.elasticbanana.com/"), env);
+  const csp = res.headers.get("content-security-policy") || "";
+  assert.match(csp, /script-src[^;]*https:\/\/analytics\.aismallbizguru\.com/);
+  assert.match(csp, /connect-src[^;]*https:\/\/analytics\.aismallbizguru\.com/);
+  assert.match(csp, /img-src[^;]*data:/);
+  // Cloudflare's own beacon stays allowed; nothing else is added.
+  assert.match(csp, /script-src[^;]*https:\/\/static\.cloudflareinsights\.com/);
+});
+
+test("analytics events stay minimal and never carry licensed or evidence fields", () => {
+  const app = readFileSync(join(PUBLIC_DIR, "js", "app.js"), "utf-8");
+  for (const name of [
+    "section_view",
+    "mode_change",
+    "benchmark_click",
+    "receipt_verify",
+    "receipt_tamper_test",
+    "outbound_click",
+    "rss_click",
+    "edition_open",
+  ]) {
+    assert.ok(app.includes(`track("${name}"`), `app.js must emit ${name}`);
+  }
+  // The adapter must be a no-op when the collector is absent or blocked.
+  assert.match(app, /function track\(name, props\)/);
+  assert.match(app, /if \(!lib \|\| typeof lib\.track !== "function"\) return;/);
+  const analyticsBlock = app.slice(app.indexOf("function initAnalytics"), app.indexOf("function init()"));
+  for (const forbidden of ["evidence", "probability", "pool", "mint", "signature", "observations"]) {
+    assert.ok(
+      !analyticsBlock.includes(forbidden),
+      `analytics payloads must not reference ${forbidden}`,
+    );
+  }
+});
