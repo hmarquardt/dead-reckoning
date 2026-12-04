@@ -397,6 +397,9 @@ export interface AttestationRunResult {
 /** Reasons after which a commitment can never become prospective evidence. */
 const TERMINAL_ATTESTATION_REASONS: readonly string[] = [
   "commitment_window_elapsed",
+  // Finalized, but observed too late to be prospective. The transaction is part of the
+  // record and must never be rewritten into a plainer "expired" row.
+  "finality_observed_after_deadline",
   "memo_payload_mismatch",
   "commitment_not_prior_to_origin",
   "commitment_not_prior_to_resolution_horizon",
@@ -542,7 +545,9 @@ export async function attestDueCommitments(
     try {
       // Expiry is a fact about time, not a retry: record it once and never broadcast.
       if (clock() > deadline) {
-        if (row.prior_reason !== "commitment_window_elapsed") {
+        // Only a round with no attestation history gets the expiry record: an existing
+        // record (a late finality, a send failure) is evidence and is left untouched.
+        if (row.prior_reason === null) {
           await recordAttestation(opts.db, {
             round_id: row.round_id,
             signer: opts.signer.pubkey,

@@ -350,3 +350,36 @@ test("attempts are bounded so a failing round cannot storm Devnet", async () => 
   assert.equal(after.submitted + after.reverified, 0, "the attempt bound holds");
   assert.equal(devnet.calls.filter((c) => c === "getTransaction").length, pollsBefore);
 });
+
+test("an existing late-finality record is preserved, not rewritten as expired", async () => {
+  const { db } = createTestD1(SCHEMA);
+  const signer = makeSigner();
+  const now = ORIGIN + 600;
+  const clock = () => now;
+  const l = { roundId: "indep-1796327400-6h", deadline: ORIGIN - 30, createdAt: ORIGIN - 300, root: "9".repeat(64) };
+  await seedLane(db, l);
+  // A transaction that finalized, but whose finality was observed after the deadline.
+  await db
+    .prepare(
+      `INSERT INTO forecast_attestations
+         (round_id, cluster, signer, memo_payload, tx_signature, finalized_slot, block_time,
+          verified, reason, origin_utc, horizon_hours, created_at)
+       VALUES (?1,'devnet',?2,'memo','sig-late',529000001,?3,0,'finality_observed_after_deadline',?4,1,?5)`,
+    )
+    .bind(l.roundId, signer.pubkey, ORIGIN - 60, ORIGIN, ORIGIN - 20)
+    .run();
+
+  const devnet = fakeDevnet({ signer, clock });
+  const res = await attestDueCommitments({
+    db, signer, rpcUrl: "https://api.devnet.solana.com", now, clock,
+    fetchImpl: devnet.fetchImpl as never, maxSubmissions: 2, maxPolls: 1, pollIntervalMs: 1,
+  });
+  assert.equal(res.submitted, 0);
+  assert.equal(devnet.sent.length, 0);
+  const row = await db
+    .prepare("SELECT reason, tx_signature FROM forecast_attestations WHERE round_id = ?1")
+    .bind(l.roundId)
+    .first<{ reason: string; tx_signature: string | null }>();
+  assert.equal(row?.reason, "finality_observed_after_deadline");
+  assert.equal(row?.tx_signature, "sig-late");
+});
