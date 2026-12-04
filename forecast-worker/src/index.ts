@@ -606,7 +606,9 @@ export async function runForecastTick(
         // Devnet-only capacity. The mainnet client keeps its own, unchanged caps, so two
         // attestation lanes can never borrow collection capacity: one commitment needs
         // genesis + blockhash + send + polls, so 16 covers both lanes in a single tick.
-        const attestationCalls = intEnv(env.DR_DEVNET_ATTEST_CALLS_PER_TICK, 16, 4, 24);
+        // Two lanes need genesis + blockhash + send + polls each; 20 leaves headroom so the
+        // second lane is never truncated by the first lane's polling.
+        const attestationCalls = intEnv(env.DR_DEVNET_ATTEST_CALLS_PER_TICK, 20, 4, 24);
         const devnetClient = await createRpcClient({
           db: env.FORECAST_DB, urls: [devnetEndpoint.url], now: nowFn(),
           maxCallsPerTick: attestationCalls, creditsPerTick: attestationCalls,
@@ -633,7 +635,7 @@ export async function runForecastTick(
           retryBackoffSeconds: intEnv(env.DR_DEVNET_ATTEST_BACKOFF_S, 120, 0, 900),
           claimSeconds: intEnv(env.DR_DEVNET_ATTEST_CLAIM_S, 240, 30, 600),
           maxPolls: intEnv(env.DR_DEVNET_ATTEST_POLLS, 5, 1, 8),
-          pollIntervalMs: 2_000,
+          pollIntervalMs: 1_500,
         });
       } catch (err) {
         attestation = {
