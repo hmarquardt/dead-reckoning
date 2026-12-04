@@ -181,7 +181,7 @@ stub the JSON-RPC surface rather than a live cluster.
 | Mainnet RPC | 12 calls / 24 credits per tick unchanged; 59 credits used today of 5,000; 1,867 of 100,000 this month. Only the Devnet pacing cap moved (9 → 20) |
 | Inference budget | $0.1131 total of $10.00; today $0.01639 of $1.00; the diagnostic cost 20 µUSD and is recorded |
 | Publication | artifact age 218 s, licensed edition `live_authorized`, receipt book now carries `status` per commitment |
-| CI | green on `c5cff63` |
+| CI | green on `c5cff63` (code commit). Suite totals run locally on the final tree: 79 Python + 51 forecast + 35 ingest + 9 web = **174 passed**; `ops/scan.py --history` clean (155 versions). The report-only commit `3ca4fbd` was still queued with no runner assigned at the time of writing |
 
 ## 6. Residual risk
 
