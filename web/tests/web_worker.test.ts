@@ -381,15 +381,16 @@ function makeEdition() {
 function stubOriginWithEdition(edition: Record<string, unknown> | null) {
   const live = JSON.parse(readFileSync(join(PUBLIC_DIR, "bundles", "live-bundle.json"), "utf-8"));
   const original = globalThis.fetch;
+  // One stable serialization *and one stable timestamp*, so the served bytes and the
+  // manifest digest agree even when the two fetches straddle a millisecond boundary.
+  // (Re-stamping inside the handler made this test flaky under load.)
+  const stamp = new Date().toISOString();
+  const editionBody =
+    edition === null ? null : JSON.stringify({ ...edition, generated_at_utc: stamp });
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(
       typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
     );
-    // One stable serialization so the served bytes and the manifest digest agree.
-    const editionBody =
-      edition === null
-        ? null
-        : JSON.stringify({ ...edition, generated_at_utc: new Date().toISOString() });
     if (url.pathname.endsWith("live-bundle.json")) {
       return new Response(JSON.stringify(live), { status: 200 });
     }
