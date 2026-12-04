@@ -91,7 +91,6 @@ CARDS: list[tuple[str, str, str, str, str]] = [
 ]
 
 
-
 def radar_svg() -> str:
     """Concentric rings, a sweep wedge and a crosshair, drawn once behind the text."""
     rings = "".join(

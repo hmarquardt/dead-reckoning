@@ -27,7 +27,10 @@ ROUTES = [
     ("/methodology", "Under the Hood"),
     ("/about", "About Dead Reckoning"),
 ]
-VIEWPORTS = {"desktop": {"width": 1280, "height": 900}, "mobile": {"width": 390, "height": 844}}
+VIEWPORTS = {
+    "desktop": {"width": 1280, "height": 900},
+    "mobile": {"width": 390, "height": 844},
+}
 SHOTS = Path(__file__).resolve().parents[1] / "docs" / "screenshots"
 
 
@@ -47,19 +50,28 @@ def run() -> int:
                 page.on("pageerror", lambda e, sink=errors: sink.append(str(e)))
                 page.on(
                     "console",
-                    lambda m, sink=csp: sink.append(m.text)
-                    if "Content Security Policy" in m.text or "Refused to" in m.text
-                    else None,
+                    lambda m, sink=csp: (
+                        sink.append(m.text)
+                        if "Content Security Policy" in m.text or "Refused to" in m.text
+                        else None
+                    ),
                 )
                 for route, expected in ROUTES:
                     page.goto(BASE + route, wait_until="networkidle")
                     page.wait_for_selector("#main-content h1", timeout=15000)
                     h1 = page.inner_text("#main-content h1")
-                    nav = page.eval_on_selector_all(".primary-nav a[data-nav]", "els => els.length")
-                    ack = page.eval_on_selector(".footer-hackathon", "el => el.innerText.length")
-                    icon = page.eval_on_selector_all("link[rel='icon']", "els => els.length")
+                    nav = page.eval_on_selector_all(
+                        ".primary-nav a[data-nav]", "els => els.length"
+                    )
+                    ack = page.eval_on_selector(
+                        ".footer-hackathon", "el => el.innerText.length"
+                    )
+                    icon = page.eval_on_selector_all(
+                        "link[rel='icon']", "els => els.length"
+                    )
                     active = page.eval_on_selector_all(
-                        ".primary-nav a.is-active, .primary-nav a[aria-current]", "els => els.length"
+                        ".primary-nav a.is-active, .primary-nav a[aria-current]",
+                        "els => els.length",
                     )
                     body = page.inner_text("#main-content")
                     problems = []
@@ -75,7 +87,10 @@ def run() -> int:
                         problems.append("favicon")
                     if route == "/about" and "project charter" not in body.lower():
                         problems.append("charter")
-                    if route.endswith("2026-12-04") and "2026-12-04" not in body.lower():
+                    if (
+                        route.endswith("2026-12-04")
+                        and "2026-12-04" not in body.lower()
+                    ):
                         problems.append("edition-date")
                     results.append(
                         {
@@ -90,11 +105,18 @@ def run() -> int:
                         }
                     )
                     if problems:
-                        failures.append(f"{engine_name}/{vp_name} {route}: {', '.join(problems)}")
-                    shot = SHOTS / f"presentation-{engine_name}-{vp_name}-{route.strip('/').replace('/', '-') or 'home'}.png"
+                        failures.append(
+                            f"{engine_name}/{vp_name} {route}: {', '.join(problems)}"
+                        )
+                    shot = (
+                        SHOTS
+                        / f"presentation-{engine_name}-{vp_name}-{route.strip('/').replace('/', '-') or 'home'}.png"
+                    )
                     page.screenshot(path=str(shot), full_page=False)
                 if errors:
-                    failures.append(f"{engine_name}/{vp_name} page errors: {errors[:3]}")
+                    failures.append(
+                        f"{engine_name}/{vp_name} page errors: {errors[:3]}"
+                    )
                 if csp:
                     failures.append(f"{engine_name}/{vp_name} CSP: {csp[:3]}")
                 ctx.close()

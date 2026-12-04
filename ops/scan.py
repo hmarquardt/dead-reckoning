@@ -77,11 +77,16 @@ def findings(path, blob):
         and p.parts[2] == "vendor"
         and (
             (p.suffix.lower() == ".wasm" and blob.startswith(b"\x00asm"))
-            or (p.suffix.lower() == ".ttf" and blob[:4] in (b"\x00\x01\x00\x00", b"true", b"OTTO"))
+            or (
+                p.suffix.lower() == ".ttf"
+                and blob[:4] in (b"\x00\x01\x00\x00", b"true", b"OTTO")
+            )
         )
         and len(blob) <= 3 * 1024 * 1024
     )
-    if b"\x00" in blob and not (is_reviewed_screenshot or is_reviewed_social_card or is_vendored_binary):
+    if b"\x00" in blob and not (
+        is_reviewed_screenshot or is_reviewed_social_card or is_vendored_binary
+    ):
         yield "binary blob requires review"
     if is_vendored_binary:
         return
