@@ -576,3 +576,83 @@ test("sampled reserve uses frozen u64 units and chain time; replayed out-of-wind
     ]);
   } finally { adapter.close(); }
 });
+
+/**
+ * 2026-12-04 coverage-capacity decision, pinned as a regression guard.
+ *
+ * The per-tick allowance rises 12 -> 20 calls and 24 -> 40 weighted credits, with an
+ * explicit 8-call / 16-credit slice reserved for txcov/v1 sweeping. The daily and
+ * monthly credit ceilings are the binding guards and must not move.
+ */
+test("published coverage-capacity configuration stays inside the approved ceilings", async () => {
+  const { readFileSync } = await import("node:fs");
+  const raw = readFileSync(join(HERE, "..", "wrangler.jsonc"), "utf-8");
+  const config = JSON.parse(raw.replace(/^\s*\/\/.*$/gm, "")) as {
+    vars: Record<string, string>;
+  };
+  const vars = config.vars;
+
+  assert.equal(vars.DR_MAX_RPC_CALLS_PER_TICK, "20");
+  assert.equal(vars.DR_RPC_CREDITS_PER_TICK, "40");
+  assert.equal(vars.DR_COVERAGE_RESERVED_CALLS, "8");
+  assert.equal(vars.DR_COVERAGE_MAX_WINDOWS, "6");
+  assert.equal(vars.DR_COVERAGE_MAX_TXS, "12");
+
+  // Ceilings, population, schedule and budgets are untouched by this decision.
+  assert.equal(vars.DR_RPC_DAILY_CREDITS, "5000");
+  assert.equal(vars.DR_RPC_MONTHLY_CREDITS, "100000");
+  assert.equal(vars.DR_MAX_POOLS_TRACKED, "20");
+  assert.equal(vars.DR_AI_BUDGET_USD_DAY, "1.00");
+  assert.equal(vars.DR_ALLOW_LICENSED_FORECASTING, "0");
+  assert.equal(vars.DR_ALLOW_PUBLIC_RPC_FALLBACK, "0");
+
+  // The coverage slice must be a strict subset of the tick allowance on both axes.
+  const calls = Number(vars.DR_MAX_RPC_CALLS_PER_TICK);
+  const credits = Number(vars.DR_RPC_CREDITS_PER_TICK);
+  const reserveCalls = Number(vars.DR_COVERAGE_RESERVED_CALLS);
+  assert.ok(reserveCalls > 0 && reserveCalls < calls);
+  assert.ok(calls - reserveCalls >= 10, "collection must keep at least 10 calls per tick");
+  assert.ok(credits >= calls, "weighted credits must be at least the call allowance");
+  assert.ok(Number(vars.DR_COVERAGE_RESERVE_CREDITS) < reserveCalls * 2);
+});
+
+/**
+ * Measurement-epoch guard: a reserve challenge whose origin predates the native-unit
+ * epoch must never be scored, because the stored scale changed at that boundary.
+ */
+test("reserve challenges that predate the unit epoch are censored, never scored", async () => {
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const { QUOTE_UNIT_EPOCH_START_UTC } = await import("../src/forecast_engine.ts");
+    const origin = QUOTE_UNIT_EPOCH_START_UTC - 5400; // 90 minutes before the epoch
+    const roundId = `indep-${origin}-1h`;
+    await db.prepare(
+      `INSERT INTO forecast_rounds (round_id, created_at, origin_utc, horizon_hours, target,
+         provenance_tier, feature_version, prompt_version, status)
+       VALUES (?,?,?,1,'quote_reserve_drop_50','independently_sourced_evidence','independent/v2.0','p', 'open')`,
+    ).bind(roundId, origin, origin).run();
+    await db.prepare(
+      `INSERT INTO forecast_challenges (challenge_id, round_id, subject_id, cluster_id, stratum,
+         lifecycle_state, origin_utc, cutoff_utc, deadline_utc, horizon_hours, target,
+         provenance_tier, evidence_hash, evidence_json, eligible)
+       VALUES ('c1',?, 'pool1','cluster1','low_native','independent_chain_native',?,?,?,1,
+         'quote_reserve_drop_50','independently_sourced_evidence','h',?,'1')`,
+    ).bind(
+      roundId,
+      origin,
+      origin - 120,
+      origin - 1,
+      JSON.stringify({ features: { quote_raw: "1000", quote_decimals: 9, finalized_slot: 10 } }),
+    ).run();
+
+    await resolveMaturedIndependentChallenges(db, origin + 7200);
+    const row = await db
+      .prepare("SELECT status, outcome, explanation FROM forecast_resolutions WHERE challenge_id='c1'")
+      .first<{ status: string; outcome: number | null; explanation: string }>();
+    assert.equal(row?.status, "censored_incomplete_coverage");
+    assert.equal(row?.outcome, null);
+    assert.match(String(row?.explanation), /predates the native-unit measurement epoch/);
+  } finally {
+    adapter.close();
+  }
+});

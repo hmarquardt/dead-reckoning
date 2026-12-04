@@ -444,6 +444,154 @@ export interface ResearchDigest {
 }
 
 export const RESEARCH_DIGESTS: Readonly<Record<string, ResearchDigest>> = {
+  "2026-12-04": {
+    edition_date_utc: "2026-12-04",
+    as_of_utc: "2026-12-04T15:30:00Z",
+    headline:
+      "Most one-hour liquidity halvings are not withdrawals — and the ones that look like data errors are persistent collapses",
+    observation_windows: {
+      coinGecko_window_utc: "2026-12-03T15:15:00Z to 2026-12-04T15:15:00Z (97 slots, 96/96 windows)",
+      independent_window_utc: "2026-12-02T03:15:00Z to 2026-12-04T15:15:00Z (post-unit-epoch only)",
+      ai_rounds_utc:
+        "2026-12-04T04:00Z, 08:00Z and 12:00Z (three natural rounds; 00:00Z pre-fix round excluded)",
+      measurement_epoch_start_utc: "2026-12-02T03:15:00Z",
+    },
+    findings: [
+      {
+        id: "apparent-crashes",
+        headline: "47 apparent one-hour liquidity crashes in a 24-hour window",
+        detail:
+          "Across 6,292 one-hour windows with a valid baseline and a non-zero prior reserve, 47 pools " +
+          "lost at least half of their provider-reported USD liquidity within one hour (0.75 percent). " +
+          "The 6-hour rate is 56 of 3,824 windows (1.46 percent). These are apparent reserve events, " +
+          "not yet a decomposition: the next three findings separate them by mechanism.",
+        denominator: "6,292 one-hour windows, 26 distinct pools, 24 hours",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "token-repricing",
+        headline: "14 of the 47 are token repricing, not liquidity movement",
+        detail:
+          "In 14 of the 47 events the pool's quoted token price also fell by at least half, so the USD " +
+          "liquidity decline is largely the token's own repricing measured through a USD reserve. " +
+          "Reporting these as withdrawals would attribute a price move to liquidity behaviour. This " +
+          "lane carries provider-reported USD values only; no exchange rate is ingested to decompose " +
+          "further.",
+        denominator: "14 of 47 declines, 11 distinct pools",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "collapse-not-error",
+        headline:
+          "32 of the 47 collapse to 1 percent or less of their prior reserve, and none of them recovers",
+        detail:
+          "32 events show a reserve at or below 1 percent of its one-hour-earlier value (4 of them at " +
+          "exactly zero) while the token price did not halve. Each was re-checked against following " +
+          "slots: none recovers within two hours, the four exact-zero runs persist for 1.75, 10.25, " +
+          "13.75 and 21.75 hours, and none returns above half of its prior reserve anywhere in the " +
+          "window. Persistent, unrecovered zero or near-zero reserves are the expected signature of a " +
+          "dead or delisted long-tail pool. These observations are therefore recorded as suspicious " +
+          "but not corroborated as erroneous: the provider field alone cannot separate 'reserve is " +
+          "zero' from 'pool no longer tracked'.",
+        denominator: "32 of 47 declines, 12 distinct pools, 0 recoveries within 2 hours",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "plausible-withdrawal",
+        headline: "Exactly one of the 47 is a moderate partial withdrawal",
+        detail:
+          "One event shows a reserve between 25 and 50 percent of its prior value with a flat token " +
+          "price (ratio 0.237) — the only observation in the window that looks like a partial " +
+          "liquidity withdrawal rather than repricing or collapse.",
+        denominator: "1 of 47 declines",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "dormancy",
+        headline: "The monitored panel is dormant, and that decides the swap outcomes",
+        detail:
+          "96.83 percent of durable pool-hours recorded zero trades; all 18 durable pools were dormant " +
+          "for at least six hours and none revived inside the window; the high-liquidity stratum " +
+          "stayed above 80 percent zero-tx hours. On this frame 'swap activity persists' is trivially " +
+          "false and 'inactivity persists' trivially true, so those outcomes describe panel " +
+          "composition rather than market behaviour.",
+        denominator: "1,638 durable pool-hours across 18 pools",
+        classification: "descriptive",
+        lane: "coingecko",
+      },
+      {
+        id: "measurement-epochs",
+        headline: "Independent-lane reserve units change at a recorded epoch, and nothing is rewritten",
+        detail:
+          "Every independent-pool native quote-vault series steps between 2026-12-02T00:30Z and " +
+          "03:15Z (18 of 20 pools), after which each series is constant between swaps. That is a " +
+          "measurement-unit change at a deployment boundary, not a market event. Nine of the eleven " +
+          "positive reserve outcomes ever recorded sit on that boundary because the frozen origin " +
+          "balance was denominated in the pre-epoch units; they remain in the historical record, are " +
+          "already published as excluded_legacy_timing, and are not counted as prospective evidence. " +
+          "No ratio in this edition spans the epoch.",
+        denominator: "20 independent pools, 2 epochs, 9 boundary positives preserved",
+        classification: "operational",
+        lane: "independent",
+      },
+      {
+        id: "attestation",
+        headline: "Three natural AI rounds were attested first attempt and all matured",
+        detail:
+          "The 04:00, 08:00 and 12:00 UTC rounds committed 320 leaves each and were verified on Devnet " +
+          "on the first attempt, 569, 553 and 567 seconds before their deadlines, with the conventional " +
+          "lane in the same ticks also verified. All three matured to 20 resolved reserve cases each " +
+          "(0 positive) and 18 censored plus 2 negative swap cases. With zero positive outcomes, no " +
+          "calibration, skill or ranking statement is supportable.",
+        denominator: "3 verified natural rounds, 60 resolved reserve cases, 0 positives",
+        classification: "operational",
+        lane: "independent",
+      },
+    ],
+    units_and_attribution: {
+      coinGecko_lane:
+        "Liquidity and token prices are provider-reported USD values per pool; every ratio is against " +
+        "that pool's own value one hour earlier, and every denominator counts windows with both " +
+        "endpoints valid and a non-zero baseline.",
+      independent_lane:
+        "Reserves are on-chain quote-vault integers reported as decimals-preserving values. No USD " +
+        "price is ingested in this lane, so reserves are reported as ratios only and never summed " +
+        "into dollars.",
+      measurement_epoch:
+        "Independent native-unit series change denomination at 2026-12-02T03:15:00Z. Observations on " +
+        "either side of that epoch are preserved unchanged but must never be compared, differenced or " +
+        "ratioed across it.",
+      zero_reserve_caveat:
+        "A provider reserve of exactly zero is reported as observed. It is not labelled erroneous: " +
+        "persistence across all following slots is consistent with a dead or delisted pool, and the " +
+        "field alone cannot distinguish the two.",
+      attribution: "Data by Coingecko API - On-chain data provided by GeckoTerminal",
+    },
+    evaluation_status: {
+      attested_scientifically_eligible_ai_cases: 60,
+      exploratory_pilot_scored_cases: 40,
+      positive_outcomes_in_ai_cohort: 0,
+      censored_swap_cases_in_ai_cohort: 54,
+      ranking_published: false,
+      note:
+        "Attested AI rounds are eligible and matured, but the cohort contains no positive outcome, so " +
+        "Brier and log-loss figures measure calibration on negatives only. No ranking is published.",
+    },
+    cross_lane_note:
+      "The two lanes are measured and reported separately and never pooled: CoinGecko figures are " +
+      "licensed provider aggregates, Solana figures are independently sourced chain evidence.",
+    limitations: [
+      "One 24-hour window for the licensed lane; the durable panel is 18 of 70 monitored pools.",
+      "Per-category event counts are small (1 to 32) and the categories are rule-based, not adjudicated.",
+      "Provider reserve zero and pool delisting are indistinguishable from the licensed field alone.",
+      "Independent-lane native units are not comparable across the 2026-12-02T03:15Z epoch.",
+      "Zero positive outcomes in the attested AI cohort: no skill, calibration or ranking claim is made.",
+    ],
+  },
   "2026-12-03": {
     edition_date_utc: "2026-12-03",
     as_of_utc: "2026-12-03T14:30:00Z",

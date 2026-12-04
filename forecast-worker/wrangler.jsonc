@@ -30,13 +30,21 @@
   "vars": {
     "DR_KILL_SWITCH": "0",
     "DR_ALLOW_LICENSED_FORECASTING": "0",
-    "DR_MAX_RPC_CALLS_PER_TICK": "12",
-    "DR_RPC_CREDITS_PER_TICK": "24",
+    // RPC split (2026-12-04 capacity decision): 20 calls / 40 credits per tick,
+    // of which 8 calls / 16 credits are reserved for txcov/v1 window sweeping so
+    // the coverage lane cannot be starved by collection. Daily (5,000) and monthly
+    // (100,000) weighted-credit ceilings are unchanged and remain the binding guard.
+    "DR_MAX_RPC_CALLS_PER_TICK": "20",
+    "DR_RPC_CREDITS_PER_TICK": "40",
     "DR_RPC_DAILY_CREDITS": "5000",
     "DR_RPC_MONTHLY_CREDITS": "100000",
     "DR_RPC_MAX_CALLS_PER_SECOND": "5",
     "DR_RPC_ENDPOINT_COOLDOWN_S": "900",
     "DR_ALLOW_PUBLIC_RPC_FALLBACK": "0",
+    "DR_COVERAGE_RESERVED_CALLS": "8",
+    "DR_COVERAGE_RESERVE_CREDITS": "4",
+    "DR_COVERAGE_MAX_WINDOWS": "6",
+    "DR_COVERAGE_MAX_TXS": "12",
     "DR_MAX_POOLS_TRACKED": "20",
     "DR_MAX_CHALLENGES_PER_ROUND": "10",
     "DR_AI_BUDGET_USD_DAY": "1.00",

@@ -9,6 +9,17 @@ const FORECAST_DOMAIN = "dead-reckoning/forecast/v1\0";
 const LEAF_DOMAIN = "\x00dead-reckoning/merkle-leaf/v1\0";
 const NODE_DOMAIN = "\x01dead-reckoning/merkle-node/v1\0";
 export const FEATURE_VERSION = "independent/v2.0";
+
+/**
+ * Measurement epoch for native quote-vault denominations in this lane.
+ *
+ * The stored quote-vault scale changed at the 2026-12-02T03:15:00Z deployment
+ * boundary (18 of 20 pools step by 21x to 4.9e11x, then stay constant between
+ * swaps). Observations on either side are preserved unchanged, but a reserve
+ * ratio, difference or threshold test across that boundary is meaningless, so
+ * resolution refuses to cross it rather than manufacturing a "drop".
+ */
+export const QUOTE_UNIT_EPOCH_START_UTC = 1796171700; // 2026-12-02T03:15:00Z
 export const PROMPT_VERSION = "pos-prompt/v1.0";
 
 export async function sha256(input: string | Uint8Array): Promise<Uint8Array> {
@@ -473,24 +484,32 @@ export async function resolveMaturedIndependentChallenges(
         explanation = "Sampled transaction history cannot establish a swap-free interval.";
       }
     } else if (ch.feature_version === FEATURE_VERSION && ch.target === "quote_reserve_drop_50") {
-      const origin = JSON.parse(ch.evidence_json).features;
-      const win = await db.prepare(`SELECT quote_raw, chain_time, finalized_slot FROM indep_snapshots
-        WHERE pool = ?1 AND chain_time > ?2 AND chain_time <= ?3 AND received <= ?4
-          AND finalized_slot > ?5 AND quote_decimals = ?6 AND quote_raw IS NOT NULL`)
-        .bind(ch.subject_id, ch.origin_utc, end, now, origin.finalized_slot, origin.quote_decimals)
-        .all<{quote_raw: string; chain_time: number; finalized_slot: number}>();
-      obsSlots = new Set(win.results.map(w => Math.ceil((w.chain_time - ch.origin_utc) / SLOT))).size;
-      const hit = win.results.find(w => 2n * BigInt(w.quote_raw) < BigInt(origin.quote_raw));
-      if (hit) {
-        status = "resolved_positive";
-        outcome = 1;
-        explanation = `Finalized vault snapshot at chain slot ${hit.finalized_slot} fell below half the frozen raw balance.`;
-      } else if (obsSlots === expectedSlots) {
-        status = "resolved_negative";
-        outcome = 0;
-        explanation = "No sampled balance fell below half the origin balance; every interval had a valid snapshot.";
+      if (ch.origin_utc < QUOTE_UNIT_EPOCH_START_UTC) {
+        // Cross-epoch reserve arithmetic is not permitted: the stored native scale
+        // changed at this boundary, so any comparison would be a unit artefact.
+        explanation =
+          "Origin predates the native-unit measurement epoch (2026-12-02T03:15:00Z); " +
+          "reserve values on either side are not comparable and the challenge is censored.";
       } else {
-        explanation = `Valid finalized balance in ${obsSlots} of ${expectedSlots} observation intervals.`;
+        const origin = JSON.parse(ch.evidence_json).features;
+        const win = await db.prepare(`SELECT quote_raw, chain_time, finalized_slot FROM indep_snapshots
+          WHERE pool = ?1 AND chain_time > ?2 AND chain_time <= ?3 AND received <= ?4
+            AND finalized_slot > ?5 AND quote_decimals = ?6 AND quote_raw IS NOT NULL`)
+          .bind(ch.subject_id, ch.origin_utc, end, now, origin.finalized_slot, origin.quote_decimals)
+          .all<{quote_raw: string; chain_time: number; finalized_slot: number}>();
+        obsSlots = new Set(win.results.map(w => Math.ceil((w.chain_time - ch.origin_utc) / SLOT))).size;
+        const hit = win.results.find(w => 2n * BigInt(w.quote_raw) < BigInt(origin.quote_raw));
+        if (hit) {
+          status = "resolved_positive";
+          outcome = 1;
+          explanation = `Finalized vault snapshot at chain slot ${hit.finalized_slot} fell below half the frozen raw balance.`;
+        } else if (obsSlots === expectedSlots) {
+          status = "resolved_negative";
+          outcome = 0;
+          explanation = "No sampled balance fell below half the origin balance; every interval had a valid snapshot.";
+        } else {
+          explanation = `Valid finalized balance in ${obsSlots} of ${expectedSlots} observation intervals.`;
+        }
       }
     }
 
