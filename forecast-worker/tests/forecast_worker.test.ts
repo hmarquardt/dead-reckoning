@@ -656,3 +656,58 @@ test("reserve challenges that predate the unit epoch are censored, never scored"
     adapter.close();
   }
 });
+
+/**
+ * The published coverage slice must be accepted by the code's own validation bounds.
+ *
+ * 2026-12-04: raising DR_COVERAGE_RESERVED_CALLS above the old 0..4 bound made every
+ * scheduled tick throw before any RPC call. This asserts the deployed pair is valid and
+ * that an over-large slice is rejected rather than silently starving collection.
+ */
+test("accepts the deployed coverage slice and rejects one that would starve collection", async () => {
+  const { readFileSync } = await import("node:fs");
+  const raw = readFileSync(join(HERE, "..", "wrangler.jsonc"), "utf-8");
+  const vars = (JSON.parse(raw.replace(/^\s*\/\/.*$/gm, "")) as { vars: Record<string, string> }).vars;
+  const reserve = Number(vars.DR_COVERAGE_RESERVED_CALLS);
+  assert.ok(Number.isInteger(reserve) && reserve >= 0 && reserve <= 8, "slice must fit the code bound");
+  assert.ok(reserve < Number(vars.DR_MAX_RPC_CALLS_PER_TICK));
+
+  const { db, adapter } = createTestD1(SCHEMA);
+  try {
+    const { fetchImpl } = makeMockRpcFetch({ quoteAmount: 100, lpSupply: 1000n, swaps: false });
+    const base: ForecastEnv = {
+      FORECAST_DB: db,
+      SOLANA_RPC_URL: "https://mock-rpc.example",
+      DR_RPC_MAX_CALLS_PER_SECOND: "50",
+      DR_MAX_RPC_CALLS_PER_TICK: "20",
+      DR_RPC_CREDITS_PER_TICK: "40",
+    };
+    // Deployed value: runs, and the tick is not aborted.
+    const ok = await runForecastTick({ ...base, DR_COVERAGE_RESERVED_CALLS: "8" }, {
+      nowFn: () => 1800000000 + 10,
+      fetchImpl,
+    });
+    assert.equal(ok.ran, true);
+    assert.equal(ok.reason ?? null, null);
+
+    // A slice outside the code bound is refused outright...
+    await assert.rejects(
+      () => runForecastTick({ ...base, DR_COVERAGE_RESERVED_CALLS: "9" }, {
+        nowFn: () => 1800000000 + 10,
+        fetchImpl,
+      }),
+      /Invalid integer env/,
+    );
+    // ...and a slice equal to the whole allowance can never starve collection silently.
+    await assert.rejects(
+      () =>
+        runForecastTick(
+          { ...base, DR_MAX_RPC_CALLS_PER_TICK: "8", DR_COVERAGE_RESERVED_CALLS: "8" },
+          { nowFn: () => 1800000000 + 10, fetchImpl },
+        ),
+      /DR_COVERAGE_RESERVED_CALLS must be less than/,
+    );
+  } finally {
+    adapter.close();
+  }
+});

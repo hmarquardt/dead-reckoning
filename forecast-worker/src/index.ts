@@ -466,7 +466,14 @@ export async function runForecastTick(
     const cooldownSeconds = intEnv(env.DR_RPC_ENDPOINT_COOLDOWN_S, 900, 60, 86_400);
     const maxPools = intEnv(env.DR_MAX_POOLS_TRACKED, 20, 1, 50);
     const maxChallenges = intEnv(env.DR_MAX_CHALLENGES_PER_ROUND, 10, 1, 25);
-    const coverageReserve = intEnv(env.DR_COVERAGE_RESERVED_CALLS, 2, 0, 4);
+    // Coverage slice of the per-tick allowance. The upper bound must stay below
+    // maxRpc (20 today) so collection always keeps at least one call; it was 4 when
+    // the ceiling was 12, and the 2026-12-04 capacity decision raised both together.
+    // A value outside the bound throws, so this pair must be reviewed as one change.
+    const coverageReserve = intEnv(env.DR_COVERAGE_RESERVED_CALLS, 2, 0, 8);
+    if (coverageReserve >= maxRpc) {
+      throw new RangeError("DR_COVERAGE_RESERVED_CALLS must be less than DR_MAX_RPC_CALLS_PER_TICK");
+    }
 
     let observationError: string | null = null;
     const fetchImpl = deps?.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
