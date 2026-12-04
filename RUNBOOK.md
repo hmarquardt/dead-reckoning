@@ -304,9 +304,12 @@ Local `launchd` service commands (plist lives at `~/Library/LaunchAgents/com.ela
 Editions are published by the Worker, not by hand. The operator never edits a date list and
 never runs a card-generation command.
 
-1. **Publish.** `observatory/publish.py` writes the dated edition into the public bundle
-   (`panels.daily_reckoning.editions`) as it always has. That is the whole manual step, and
-   it stays gated by the licensing determination.
+1. **Publish.** The licensed ingest Worker writes the dated edition to its own keys:
+   `publication/editions/<slug>.json` (write-once), `publication/editions/index.json` and
+   the legacy single key `publication/licensed-edition.json`. It stays gated by the
+   licensing determination. The observatory bundle is rebuilt from the independent
+   forecasting database and carries no edition panel — reading editions from it was the
+   broken half of the contract, now replaced by the keys above.
 2. **Reconcile.** The `dead-reckoning-web` cron (`7,17,27,37,47,57 * * * *`) sanitises the
    edition, hashes its public presentation fields, writes it to the KV registry and renders
    a 1200x630 PNG card. The same path runs on demand if a card is requested before a tick.

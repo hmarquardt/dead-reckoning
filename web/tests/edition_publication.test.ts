@@ -267,3 +267,46 @@ test("reconcile plan sorts newest first and exposes stable public URLs", async (
   assert.equal(index[0].card_url, "/og/edition-2026-12-04-v1.png");
   assert.equal(index[0].canonical_url, "/daily-reckoning/2026-12-04");
 });
+
+test("long published headlines keep their full subtitle instead of being truncated", () => {
+  // The real 2026-12-04 headline is four lines at display size. The accent line may be
+  // dropped to make room, but published copy must not be clipped mid-sentence.
+  const spec = {
+    kicker: "THE DAILY RECKONING · 2026-12-04",
+    title:
+      "Most one-hour liquidity halvings are not withdrawals — and the ones that look like data errors are persistent collapses",
+    subtitle:
+      "Descriptive CoinGecko-derived population ecology for a bounded panel of long-tail Solana pools: lifecycle distribution, cohort composition, DEX concentration and data quality.",
+    note: "47 apparent one-hour liquidity crashes in a 24-hour window",
+  };
+  const layout = layoutCard(spec);
+  assert.ok(layout.bottom <= 496);
+  assert.equal(layout.subLines.join(" "), spec.subtitle, "subtitle is complete");
+  assert.equal(layout.titleLines.join(" "), spec.title, "title is complete");
+});
+
+test("the CORRECTED label reflects a change to this edition, not older corrections", () => {
+  const base = {
+    slug: "2026-12-04",
+    title: "Headline",
+    summary: "Summary.",
+    headline: "A finding",
+    revisions: 2,
+    synthetic_draft: false,
+  } as EditionRecord;
+  assert.doesNotMatch(editionCardSpec({ ...base, card_version: 1 }).kicker, /CORRECTED/);
+  assert.match(editionCardSpec({ ...base, card_version: 2 }).kicker, /CORRECTED/);
+});
+
+test("a pinned card is write-once: concurrent reconciles cannot overwrite pixels", async () => {
+  const store = memoryStore();
+  const first = new Uint8Array([1, 2, 3]);
+  const second = new Uint8Array([9, 9, 9]);
+  const d = { store, render: async () => first, nowUtc: () => "2026-12-04T17:00:00Z" };
+  await reconcileEditions(d, [editionRaw()]);
+  assert.deepEqual(Array.from((await store.getCard("2026-12-04", 1)) ?? []), [1, 2, 3]);
+
+  // A racing writer with different bytes for the same version is ignored.
+  await store.putCard("2026-12-04", 1, second);
+  assert.deepEqual(Array.from((await store.getCard("2026-12-04", 1)) ?? []), [1, 2, 3]);
+});

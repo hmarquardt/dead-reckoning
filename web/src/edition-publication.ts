@@ -103,15 +103,19 @@ export function parseEditionCardPath(pathname: string): CardRequest | null {
 export async function serveEditionCard(
   deps: PublicationDeps,
   request: CardRequest,
+  scope: "live" | "demo" = "live",
 ): Promise<{ png: Uint8Array; version: number; immutable: boolean } | null> {
   const editions = await deps.store.listEditions();
   const record = editions.find((e) => e.slug === request.slug);
   if (!record) return null;
+  // Synthetic demonstration editions are never served through live discovery.
+  if (scope === "live" && record.synthetic_draft) return null;
   const version = request.version ?? record.card_version;
   if (version < 1 || version > record.card_version) return null;
 
   const stored = await deps.store.getCard(record.slug, version);
   if (stored) return { png: stored, version, immutable: request.version !== undefined };
+
 
   // Only the current version can be re-rendered; older versions are immutable history and
   // must already exist (we never re-mint a past card from newer content).

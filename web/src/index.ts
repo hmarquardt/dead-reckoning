@@ -10,6 +10,7 @@
 
 import { type PublicBundle, validatePublicArtifact } from "./publication.ts";
 import { planReconcile, sortEditions, type EditionRecord } from "./editions.ts";
+import { loadLicensedEditions, type LicensedEditionDocument } from "./edition-source.ts";
 import { kvStore, memoryStore, type EditionStore } from "./registry.ts";
 import {
   editionIndex,
@@ -243,17 +244,44 @@ function routeMeta(pathname: string, editions: EditionRecord[] = []): RouteMeta 
 }
 
 /**
- * Raw editions published in the bundle (live first, then demo). This is the only place the
- * Worker learns about a new edition; everything downstream reads the registry.
+ * Editions the licensed producer has published. This is the authoritative source for live
+ * discovery: the observatory bundle is rebuilt from the independent forecasting database
+ * only, so it never carries a `daily_reckoning` panel (that mismatch is what kept genuine
+ * editions out of the registry).
  */
-async function bundleEditions(env: WebEnv, origin: string): Promise<unknown[]> {
-  const live = await loadValidatedBundle(env, "live", origin);
+async function licensedEditionInputs(env: WebEnv, origin: string): Promise<unknown[]> {
+  const documents = await loadLicensedEditions(env, origin);
+  return documents.map((doc: LicensedEditionDocument) => ({
+    slug: doc.slug,
+    edition_date_utc: doc.edition_date_utc,
+    title: doc.title,
+    summary: doc.summary,
+    published_at_utc: doc.published_at_utc,
+    revision: doc.revision,
+    revisions: doc.revisions,
+    findings: doc.findings,
+    synthetic_draft: false,
+  }));
+}
+
+/**
+ * Synthetic validation editions. They are demonstration content and must never appear in
+ * live discovery, so they are only collected when a caller explicitly asks for demo mode.
+ */
+async function demoEditionInputs(env: WebEnv, origin: string): Promise<unknown[]> {
   const demo = await loadValidatedBundle(env, "demo", origin);
-  const pick = (b: typeof live) =>
-    b.ok && Array.isArray(b.bundle.panels.daily_reckoning?.editions)
-      ? (b.bundle.panels.daily_reckoning.editions as unknown[])
+  const editions =
+    demo.ok && Array.isArray(demo.bundle.panels.daily_reckoning?.editions)
+      ? (demo.bundle.panels.daily_reckoning.editions as unknown[])
       : [];
-  return [...pick(live), ...pick(demo)];
+  return editions
+    .filter((e) => (e as Record<string, unknown>)?.synthetic_draft === true)
+    .map((e) => ({ ...(e as Record<string, unknown>), synthetic_draft: true }));
+}
+
+/** Live edition inputs: licensed editions only, never synthetic. */
+async function liveEditionInputs(env: WebEnv, origin: string): Promise<unknown[]> {
+  return licensedEditionInputs(env, origin);
 }
 
 /**
@@ -261,17 +289,22 @@ async function bundleEditions(env: WebEnv, origin: string): Promise<unknown[]> {
  * reset) derives ephemeral records from the bundle so metadata never regresses while the
  * cron catches up.
  */
-async function currentEditions(env: WebEnv, origin: string): Promise<EditionRecord[]> {
+async function currentEditions(env: WebEnv, origin: string, scope: "live" | "demo" = "live"): Promise<EditionRecord[]> {
   const store = editionStore(env);
   const stored = await store.listEditions();
-  if (stored.length > 0) return sortEditions(stored);
-  const { upserts } = await planReconcile([], await bundleEditions(env, origin), new Date().toISOString());
-  return sortEditions(upserts);
+  const liveOnly = (records: EditionRecord[]) => records.filter((r) => !r.synthetic_draft);
+  if (stored.length > 0) {
+    return sortEditions(scope === "live" ? liveOnly(stored) : stored);
+  }
+  const inputs = scope === "demo" ? await demoEditionInputs(env, origin) : await liveEditionInputs(env, origin);
+  const { upserts } = await planReconcile([], inputs, new Date().toISOString());
+  return sortEditions(scope === "live" ? liveOnly(upserts) : upserts);
 }
 
 /** Publish every edition currently in the bundle. Idempotent: safe to run every tick. */
-async function reconcileFromBundles(env: WebEnv, origin: string) {
-  return reconcileEditions(await publicationDeps(env), await bundleEditions(env, origin));
+async function reconcileFromBundles(env: WebEnv, origin: string, scope: "live" | "demo" = "live") {
+  const inputs = scope === "demo" ? await demoEditionInputs(env, origin) : await liveEditionInputs(env, origin);
+  return reconcileEditions(await publicationDeps(env), inputs);
 }
 
 function escapeAttr(value: string): string {
@@ -791,7 +824,7 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
     // The registry index is authoritative for the public edition listing: it is what the
     // sitemap, the feed and every card URL are derived from, so the client and crawlers see
     // exactly the same set of permanently addressable editions.
-    const editions = await currentEditions(env, url.origin);
+    const editions = await currentEditions(env, url.origin, mode === "demo" ? "demo" : "live");
     return withHeaders(
       JSON.stringify(
         {
@@ -938,13 +971,14 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
   // crawlers quickly while every historical pin keeps resolving.
   const cardRequest = parseEditionCardPath(url.pathname);
   if (cardRequest) {
-    let served = await serveEditionCard(await publicationDeps(env), cardRequest);
+    const cardScope = url.searchParams.get("mode") === "demo" ? "demo" : "live";
+    let served = await serveEditionCard(await publicationDeps(env), cardRequest, cardScope);
     if (!served) {
       // Unknown edition, cold registry, or a render failure: try one reconcile pass so a
       // freshly published edition can be served on first request.
       try {
-        await reconcileFromBundles(env, url.origin);
-        served = await serveEditionCard(await publicationDeps(env), cardRequest);
+        await reconcileFromBundles(env, url.origin, cardScope);
+        served = await serveEditionCard(await publicationDeps(env), cardRequest, cardScope);
       } catch {
         served = null;
       }

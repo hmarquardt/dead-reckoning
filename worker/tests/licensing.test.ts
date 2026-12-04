@@ -784,10 +784,37 @@ describe("public aggregate edition (Phase 4.2)", () => {
     assert.equal(manifest.sha256, result.public_edition?.sha256);
     assert.equal(manifest.evidence_classification, "restricted_derivatives");
 
-    // The public bucket receives ONLY the edition keys, never archive chunks.
+    // The public bucket receives ONLY edition artifacts, never archive chunks. Each dated
+    // edition is also written once as an immutable per-date document, plus an index the
+    // observatory registry enumerates (this is the producer half of the contract).
     for (const key of publicBucket.objects.keys()) {
-      assert.ok(key.startsWith("publication/licensed-"), `unexpected public key ${key}`);
+      assert.ok(
+        key.startsWith("publication/licensed-") || key.startsWith("publication/editions/"),
+        `unexpected public key ${key}`,
+      );
     }
+
+    const date = edition.edition_date_utc as string;
+    const doc = JSON.parse(publicBucket.objects.get(`publication/editions/${date}.json`)!);
+    assert.equal(doc.schema_version, "public-edition/v1.0");
+    assert.equal(doc.slug, date);
+    assert.equal(doc.published_at_utc, edition.generated_at_utc);
+    assert.ok(Array.isArray(doc.findings));
+    assert.ok(Array.isArray(doc.corrections) && doc.corrections.length >= 1);
+    assert.match(String(doc.attribution), /Coingecko/);
+    assert.equal(doc.provenance.generation, "automatic");
+    assert.doesNotMatch(JSON.stringify(doc), /TestPool/);
+
+    const index = JSON.parse(publicBucket.objects.get("publication/editions/index.json")!);
+    assert.deepEqual(
+      index.editions.map((e: { slug: string }) => e.slug),
+      [date],
+    );
+
+    // Re-running must not rewrite a published per-date document or duplicate index entries.
+    await publishLicensedResearch({ db, bucket: privateBucket, publicBucket, env, now: NOW + 60 });
+    const index2 = JSON.parse(publicBucket.objects.get("publication/editions/index.json")!);
+    assert.equal(index2.editions.filter((e: { slug: string }) => e.slug === date).length, 1);
   });
 
   it("writes no public edition while the publication gate is closed", async () => {

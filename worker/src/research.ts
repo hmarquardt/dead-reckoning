@@ -32,6 +32,19 @@ import {
 export const RESEARCH_SCHEMA_VERSION = "licensed-research/v1.0";
 export const RESEARCH_PREFIX = "preview/research";
 export const RESEARCH_ARTIFACT_CLASS = "restricted_derivatives";
+/**
+ * Correction record attached to every published edition. It is also consumed by the
+ * historical recovery path, so the wording lives in exactly one place.
+ */
+export const EDITION_CORRECTIONS: readonly { at_utc: string; scope: string; detail: string }[] = [
+  {
+    at_utc: "2026-12-03T00:00:00Z",
+    scope: "lifecycle_denominator",
+    detail:
+      "Editions published before this date classified 138 rows for 69 monitored pools: the per-pool first/last-row selection was not unique when a pool had both a discovery and a snapshot row at the same slot, so every pool was counted twice. The aggregation now selects exactly one row per pool and both denominators are published. Earlier artifacts are preserved unchanged.",
+  },
+];
+
 export const ATTRIBUTION =
   "Data by Coingecko API - On-chain data provided by GeckoTerminal";
 
@@ -693,6 +706,13 @@ export const RESEARCH_WRITER = "licensed-research-writer";
 /** Public edition artifact (Phase 4.2). Narrowly scoped: aggregates only. */
 export const PUBLIC_EDITION_SCHEMA_VERSION = "public-edition/v1.0";
 export const PUBLIC_EDITION_KEY = "publication/licensed-edition.json";
+
+/**
+ * Per-date edition documents + index. The observatory enumerates these to build its durable
+ * registry, so a new edition needs no operator step and history survives the single-key
+ * artifact being overwritten by the next day's run.
+ */
+export const PUBLIC_EDITIONS_PREFIX = "publication/editions/";
 export const PUBLIC_EDITION_MANIFEST_KEY = "publication/licensed-manifest.json";
 
 /**
@@ -848,18 +868,63 @@ export function buildPublicEdition(
       preserved_restrictions: Object.keys(PRESERVED_RESTRICTIONS).sort(),
     },
     attribution: ATTRIBUTION,
-    corrections: [
-      {
-        at_utc: "2026-12-03T00:00:00Z",
-        scope: "lifecycle_denominator",
-        detail:
-          "Editions published before this date classified 138 rows for 69 monitored pools: the per-pool first/last-row selection was not unique when a pool had both a discovery and a snapshot row at the same slot, so every pool was counted twice. The aggregation now selects exactly one row per pool and both denominators are published. Earlier artifacts are preserved unchanged.",
-      },
-    ],
+    corrections: EDITION_CORRECTIONS,
     panels: { licensed_research: panel },
   };
 }
 
+
+/**
+ * Narrow, self-contained edition document consumed by the observatory registry.
+ *
+ * Only already-published fields are copied: the dated headline, aggregate findings,
+ * limitations, attribution, the correction record and provenance. No panel rows, no
+ * identifiers, no licensed observations -- the card and metadata are built from this alone.
+ */
+export function buildEditionDocument(edition: Record<string, unknown>): Record<string, unknown> {
+  const panels = (edition.panels ?? {}) as Record<string, Record<string, unknown>>;
+  const panel = panels.licensed_research ?? {};
+  const digest = (panel.research_digest ?? null) as Record<string, unknown> | null;
+  const nested = (panel.edition ?? {}) as Record<string, unknown>;
+  const findings = Array.isArray(digest?.findings)
+    ? (digest.findings as Record<string, unknown>[])
+    : [];
+  const headline = typeof digest?.headline === "string" ? digest.headline : "";
+  const slug = String(edition.edition_date_utc ?? nested.slug ?? "");
+  const publishedAt = String(edition.generated_at_utc ?? "");
+  return {
+    schema_version: PUBLIC_EDITION_SCHEMA_VERSION,
+    slug,
+    edition_date_utc: slug,
+    title: headline || String(nested.title ?? `The Daily Reckoning - ${slug}`),
+    edition_title: String(nested.title ?? `The Daily Reckoning - ${slug}`),
+    summary:
+      String(nested.summary ?? "") ||
+      "Descriptive CoinGecko-derived population ecology for a bounded panel of long-tail Solana pools.",
+    published_at_utc: publishedAt,
+    revision: "v1.0",
+    revisions: [
+      {
+        version: "v1.0",
+        at_utc: publishedAt,
+        note: "Licensed edition built from archived aggregates by the ingest Worker.",
+      },
+    ],
+    findings: findings.map((f) => String(f.headline ?? "")).filter(Boolean),
+    findings_detail: findings,
+    observation_windows: digest?.observation_windows ?? null,
+    limitations: Array.isArray(panel.limitations) ? panel.limitations : [],
+    corrections: edition.corrections ?? [],
+    attribution: edition.attribution ?? null,
+    licensing: edition.licensing ?? edition.publication_authorization ?? null,
+    provenance: {
+      artifact_id: edition.artifact_id ?? null,
+      builder: "worker/src/research.ts",
+      source: "licensed_derived_aggregates",
+      generation: "automatic",
+    },
+  };
+}
 
 /** Acquire the research writer lease. Distinct from `collector_lease` (single-row,
  *  owned by the collector) and from the forecast Worker's `forecast_lease`, so the
@@ -1035,6 +1100,47 @@ export async function publishLicensedResearch(opts: {
       await opts.publicBucket.put(PUBLIC_EDITION_KEY, editionBody, {
         httpMetadata: { contentType: "application/json; charset=utf-8" },
       });
+      // Durable per-date artifacts + an index, so the observatory can enumerate every
+      // published edition (and recover history) instead of only the newest one. Write-once
+      // per date: a re-run must not rewrite a published edition's document, because the
+      // observatory pins social cards to the content it first saw.
+      const editionDoc = buildEditionDocument(edition);
+      const editionDocBody = `${JSON.stringify(editionDoc, null, 2)}\n`;
+      const docKey = `${PUBLIC_EDITIONS_PREFIX}${edition.edition_date_utc}.json`;
+      const existingDoc = await opts.publicBucket.get(docKey);
+      if (!existingDoc) {
+        await opts.publicBucket.put(docKey, editionDocBody, {
+          httpMetadata: { contentType: "application/json; charset=utf-8" },
+        });
+      }
+      const indexPath = `${PUBLIC_EDITIONS_PREFIX}index.json`;
+      const existingIndex = await opts.publicBucket.get(indexPath);
+      let indexEntries: { slug: string; generated_at_utc: string; sha256: string }[] = [];
+      if (existingIndex) {
+        try {
+          const parsed = JSON.parse(await existingIndex.text()) as unknown;
+          if (Array.isArray(parsed)) {
+            indexEntries = parsed.filter(
+              (e): e is { slug: string; generated_at_utc: string; sha256: string } =>
+                typeof (e as Record<string, unknown>)?.slug === "string",
+            );
+          }
+        } catch {
+          indexEntries = [];
+        }
+      }
+      indexEntries = indexEntries.filter((e) => e.slug !== String(edition.edition_date_utc));
+      indexEntries.push({
+        slug: String(edition.edition_date_utc),
+        generated_at_utc: String(edition.generated_at_utc),
+        sha256: editionSha,
+      });
+      indexEntries.sort((a, b) => (a.slug < b.slug ? 1 : a.slug > b.slug ? -1 : 0));
+      await opts.publicBucket.put(
+        indexPath,
+        `${JSON.stringify({ schema_version: PUBLIC_EDITION_SCHEMA_VERSION, editions: indexEntries }, null, 2)}\n`,
+        { httpMetadata: { contentType: "application/json; charset=utf-8" } },
+      );
       await opts.publicBucket.put(
         PUBLIC_EDITION_MANIFEST_KEY,
         `${JSON.stringify(

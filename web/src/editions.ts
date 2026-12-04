@@ -219,7 +219,9 @@ export function latestCardPath(slug: string): string {
 
 /** Card content, derived only from fields the publisher already made public. */
 export function editionCardSpec(record: EditionRecord): CardSpec {
-  const corrected = record.card_version > 1 || record.revisions > 1;
+  // Only a change to *this* edition's content warrants the label. A publisher correction
+  // that predates the edition, or our own recovery bookkeeping, must not mislabel it.
+  const corrected = record.card_version > 1;
   const kicker = `THE DAILY RECKONING · ${record.slug}${record.synthetic_draft ? " · SYNTHETIC" : ""}${corrected ? " · CORRECTED" : ""}`;
   // Publisher titles often begin with their own brand/date stamp; the kicker already
   // carries both, so strip the duplicate prefix rather than repeat it in 78 pt type.
@@ -230,10 +232,13 @@ export function editionCardSpec(record: EditionRecord): CardSpec {
   // If stripping leaves nothing meaningful, keep the publisher's own title verbatim: the
   // card may be long, but it must never paraphrase or invent a headline.
   if (title.length < 12) title = record.title;
+  // Hierarchy: dated headline, then the first published finding (the statistic), then a
+  // standing line about provenance. When an edition carries no finding headline the
+  // summary takes the subtitle slot rather than leaving it empty.
   return {
     kicker,
     title,
-    subtitle: record.summary,
-    note: record.headline || "Dated edition · figures as published, limitations stated",
+    subtitle: record.headline || record.summary,
+    note: "Figures as published · denominations and limitations stated",
   };
 }

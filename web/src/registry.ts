@@ -47,6 +47,9 @@ export function kvStore(kv: KVNamespace): EditionStore {
       return buf ? new Uint8Array(buf) : null;
     },
     async putCard(slug, version, png) {
+      // Write-once: a pinned version is immutable. Two concurrent reconciles must never
+      // race to overwrite the same version with different pixels.
+      if (await this.getCard(slug, version)) return;
       await kv.put(cardKey(slug, version), png);
       const versions = await this.cardVersions(slug);
       if (!versions.includes(version)) {
@@ -79,6 +82,7 @@ export function memoryStore(seed: EditionRecord[] = []): EditionStore & { cards:
       return cards.get(`${slug}:${version}`) ?? null;
     },
     async putCard(slug, version, png) {
+      if (cards.has(`${slug}:${version}`)) return;
       cards.set(`${slug}:${version}`, png);
       const list = versions.get(slug) ?? [];
       if (!list.includes(version)) {

@@ -154,47 +154,54 @@ const CONTENT_BOTTOM = 496;
  */
 export function layoutCard(spec: CardSpec): CardLayout {
   const base = typeScale(spec.title, spec.subtitle);
-  for (const scale of [1, 0.94, 0.88, 0.82, 0.76, 0.7]) {
-    const titleSize = Math.round(base.title * scale);
-    const subSize = Math.round(base.sub * scale);
-    const titleLines = wrapText(spec.title, titleSize, 790);
-    const subLines = wrapText(spec.subtitle, subSize, 790);
-    const noteLines = wrapText(spec.note, 22, 790).slice(0, 2);
-    const titleY = CONTENT_TOP + titleSize * 0.78;
-    const titleBottom = titleY + (titleLines.length - 1) * titleSize * 1.12 + titleSize * 0.26;
-    const subY = titleBottom + 34 + subSize * 0.78;
-    const subBottom = subY + (subLines.length - 1) * subSize * 1.32 + subSize * 0.26;
-    const noteY = subBottom + 38 + 22 * 0.78;
-    const bottom = noteY + (noteLines.length - 1) * 22 * 1.32;
-    if (bottom <= CONTENT_BOTTOM) {
-      return { titleLines, subLines, noteLines, titleSize, subSize, titleY, subY, noteY, bottom };
+  // Preference order, best first: full text with the accent line; then drop the accent
+  // line rather than truncate published copy; then shrink type; only then truncate.
+  for (const includeNote of [true, false]) {
+    for (const scale of [1, 0.94, 0.88, 0.82, 0.76, 0.7]) {
+      const titleSize = Math.round(base.title * scale);
+      const subSize = Math.round(base.sub * scale);
+      const titleLines = wrapText(spec.title, titleSize, 790);
+      const subLines = wrapText(spec.subtitle, subSize, 790);
+      const noteLines = includeNote ? wrapText(spec.note, 22, 790).slice(0, 2) : [];
+      const titleY = CONTENT_TOP + titleSize * 0.78;
+      const titleBottom =
+        titleY + (titleLines.length - 1) * titleSize * 1.12 + titleSize * 0.26;
+      const subY = titleBottom + 34 + subSize * 0.78;
+      const subBottom = subY + (subLines.length - 1) * subSize * 1.32 + subSize * 0.26;
+      const noteY = subBottom + 38 + 22 * 0.78;
+      const bottom = noteLines.length ? noteY + (noteLines.length - 1) * 22 * 1.32 : subBottom;
+      if (bottom <= CONTENT_BOTTOM) {
+        return {
+          titleLines,
+          subLines,
+          noteLines,
+          titleSize,
+          subSize,
+          titleY,
+          subY,
+          noteY,
+          bottom,
+        };
+      }
     }
   }
-  // Even the smallest normal scale did not fit (e.g. a 200-character unbroken token).
-  // Truncate progressively rather than emit a card that overflows its own footer band.
-  for (const titleSize of [40, 36, 32, 28]) {
-    const subSize = Math.max(20, Math.round(titleSize * 0.55));
-    const titleLines = wrapText(spec.title.slice(0, 140), titleSize, 790).slice(0, 4);
-    const subLines = wrapText(spec.subtitle.slice(0, 160), subSize, 790).slice(0, 2);
-    const titleY = CONTENT_TOP + titleSize * 0.78;
-    const titleBottom = titleY + (titleLines.length - 1) * titleSize * 1.12 + titleSize * 0.26;
-    const subY = titleBottom + 30 + subSize * 0.78;
-    const bottom = subY + (subLines.length - 1) * subSize * 1.32;
-    if (bottom <= CONTENT_BOTTOM) {
-      return { titleLines, subLines, noteLines: [], titleSize, subSize, titleY, subY, noteY: subY, bottom };
-    }
-  }
-  // Final guard: one clipped line each. This cannot overflow, by construction.
+  // Last resort (e.g. a 200-character unbroken token): clip and say so in the tests.
+  const titleSize = 32;
+  const titleLines = wrapText(spec.title.slice(0, 140), titleSize, 790).slice(0, 3);
+  const subSize = 20;
+  const subLines = wrapText(spec.subtitle.slice(0, 160), subSize, 790).slice(0, 2);
+  const titleY = CONTENT_TOP + titleSize * 0.78;
+  const subY = titleY + (titleLines.length - 1) * titleSize * 1.12 + titleSize * 0.26 + 30 + subSize * 0.78;
   return {
-    titleLines: [spec.title.slice(0, 40)],
-    subLines: [spec.subtitle.slice(0, 60)],
+    titleLines,
+    subLines,
     noteLines: [],
-    titleSize: 28,
-    subSize: 20,
-    titleY: CONTENT_TOP + 22,
-    subY: CONTENT_TOP + 62,
-    noteY: CONTENT_TOP + 62,
-    bottom: CONTENT_TOP + 62,
+    titleSize,
+    subSize,
+    titleY,
+    subY,
+    noteY: subY,
+    bottom: subY + (subLines.length - 1) * subSize * 1.32,
   };
 }
 

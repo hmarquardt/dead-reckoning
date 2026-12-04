@@ -10,32 +10,33 @@ index, RSS, sitemap, versioned preview images — is produced by the Worker.
 ## Pipeline
 
 ```
-observatory/publish.py  ──►  public bundle (R2)  ──►  reconcile (cron, */10 min)  ──┐
-                                                     on-demand (first request)     │
-                                                                                   ▼
-                     editions/index.json (KV)  ◄── sanitise → SHA-256 → merge ──► card PNG (KV)
-                              │                                                        │
-             ┌────────────────┼─────────────────┬──────────────────┐                   │
-             ▼                ▼                 ▼                  ▼                   ▼
-        og:* / twitter:*   sitemap.xml       rss.xml         /api/editions   /og/edition-<slug>-v<N>.png
-        (server-rendered)                  (card enclosure)      (index)      (immutable, rendered in-Worker)
+worker/src/research.ts  ──►  publication/editions/<slug>.json   (immutable, per date)
+(licensed ingest Worker)    publication/editions/index.json      (ordered list)
+                            publication/licensed-edition.json     (latest, legacy)
+                                        │
+                    reconcile (cron */10 or first request)       │
+                                        ▼                        ▼
+                            editions/index.json (KV)  ◄── sanitise → SHA-256 → merge
+                                        │
+        ┌───────────────┬───────────────┼────────────────┬──────────────────┐
+        ▼               ▼               ▼                ▼                  ▼
+   og:* / twitter:*  sitemap.xml    rss.xml      /api/editions   /og/edition-<slug>-v<N>.png
 ```
 
-## Why it is built this way
+### The contract (what was broken)
 
-* **The public Worker holds no bucket capability.** It reads publication artifacts over
-  HTTPS and always has. Card rendering therefore happens *inside* the Worker: an SVG card
-  is composed from the existing design system (`web/src/cards.ts`, a port of
-  `ops/generate_social_cards.py`) and rasterised with `@resvg/resvg-wasm` plus vendored
-  Inter subsets (`web/src/vendor/`, hashes in its README). Playwright cannot run here, so
-  the Python generator now only produces the seven static route cards.
-* **KV is the only write capability added.** It stores presentation state: slug, published
-  title/summary, a content hash, the rendered card and the list of card versions. No raw
-  observations, no licensed market data, no evidence payloads. Cards are 1200×630 PNGs of
-  text the publisher already published.
-* **The registry outlives the bundle.** If a later refresh stops listing an edition, the
-  registry keeps the record, the article URL, the card and the sitemap entry.
+Two producers write public artifacts, and they must never share a key:
 
+| Producer | Keys | Contents |
+|---|---|---|
+| Licensed ingest Worker (`dead-reckoning-ingest`) | `publication/editions/*`, `publication/licensed-edition.json` | dated editions built from the licensed archive |
+| Independent publication (`dead-reckoning-forecast`) | `publication/live-bundle.json` | observatory panels from the forecasting database alone |
+
+The observatory originally read editions from `panels.daily_reckoning.editions` in the
+observatory bundle. That bundle is rebuilt from the independent database, which holds no
+licensed data, so the panel never existed and **no genuine edition could ever reach the
+registry** — rerunning the publisher only rewrote the same edition-less bundle. Editions now
+come from the licensed producer's own keys, which is the only place they exist.
 ## Versioning and corrections
 
 `content_hash` covers the public presentation fields (title, summary, headline, revision,
