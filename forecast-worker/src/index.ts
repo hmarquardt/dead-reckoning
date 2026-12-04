@@ -12,6 +12,7 @@ import { runCoverageProbe, runTransactionCoverage } from "./coverage.ts";
 import {
   DEVNET_RPC_URL,
   attestDevnetCommitment,
+  attestDueCommitments,
   deriveDevnetEndpoint,
   parseDevnetSignerSecret,
 } from "./attestation.ts";
@@ -43,6 +44,7 @@ import {
   readBudget,
   reconcileAiAccounting,
   runAiCompetitionRound,
+  runDiagnosticInference,
 } from "./ai_competition.ts";
 import {
   buildIndependentPublicArtifact,
@@ -74,6 +76,12 @@ export interface ForecastEnv {
   DR_COVERAGE_RESERVED_CALLS?: string;
   DR_COVERAGE_PROBE_CALLS?: string;
   DR_COVERAGE_PROBE_CREDITS?: string;
+  DR_DEVNET_ATTEST_CALLS_PER_TICK?: string;
+  DR_DEVNET_ATTEST_MAX_PER_TICK?: string;
+  DR_DEVNET_ATTEST_MAX_ATTEMPTS?: string;
+  DR_DEVNET_ATTEST_BACKOFF_S?: string;
+  DR_DEVNET_ATTEST_CLAIM_S?: string;
+  DR_DEVNET_ATTEST_POLLS?: string;
   DR_AI_BUDGET_USD_DAY?: string;
   DR_ATTEST_DEVNET?: string;
   /** Encrypted Worker secret: `pubkeyBase58:seedBase58` for the Devnet-only signer. */
@@ -216,9 +224,23 @@ async function publishIndependentSnapshot(
     evaluation_status, count(*) AS challenges FROM independent_evaluation
     GROUP BY feature_version,target,horizon_hours,evaluation_status ORDER BY 1,2,3,4`).all();
   const receipts = await env.FORECAST_DB.prepare(
-    `SELECT round_id, merkle_root, leaf_count, memo_payload, cluster, tx_signature,
-            finalized_slot, block_time, verified
-     FROM forecast_commitments ORDER BY created_at DESC LIMIT 12`,
+    // The lifecycle is explicit, so a reader can tell a locally committed root from a
+    // broadcast, a finalized-but-late transaction and a verified prospective anchor.
+    `SELECT c.round_id, c.merkle_root, c.leaf_count, c.memo_payload, c.cluster, c.tx_signature,
+            c.finalized_slot, c.block_time, c.verified, c.deadline_utc, c.attempts,
+            a.reason AS attestation_reason,
+            CASE
+              WHEN c.verified = 1 THEN 'verified'
+              WHEN a.reason = 'commitment_window_elapsed' THEN 'expired'
+              WHEN a.tx_signature IS NOT NULL AND a.finalized_slot IS NOT NULL
+                THEN 'finalized_unverified'
+              WHEN a.tx_signature IS NOT NULL THEN 'submitted'
+              ELSE 'locally_committed'
+            END AS commitment_status
+       FROM forecast_commitments c
+       LEFT JOIN forecast_attestations a
+              ON a.round_id = c.round_id AND a.cluster = 'devnet'
+      ORDER BY c.created_at DESC LIMIT 12`,
   ).all<{
     round_id: string;
     merkle_root: string;
@@ -229,6 +251,10 @@ async function publishIndependentSnapshot(
     finalized_slot: number | null;
     block_time: number | null;
     verified: number;
+    deadline_utc: number;
+    attempts: number;
+    attestation_reason: string | null;
+    commitment_status: string;
   }>();
 
   const coverage = await env.FORECAST_DB.prepare(
@@ -339,6 +365,10 @@ async function publishIndependentSnapshot(
       slot: r.finalized_slot,
       block_time: r.block_time,
       verified: Number(r.verified) === 1,
+      status: r.commitment_status,
+      deadline_utc: Number(r.deadline_utc),
+      attempts: Number(r.attempts ?? 0),
+      attestation_reason: r.attestation_reason,
     })),
     attestation: {
       verified: metrics.attestationVerified24h,
@@ -564,7 +594,7 @@ export async function runForecastTick(
       };
     }
 
-    let attestation: Awaited<ReturnType<typeof attestDevnetCommitment>> | null = null;
+    let attestation: Awaited<ReturnType<typeof attestDueCommitments>> | null = null;
     let attestationEndpointFamily = "disabled";
     if (flag(env.DR_ATTEST_DEVNET, true)) {
       try {
@@ -573,13 +603,18 @@ export async function runForecastTick(
           mainnetSecret: env.SOLANA_RPC_URL ?? "",
         });
         attestationEndpointFamily = devnetEndpoint.family;
+        // Devnet-only capacity. The mainnet client keeps its own, unchanged caps, so two
+        // attestation lanes can never borrow collection capacity: one commitment needs
+        // genesis + blockhash + send + polls, so 16 covers both lanes in a single tick.
+        const attestationCalls = intEnv(env.DR_DEVNET_ATTEST_CALLS_PER_TICK, 16, 4, 24);
         const devnetClient = await createRpcClient({
           db: env.FORECAST_DB, urls: [devnetEndpoint.url], now: nowFn(),
-          maxCallsPerTick: 9, creditsPerTick: 9, dailyCredits, monthlyCredits,
+          maxCallsPerTick: attestationCalls, creditsPerTick: attestationCalls,
+          dailyCredits, monthlyCredits,
           maxCallsPerSecond, allowPublicHosts: true, cooldownSeconds,
           fetchImpl: deps?.fetchImpl ?? ((...args) => fetch(...args)),
         });
-        attestation = await attestDevnetCommitment({
+        attestation = await attestDueCommitments({
           db: env.FORECAST_DB,
           signer: parseDevnetSignerSecret(env.DR_DEVNET_SIGNER),
           rpcUrl: devnetEndpoint.url,
@@ -590,12 +625,26 @@ export async function runForecastTick(
             const reply = await devnetClient.call(method, params);
             return Response.json(reply);
           },
-          cooldownSeconds: intEnv(env.DR_DEVNET_ATTEST_COOLDOWN_S, 900, 60, 86_400),
+          // Both lanes in one tick, earliest deadline first. The 900 s cooldown that used
+          // to serialise this lane is gone: idempotency is per round (atomic claim +
+          // attempts counter), which is what actually prevents duplicate broadcasts.
+          maxSubmissions: intEnv(env.DR_DEVNET_ATTEST_MAX_PER_TICK, 2, 1, 3),
+          maxAttemptsPerRound: intEnv(env.DR_DEVNET_ATTEST_MAX_ATTEMPTS, 3, 1, 5),
+          retryBackoffSeconds: intEnv(env.DR_DEVNET_ATTEST_BACKOFF_S, 120, 0, 900),
+          claimSeconds: intEnv(env.DR_DEVNET_ATTEST_CLAIM_S, 240, 30, 600),
+          maxPolls: intEnv(env.DR_DEVNET_ATTEST_POLLS, 5, 1, 8),
+          pollIntervalMs: 2_000,
         });
       } catch (err) {
         attestation = {
           attempted: false,
           skipped_reason: err instanceof Error ? err.message : String(err),
+          considered: 0,
+          submitted: 0,
+          reverified: 0,
+          verified: 0,
+          expired: 0,
+          deferred: 0,
           outcomes: [],
         };
       }
@@ -642,6 +691,41 @@ export async function runForecastTick(
   } finally {
     await releaseForecastLease(env.FORECAST_DB, nowFn(), leaseOwner);
   }
+}
+
+/**
+ * Attestation state, split by lane, using the same lifecycle vocabulary the public artifact
+ * publishes. This is the surface that would have shown the AI lane sitting at 0/4 verified.
+ */
+async function readAttestationDiagnostics(db: D1Database): Promise<Record<string, unknown>> {
+  const statusExpr = `CASE
+      WHEN c.verified = 1 THEN 'verified'
+      WHEN a.reason = 'commitment_window_elapsed' THEN 'expired'
+      WHEN a.tx_signature IS NOT NULL AND a.finalized_slot IS NOT NULL THEN 'finalized_unverified'
+      WHEN a.tx_signature IS NOT NULL THEN 'submitted'
+      ELSE 'locally_committed' END`;
+  const byLane = await db
+    .prepare(
+      `SELECT CASE WHEN c.round_id LIKE 'ai-%' THEN 'ai' ELSE 'conventional' END AS lane,
+              ${statusExpr} AS status, count(*) AS n
+         FROM forecast_commitments c
+         LEFT JOIN forecast_attestations a
+                ON a.round_id = c.round_id AND a.cluster = 'devnet'
+        GROUP BY 1, 2 ORDER BY 1, 2`,
+    )
+    .all();
+  const recent = await db
+    .prepare(
+      `SELECT c.round_id, c.deadline_utc, c.attempts, a.reason, a.created_at,
+              ${statusExpr} AS status
+         FROM forecast_commitments c
+         LEFT JOIN forecast_attestations a
+                ON a.round_id = c.round_id AND a.cluster = 'devnet'
+        WHERE c.created_at > ?1 ORDER BY c.created_at DESC LIMIT 10`,
+    )
+    .bind(Date.now() / 1000 - 7 * 86_400)
+    .all();
+  return { by_lane_and_status: byLane.results, recent: recent.results };
 }
 
 /** Aggregate transaction-coverage state for /diagnostics. Counts only. */
@@ -705,7 +789,8 @@ export async function handleForecastFetch(
   const isAiRoundPost = url.pathname === "/ai/round" && request.method === "POST";
   const isReconcilePost = url.pathname === "/ai/reconcile" && request.method === "POST";
   const isProbePost = url.pathname === "/coverage/probe" && request.method === "POST";
-  if (request.method !== "GET" && !isAiRoundPost && !isReconcilePost && !isProbePost) {
+  const isDiagnosePost = url.pathname === "/ai/diagnose" && request.method === "POST";
+  if (request.method !== "GET" && !isAiRoundPost && !isReconcilePost && !isProbePost && !isDiagnosePost) {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
       status: 405,
       headers,
@@ -727,7 +812,8 @@ export async function handleForecastFetch(
     url.pathname !== "/diagnostics" &&
     url.pathname !== "/ai/round" &&
     url.pathname !== "/ai/reconcile" &&
-    url.pathname !== "/coverage/probe"
+    url.pathname !== "/coverage/probe" &&
+    url.pathname !== "/ai/diagnose"
   ) {
     return new Response(JSON.stringify({ error: "not_found" }), {
       status: 404,
@@ -747,6 +833,21 @@ export async function handleForecastFetch(
     return new Response(
       JSON.stringify({ at: utcIso(now), event: "ai_reconcile", report }, null, 2),
       { status: 200, headers },
+    );
+  }
+
+  if (url.pathname === "/ai/diagnose") {
+    // One bounded diagnostic inference per configuration, ever. The database refuses the
+    // second attempt; this route cannot be used as a paid retry loop.
+    const result = await runDiagnosticInference(env.FORECAST_DB, env, {
+      diagnosticId: url.searchParams.get("id") ?? "deepseek-nonreasoning-v1",
+      slot: url.searchParams.get("slot") ?? "deepseek-flash",
+      now,
+      fetchImpl: (...args: Parameters<typeof fetch>) => fetch(args[0], args[1]),
+    });
+    return new Response(
+      JSON.stringify({ at: utcIso(now), event: "ai_diagnose", ...result }, null, 2),
+      { status: result.ran ? 200 : 409, headers },
     );
   }
 
@@ -996,6 +1097,7 @@ export async function handleForecastFetch(
         resolution_statuses: resStatus.results,
         latest_coverage: latestCov ?? null,
         transaction_coverage: await readCoverageDiagnostics(env.FORECAST_DB, now),
+        attestation_lifecycle: await readAttestationDiagnostics(env.FORECAST_DB),
         latest_commitment: latestCommit ?? null,
         rpc_24h: rpcRes.results,
         rpc_budget: {

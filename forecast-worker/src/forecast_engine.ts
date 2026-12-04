@@ -163,6 +163,10 @@ export const INDEPENDENT_MODELS: IndependentModel[] = [
   },
 ];
 
+/** Conventional-lane preparation interval and pre-origin commitment margin. */
+export const CONVENTIONAL_PREPARATION_SECONDS = 180;
+export const CONVENTIONAL_COMMIT_MARGIN_SECONDS = 30;
+
 export async function runIndependentForecastRound(
   db: D1Database,
   slot: number,
@@ -179,8 +183,14 @@ export async function runIndependentForecastRound(
   }
 
   const cutoffUtc = Math.ceil(now);
-  const originUtc = cutoffUtc + 60;
-  const deadlineUtc = originUtc - 1;
+  // Preparation interval for the conventional lane. At 60 s the Devnet commitment had to be
+  // broadcast, finalized and *observed* within 59 s of the round being written, which is why
+  // one round was recorded `finality_observed_after_deadline` even though its transaction
+  // landed 2 s before the origin. 180 s keeps a full 150 s for submit + finality observation
+  // and still closes the commitment 30 s before the outcome window opens, so the temporal
+  // precedence rule (commitment strictly before origin) is unchanged.
+  const originUtc = cutoffUtc + CONVENTIONAL_PREPARATION_SECONDS;
+  const deadlineUtc = originUtc - CONVENTIONAL_COMMIT_MARGIN_SECONDS;
 
   const roundId = `indep-${slot}-1h`;
 

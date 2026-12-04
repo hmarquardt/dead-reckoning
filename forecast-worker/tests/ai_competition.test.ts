@@ -27,6 +27,7 @@ import {
   reconcileBudget,
   reserveBudget,
   runAiCompetitionRound,
+  runDiagnosticInference,
   worstCaseCostMicro,
   type AiEnv,
   type AiPacket,
@@ -44,6 +45,8 @@ const SCHEMA = [
   "0006_ai_competition.sql",
   "0007_ai_integrity.sql",
   "0008_transaction_coverage.sql",
+  "0009_coverage_probe_detail.sql",
+  "0010_attestation_scheduler.sql",
 ].map((f) => join(HERE, "..", "migrations", f));
 
 /** 2026-12-03T04:00:00Z — inside the authorization window, on an AI round hour. */
@@ -702,8 +705,65 @@ test("a starved answer is recorded with its finish reason and reasoning spend", 
   // The reasoning cap is *lowered* rather than the completion allowance raised.
   const deepseek = calls.find((c) => c.model === "deepseek/deepseek-v4.1-flash");
   const reasoning = (deepseek?.body.reasoning ?? {}) as Record<string, unknown>;
-  // A hard reasoning cap only: the provider rejects effort and max_tokens together.
-  assert.equal(reasoning.max_tokens, 768);
+  // Non-reasoning operation: the cap was accepted but ignored by the routed providers.
+  assert.equal(reasoning.enabled, false);
+  assert.equal(reasoning.max_tokens, undefined);
   assert.equal(reasoning.effort, undefined);
+  const routing = (deepseek?.body.provider ?? {}) as Record<string, unknown>;
+  assert.equal(routing.require_parameters, true);
+  assert.equal(routing.allow_fallbacks, false);
+  assert.deepEqual(routing.order, ["DeepInfra", "InferenceNet"]);
   assert.equal(deepseek?.body.max_tokens, 4000);
+});
+
+test("a diagnostic inference is a one-shot: the database refuses a second attempt", async () => {
+  const { db, adapter } = makeDb();
+  seed(adapter);
+  const env = aiEnv({ FORECAST_DB: db });
+  const calls: { model: string; body: Record<string, unknown> }[] = [];
+  const okFetch = async (_input: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    calls.push({ model: String(body.model), body });
+    return new Response(
+      JSON.stringify({
+        id: "diag-request",
+        model: body.model,
+        provider: "DeepInfra",
+        choices: [
+          {
+            message: { content: '{"predictions":[{"case_id":"diag-1","probability":0.5}],"abstentions":[]}' },
+            finish_reason: "stop",
+          },
+        ],
+        usage: { prompt_tokens: 500, completion_tokens: 40 },
+      }),
+      { status: 200 },
+    );
+  };
+
+  const first = await runDiagnosticInference(db as never, env, {
+    diagnosticId: "diag-test-1",
+    slot: "deepseek-flash",
+    now: NOW,
+    fetchImpl: okFetch as never,
+  });
+  assert.equal(first.ran, true);
+  assert.equal(first.result?.status, "ok");
+  assert.equal(first.result?.provider, "DeepInfra");
+  assert.equal(calls.length, 1);
+  // Non-reasoning operation + pinned routing travel with the production config.
+  const reasoning = (calls[0].body.reasoning ?? {}) as Record<string, unknown>;
+  assert.equal(reasoning.enabled, false);
+  const routing = (calls[0].body.provider ?? {}) as Record<string, unknown>;
+  assert.equal(routing.require_parameters, true);
+
+  const second = await runDiagnosticInference(db as never, env, {
+    diagnosticId: "diag-test-1",
+    slot: "deepseek-flash",
+    now: NOW + 60,
+    fetchImpl: okFetch as never,
+  });
+  assert.equal(second.ran, false);
+  assert.equal(second.reason, "diagnostic_already_used");
+  assert.equal(calls.length, 1, "no second inference is dispatched");
 });

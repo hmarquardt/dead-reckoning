@@ -44,6 +44,12 @@ export interface AiModel {
    * more money on the same failure. Undefined = provider default.
    */
   reasoning_max_tokens?: number;
+  /** Non-reasoning operation, when the model exposes it. */
+  reasoning_disabled?: boolean;
+  /**
+   * Pinned provider routing. Recorded in the cohort so a routing change is a cohort change.
+   */
+  provider_routing?: { order: string[]; require_parameters: boolean; allow_fallbacks: boolean };
 }
 
 /** Pinned roster. Changing an id, price or max-token bound starts a NEW cohort. */
@@ -61,7 +67,17 @@ export const AI_ROSTER: readonly AiModel[] = [
     // 4,000; the repair is an explicit reasoning cap, since 4,000 tokens of hidden
     // reasoning also ended at finish_reason=length with no visible answer.
     max_completion_tokens: 4000,
-    reasoning_max_tokens: 768,
+    // The 4,000-token completion bound was never the constraint: reasoning consumed it while
+    // the visible answer stayed empty, and the 768-token cap was accepted but ignored by the
+    // routed providers (3,049 and 4,000 reasoning tokens observed). Every endpoint of this
+    // model advertises `reasoning`, so ask for non-reasoning operation explicitly and pin
+    // providers that must honor every parameter we send.
+    reasoning_disabled: true,
+    provider_routing: {
+      order: ["DeepInfra", "InferenceNet"],
+      require_parameters: true,
+      allow_fallbacks: false,
+    },
     structured_outputs: true,
     reasoning: false,
   },
@@ -680,7 +696,17 @@ export async function runAiCompetitionRound(
       deadlineUtc,
       packet.packet_digest,
       AI_PROMPT_VERSION,
-      JSON.stringify(AI_ROSTER.map((m) => ({ slot: m.slot, model_id: m.model_id }))),
+      JSON.stringify(
+        AI_ROSTER.map((m) => ({
+          slot: m.slot,
+          model_id: m.model_id,
+          max_completion_tokens: m.max_completion_tokens,
+          reasoning_effort: m.reasoning_effort ?? null,
+          reasoning_max_tokens: m.reasoning_max_tokens ?? null,
+          reasoning_disabled: m.reasoning_disabled ?? false,
+          provider_routing: m.provider_routing ?? null,
+        })),
+      ),
       deps.pilot ? 1 : 0,
     )
     .run();
@@ -737,6 +763,14 @@ export async function runAiCompetitionRound(
       maxTokens: model.max_completion_tokens,
       reasoningEffort: model.reasoning_effort,
       reasoningMaxTokens: model.reasoning_max_tokens,
+      reasoningDisabled: model.reasoning_disabled,
+      providerRouting: model.provider_routing
+        ? {
+            order: model.provider_routing.order,
+            requireParameters: model.provider_routing.require_parameters,
+            allowFallbacks: model.provider_routing.allow_fallbacks,
+          }
+        : undefined,
       timeoutMs,
       fetchImpl: deps.fetchImpl,
     });
@@ -785,6 +819,8 @@ export async function runAiCompetitionRound(
           max_completion_tokens: model.max_completion_tokens,
           reasoning_max_tokens: model.reasoning_max_tokens ?? null,
           reasoning_effort: model.reasoning_effort ?? null,
+          reasoning_disabled: model.reasoning_disabled ?? false,
+          provider_routing: model.provider_routing ?? null,
         }),
       )
       .run();
@@ -1285,5 +1321,150 @@ export async function reconcileAiAccounting(
       after.total.reserved === 0 &&
       after.day.reserved === 0 &&
       after.total.requests === receiptCount,
+  };
+}
+
+/**
+ * One bounded diagnostic inference for a single roster slot.
+ *
+ * The database is the guard: `ai_diagnostics` is keyed by the configuration id, so a second
+ * attempt is refused by the primary key rather than by discipline. The probe uses the slot's
+ * production request configuration (reasoning mode, provider routing) and asks for the same
+ * JSON envelope the competition requires, which is exactly what failed.
+ */
+export async function runDiagnosticInference(
+  db: D1Database,
+  env: AiEnv,
+  opts: {
+    diagnosticId: string;
+    slot: string;
+    now: number;
+    fetchImpl?: Parameters<typeof callOpenRouter>[0]["fetchImpl"];
+  },
+): Promise<{ ran: boolean; reason?: string; result?: Record<string, unknown> }> {
+  const model = AI_ROSTER.find((m) => m.slot === opts.slot);
+  if (!model) return { ran: false, reason: "unknown_slot" };
+  const apiKey = (env.OPENROUTER_API_KEY ?? "").trim();
+  if (apiKey.length === 0) return { ran: false, reason: "missing_api_key" };
+  const budget = await readBudget(db, opts.now);
+  if (!budget.authorized) return { ran: false, reason: "authorization_expired" };
+
+  const user = [
+    "Return JSON only, matching this schema exactly:",
+    '{"predictions":[{"case_id":"diag-1","probability":0.5}],"abstentions":[]}',
+    "Use the given case_id and a probability in [0,1]. No prose.",
+  ].join("\n");
+  const config = {
+    slot: model.slot,
+    model_id: model.model_id,
+    max_completion_tokens: model.max_completion_tokens,
+    reasoning_disabled: model.reasoning_disabled ?? false,
+    reasoning_max_tokens: model.reasoning_max_tokens ?? null,
+    reasoning_effort: model.reasoning_effort ?? null,
+    provider_routing: model.provider_routing ?? null,
+  };
+
+  // Claim the diagnostic before spending anything.
+  const claim = await db
+    .prepare(
+      `INSERT OR IGNORE INTO ai_diagnostics
+         (diagnostic_id, model_id, config_json, status, observed_at)
+       VALUES (?1, ?2, ?3, 'dispatching', ?4)`,
+    )
+    .bind(opts.diagnosticId, model.model_id, JSON.stringify(config), opts.now)
+    .run();
+  if (claim.meta?.changes !== 1) {
+    return { ran: false, reason: "diagnostic_already_used" };
+  }
+
+  const promptTokens = Math.ceil((AI_SYSTEM_PROMPT.length + user.length) / 3.2);
+  const reservable = Math.min(
+    worstCaseCostMicro(model, promptTokens),
+    budget.remaining_today_micro,
+  );
+  if (reservable <= 0) {
+    await db
+      .prepare("UPDATE ai_diagnostics SET status = 'budget_refused' WHERE diagnostic_id = ?1")
+      .bind(opts.diagnosticId)
+      .run();
+    return { ran: false, reason: "budget_refused" };
+  }
+  const reservation = await reserveBudget(db, opts.now, reservable);
+  if (!reservation.ok) {
+    await db
+      .prepare("UPDATE ai_diagnostics SET status = 'budget_refused' WHERE diagnostic_id = ?1")
+      .bind(opts.diagnosticId)
+      .run();
+    return { ran: false, reason: reservation.reason ?? "budget_refused" };
+  }
+
+  const reply = await callOpenRouter({
+    apiKey,
+    model: model.model_id,
+    system: AI_SYSTEM_PROMPT,
+    user,
+    maxTokens: model.max_completion_tokens,
+    reasoningEffort: model.reasoning_effort,
+    reasoningMaxTokens: model.reasoning_max_tokens,
+    reasoningDisabled: model.reasoning_disabled,
+    providerRouting: model.provider_routing
+      ? {
+          order: model.provider_routing.order,
+          requireParameters: model.provider_routing.require_parameters,
+          allowFallbacks: model.provider_routing.allow_fallbacks,
+        }
+      : undefined,
+    timeoutMs: Math.max(10_000, Math.min(90_000, Number(env.DR_AI_TIMEOUT_MS ?? "45000"))),
+    fetchImpl: opts.fetchImpl,
+  });
+  const parsed = reply.ok
+    ? parseAiOutput(reply.content, new Set(["diag-1"]))
+    : { valid: false, reason: reply.error ?? `http_${reply.status}`, predictions: [], abstentions: [] };
+  const charge =
+    (reply.ok
+      ? actualCostMicro(model, reply.usage.prompt_tokens, reply.usage.completion_tokens)
+      : null) ?? reservation.reserved_micro;
+  await reconcileBudget(db, opts.now, reservation.reserved_micro, charge);
+
+  const status = reply.ok ? (parsed.valid ? "ok" : "invalid_output") : reply.error === "timeout" ? "timeout" : "http_error";
+  await db
+    .prepare(
+      `UPDATE ai_diagnostics
+          SET status = ?2, detail = ?3, http_status = ?4, finish_reason = ?5,
+              reasoning_tokens = ?6, completion_tokens = ?7, provider = ?8, cost_micro = ?9
+        WHERE diagnostic_id = ?1`,
+    )
+    .bind(
+      opts.diagnosticId,
+      status,
+      String(parsed.valid ? "" : parsed.reason ?? "").slice(0, 200),
+      reply.status,
+      reply.finishReason,
+      reply.usage.reasoning_tokens,
+      reply.usage.completion_tokens,
+      reply.provider,
+      charge,
+    )
+    .run();
+
+  return {
+    ran: true,
+    result: {
+      diagnostic_id: opts.diagnosticId,
+      slot: model.slot,
+      model_id: model.model_id,
+      status,
+      http_status: reply.status,
+      finish_reason: reply.finishReason,
+      reasoning_tokens: reply.usage.reasoning_tokens,
+      completion_tokens: reply.usage.completion_tokens,
+      prompt_tokens: reply.usage.prompt_tokens,
+      provider: reply.provider,
+      returned_model: reply.returnedModel,
+      parsed: parsed.valid,
+      detail: parsed.valid ? null : String(parsed.reason ?? "").slice(0, 200),
+      cost_micro: charge,
+      config,
+    },
   };
 }

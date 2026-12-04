@@ -394,265 +394,491 @@ export interface AttestationRunResult {
   outcomes: AttestationOutcome[];
 }
 
+/** Reasons after which a commitment can never become prospective evidence. */
+const TERMINAL_ATTESTATION_REASONS: readonly string[] = [
+  "commitment_window_elapsed",
+  "memo_payload_mismatch",
+  "commitment_not_prior_to_origin",
+  "commitment_not_prior_to_resolution_horizon",
+  "unexpected_transaction_or_signer",
+  "transaction_execution_error",
+  "expected_memo_payload_not_found",
+];
+
 /**
- * Attest the newest unverified forecast commitment on Solana Devnet.
+ * A broadcast whose finality simply was not observed in time. The transaction exists, so the
+ * correct next step is to read it again -- never to broadcast a second commitment.
+ */
+const REVERIFIABLE_ATTESTATION_REASONS: readonly string[] = [
+  "transaction_not_found_or_not_finalized",
+];
+
+export interface AttestationSchedulerOptions extends AttestationEngineOptions {
+  /** Commitments broadcast (or re-verified) per tick. Two lanes => at least two. */
+  maxSubmissions?: number;
+  /** Bounded retries per round before it is left to expire. */
+  maxAttemptsPerRound?: number;
+  /** Minimum gap between attempts on the same round. */
+  retryBackoffSeconds?: number;
+  /** How long an execution may hold a round before another may take it. */
+  claimSeconds?: number;
+  maxPolls?: number;
+  /** `deadline` (scheduled ticks) or `newest` (operator pilot, which attests its own round). */
+  orderBy?: "deadline" | "newest";
+  onlyRoundId?: string | null;
+}
+
+export interface AttestationSchedulerResult {
+  attempted: boolean;
+  skipped_reason: string | null;
+  considered: number;
+  submitted: number;
+  reverified: number;
+  verified: number;
+  expired: number;
+  deferred: number;
+  outcomes: AttestationOutcome[];
+}
+
+interface DueCommitment {
+  round_id: string;
+  merkle_root: string;
+  leaf_count: number;
+  memo_payload: string;
+  deadline_utc: number;
+  attempts: number | null;
+  origin_utc: number | null;
+  horizon_hours: number | null;
+  prior_signature: string | null;
+  prior_reason: string | null;
+  prior_at: number | null;
+}
+
+/**
+ * Broadcast every commitment that is due, ordered by its own deadline.
  *
- * Exactly one commitment is broadcast per tick (bounded, idempotent, cooldown-guarded) so a
- * transient Devnet failure cannot produce an unbounded retry storm. Mainnet is impossible here.
+ * The previous implementation broadcast exactly one commitment per tick, newest first, and
+ * returned immediately. Within a single tick the conventional round is created after the AI
+ * round, so the conventional commitment always won the single slot; the AI commitment was then
+ * retried 15 minutes later, by which time its (origin - 300 s) window had closed. Four
+ * scheduled AI rounds expired that way while every operator pilot -- which attests inline --
+ * succeeded.
+ *
+ * This scheduler removes the contention instead of widening it:
+ *   - several commitments per tick (one per lane), so both can be submitted in the same tick;
+ *   - earliest deadline first, so the commitment closest to expiry is never starved;
+ *   - an atomic, time-bounded claim per round, so duplicate or overlapping executions cannot
+ *     broadcast the same commitment twice;
+ *   - bounded attempts with backoff, so a failing round cannot storm Devnet;
+ *   - a submitted-but-unobserved transaction is re-read, never re-broadcast;
+ *   - anything past its deadline is recorded as expired and is never backdated.
+ */
+export async function attestDueCommitments(
+  opts: AttestationSchedulerOptions,
+): Promise<AttestationSchedulerResult> {
+  const pollAttempts = opts.maxPolls ?? opts.pollAttempts ?? 6;
+  const pollIntervalMs = opts.pollIntervalMs ?? 2_500;
+  const maxSubmissions = Math.max(1, opts.maxSubmissions ?? 2);
+  const maxAttempts = Math.max(1, opts.maxAttemptsPerRound ?? 3);
+  const backoff = Math.max(0, opts.retryBackoffSeconds ?? 120);
+  const claimSeconds = Math.max(30, opts.claimSeconds ?? 240);
+  const orderBy = opts.orderBy ?? "deadline";
+  const clock = opts.clock ?? (() => opts.now);
+
+  const empty: AttestationSchedulerResult = {
+    attempted: false,
+    skipped_reason: null,
+    considered: 0,
+    submitted: 0,
+    reverified: 0,
+    verified: 0,
+    expired: 0,
+    deferred: 0,
+    outcomes: [],
+  };
+
+  if (!opts.signer) {
+    return { ...empty, skipped_reason: "devnet_signer_not_configured" };
+  }
+  assertDevnetEndpoint(opts.rpcUrl);
+
+  const terminalList = TERMINAL_ATTESTATION_REASONS.map((r) => `'${r}'`).join(",");
+  const order =
+    orderBy === "newest" ? "c.created_at DESC" : "c.deadline_utc ASC, c.created_at ASC";
+  const filter = opts.onlyRoundId ? "AND c.round_id = ?1" : "";
+  const bindings = opts.onlyRoundId ? [opts.onlyRoundId] : [];
+
+  const due = await opts.db
+    .prepare(
+      `SELECT c.round_id, c.merkle_root, c.leaf_count, c.memo_payload, c.deadline_utc,
+              c.attempts, r.origin_utc, r.horizon_hours,
+              a.tx_signature AS prior_signature, a.reason AS prior_reason,
+              a.created_at AS prior_at
+         FROM forecast_commitments c
+         LEFT JOIN forecast_rounds r ON r.round_id = c.round_id
+         LEFT JOIN forecast_attestations a
+                ON a.round_id = c.round_id AND a.cluster = '${DEVNET_CLUSTER}'
+        WHERE c.verified = 0
+          AND (a.reason IS NULL OR a.reason NOT IN (${terminalList}))
+          ${filter}
+        ORDER BY ${order}
+        LIMIT ?${bindings.length + 1}`,
+    )
+    .bind(...bindings, maxSubmissions * 4)
+    .all<DueCommitment>();
+
+  const rows = due.results ?? [];
+  if (rows.length === 0) {
+    return { ...empty, skipped_reason: "no_unverified_commitment" };
+  }
+
+  const result: AttestationSchedulerResult = { ...empty, considered: rows.length };
+  const owner = `attest-${Math.trunc(clock())}-${Math.random().toString(36).slice(2, 10)}`;
+  let processed = 0;
+
+  for (const row of rows) {
+    if (processed >= maxSubmissions) break;
+    const deadline = Number(row.deadline_utc);
+    try {
+      // Expiry is a fact about time, not a retry: record it once and never broadcast.
+      if (clock() > deadline) {
+        if (row.prior_reason !== "commitment_window_elapsed") {
+          await recordAttestation(opts.db, {
+            round_id: row.round_id,
+            signer: opts.signer.pubkey,
+            memo: row.memo_payload,
+            txSignature: row.prior_signature,
+            finalizedSlot: null,
+            blockTime: null,
+            verified: false,
+            reason: "commitment_window_elapsed",
+            originUtc: row.origin_utc,
+            horizonHours: row.horizon_hours,
+            now: clock(),
+          });
+        }
+        result.expired += 1;
+        result.outcomes.push({
+          round_id: row.round_id,
+          attempted: false,
+          submitted: false,
+          verified: false,
+          signature: row.prior_signature,
+          slot: null,
+          block_time: null,
+          reason: "commitment_window_elapsed",
+          cluster: DEVNET_CLUSTER,
+        });
+        continue;
+      }
+
+      if (Number(row.attempts ?? 0) >= maxAttempts) {
+        result.deferred += 1;
+        continue;
+      }
+
+      const sinceLast = row.prior_at === null ? Number.POSITIVE_INFINITY : clock() - Number(row.prior_at);
+      const canReverify =
+        row.prior_signature !== null &&
+        REVERIFIABLE_ATTESTATION_REASONS.includes(String(row.prior_reason)) &&
+        sinceLast >= backoff;
+      if (!canReverify && sinceLast < backoff) {
+        result.deferred += 1;
+        continue;
+      }
+
+      // Atomic claim: two overlapping executions cannot both broadcast this round.
+      const claim = (await opts.db.batch([
+        opts.db
+          .prepare(
+            `UPDATE forecast_commitments
+                SET claim_owner = ?1, claim_expires_at = ?2
+              WHERE round_id = ?3 AND merkle_root = ?4
+                AND (claim_owner IS NULL OR claim_expires_at <= ?5)
+              RETURNING round_id`,
+          )
+          .bind(owner, clock() + claimSeconds, row.round_id, row.merkle_root, clock()),
+      ])) as { results?: unknown[] }[];
+      if (((claim[0]?.results ?? []) as unknown[]).length === 0) {
+        result.deferred += 1;
+        continue;
+      }
+
+      let outcome: AttestationOutcome;
+      try {
+        outcome = canReverify
+          ? await reverifyCommitment(opts, row, pollAttempts, pollIntervalMs, clock)
+          : await broadcastCommitment(opts, row, pollAttempts, pollIntervalMs, clock);
+      } finally {
+        await opts.db
+          .prepare(
+            "UPDATE forecast_commitments SET claim_owner = NULL, claim_expires_at = NULL WHERE round_id = ?1 AND claim_owner = ?2",
+          )
+          .bind(row.round_id, owner)
+          .run();
+      }
+
+      processed += 1;
+      if (outcome.submitted) {
+        if (outcome.reason === "reverified") result.reverified += 1;
+        else result.submitted += 1;
+      }
+      if (outcome.verified) result.verified += 1;
+      result.outcomes.push(outcome);
+    } catch (err) {
+      // A Devnet budget or transport failure is reported, never retried in a loop.
+      result.deferred += 1;
+      result.skipped_reason = err instanceof Error ? err.message : String(err);
+      break;
+    }
+  }
+
+  // Callers get one skip reason that describes why nothing was broadcast.
+  if (result.submitted + result.reverified === 0) {
+    result.skipped_reason =
+      result.skipped_reason ??
+      (result.expired > 0
+        ? "commitment_window_elapsed"
+        : result.deferred > 0
+          ? "attestation_deferred"
+          : "no_eligible_commitment");
+  }
+  result.attempted = result.submitted + result.reverified > 0;
+  return result;
+}
+
+/** Poll Devnet for a finalized transaction, never past the commitment deadline. */
+async function pollFinalized(
+  opts: AttestationEngineOptions,
+  signature: string,
+  deadlineUtc: number,
+  attempts: number,
+  intervalMs: number,
+  clock: () => number,
+): Promise<Record<string, unknown> | null> {
+  let tx: Record<string, unknown> | null = null;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const remaining = deadlineUtc - clock();
+    if (remaining <= 1) break;
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(intervalMs, Math.max(250, remaining * 1000))),
+    );
+    const res = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getTransaction", [
+      signature,
+      { encoding: "jsonParsed", maxSupportedTransactionVersion: 0, commitment: "finalized" },
+    ]);
+    if (res.body.result) {
+      tx = res.body.result as Record<string, unknown>;
+      break;
+    }
+  }
+  return tx;
+}
+
+/**
+ * Broadcast one commitment and record exactly what happened.
+ *
+ * Temporal precedence is unchanged: the transaction must be finalized strictly before the
+ * memo deadline, and finality must be *observed* before it, otherwise the attempt is recorded
+ * as unverified rather than counted as prospective evidence.
+ */
+async function broadcastCommitment(
+  opts: AttestationEngineOptions,
+  row: DueCommitment,
+  pollAttempts: number,
+  pollIntervalMs: number,
+  clock: () => number,
+): Promise<AttestationOutcome> {
+  const signer = opts.signer as DevnetSigner;
+  const deadline = Number(row.deadline_utc);
+  const expectedMemo = canonicalMemoPayload(
+    row.round_id,
+    Number(row.leaf_count),
+    row.merkle_root,
+    deadline,
+  );
+  const base = {
+    round_id: row.round_id,
+    attempted: true,
+    submitted: false,
+    verified: false,
+    signature: null as string | null,
+    slot: null as number | null,
+    block_time: null as number | null,
+    cluster: DEVNET_CLUSTER as typeof DEVNET_CLUSTER,
+  };
+  const fail = async (reason: string, signature: string | null, submitted: boolean) => {
+    await recordAttestation(opts.db, {
+      round_id: row.round_id,
+      signer: signer.pubkey,
+      memo: expectedMemo,
+      txSignature: signature,
+      finalizedSlot: null,
+      blockTime: null,
+      verified: false,
+      reason,
+      originUtc: row.origin_utc,
+      horizonHours: row.horizon_hours,
+      now: clock(),
+    });
+    return { ...base, submitted, signature, reason };
+  };
+
+  if (expectedMemo !== row.memo_payload) {
+    return fail("memo_payload_mismatch", null, false);
+  }
+
+  const genesis = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getGenesisHash", []);
+  if (!genesis.ok || genesis.body.result !== DEVNET_GENESIS) {
+    throw new Error("unexpected_devnet_genesis");
+  }
+  const bh = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getLatestBlockhash", [
+    { commitment: "finalized" },
+  ]);
+  const blockhash = (
+    (bh.body.result as { value?: { blockhash?: string } } | undefined)?.value?.blockhash ?? ""
+  ).trim();
+  if (!blockhash) {
+    return fail(
+      `missing_devnet_blockhash:${bh.status}${bh.error ? `:${bh.error.slice(0, 60)}` : ""}`,
+      null,
+      false,
+    );
+  }
+
+  const built = await buildSignedMemoTransaction(signer, blockhash, expectedMemo);
+  if (clock() > deadline) return fail("commitment_window_elapsed", null, false);
+
+  const send = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "sendTransaction", [
+    built.txBase64,
+    { encoding: "base64", preflightCommitment: "confirmed" },
+  ]);
+  const signature = built.signatureBase58;
+  await opts.db
+    .prepare("UPDATE forecast_commitments SET attempts = attempts + 1 WHERE round_id = ?1")
+    .bind(row.round_id)
+    .run();
+
+  if (!send.ok || send.body.result !== signature) {
+    return fail(`send_failed:${send.status}`, signature, false);
+  }
+
+  const tx = await pollFinalized(opts, signature, deadline, pollAttempts, pollIntervalMs, clock);
+  return settleVerification(opts, row, expectedMemo, signature, tx, clock, "broadcast");
+}
+
+/** Re-read an already broadcast commitment instead of broadcasting a second one. */
+async function reverifyCommitment(
+  opts: AttestationEngineOptions,
+  row: DueCommitment,
+  pollAttempts: number,
+  pollIntervalMs: number,
+  clock: () => number,
+): Promise<AttestationOutcome> {
+  const signature = String(row.prior_signature);
+  const deadline = Number(row.deadline_utc);
+  const expectedMemo = canonicalMemoPayload(
+    row.round_id,
+    Number(row.leaf_count),
+    row.merkle_root,
+    deadline,
+  );
+  await opts.db
+    .prepare("UPDATE forecast_commitments SET attempts = attempts + 1 WHERE round_id = ?1")
+    .bind(row.round_id)
+    .run();
+  const tx = await pollFinalized(opts, signature, deadline, pollAttempts, pollIntervalMs, clock);
+  return settleVerification(opts, row, expectedMemo, signature, tx, clock, "reverify");
+}
+
+/** Shared verification + recording path for a signature that was already broadcast. */
+async function settleVerification(
+  opts: AttestationEngineOptions,
+  row: DueCommitment,
+  expectedMemo: string,
+  signature: string,
+  tx: Record<string, unknown> | null,
+  clock: () => number,
+  mode: "broadcast" | "reverify",
+): Promise<AttestationOutcome> {
+  const signer = opts.signer as DevnetSigner;
+  const deadline = Number(row.deadline_utc);
+  const resolutionDeadline =
+    row.origin_utc !== null && row.horizon_hours !== null
+      ? Number(row.origin_utc) + Number(row.horizon_hours) * 3_600
+      : null;
+  const verification = verifyFinalizedMemo({
+    tx,
+    expectedMemo,
+    expectedSigner: signer.pubkey,
+    expectedSignature: signature,
+    precedenceDeadlineUtc: deadline,
+    resolutionDeadlineUtc: resolutionDeadline,
+  });
+  const observedAt = clock();
+  let valid = verification.valid;
+  let reason = verification.reason;
+  if (valid && observedAt > deadline) {
+    valid = false;
+    reason = "finality_observed_after_deadline";
+  }
+  await recordAttestation(opts.db, {
+    round_id: row.round_id,
+    signer: signer.pubkey,
+    memo: expectedMemo,
+    txSignature: signature,
+    finalizedSlot: verification.slot ?? null,
+    blockTime: verification.blockTime ?? null,
+    verified: valid,
+    reason: valid && mode === "reverify" ? "reverified" : reason,
+    originUtc: row.origin_utc,
+    horizonHours: row.horizon_hours,
+    now: observedAt,
+  });
+
+  if (valid) {
+    await opts.db
+      .prepare(
+        `UPDATE forecast_commitments
+           SET cluster = ?2, tx_signature = ?3, finalized_slot = ?4, block_time = ?5, verified = 1
+         WHERE round_id = ?1 AND merkle_root = ?6`,
+      )
+      .bind(
+        row.round_id,
+        DEVNET_CLUSTER,
+        signature,
+        verification.slot ?? null,
+        verification.blockTime ?? null,
+        row.merkle_root,
+      )
+      .run();
+  }
+
+  return {
+    round_id: row.round_id,
+    attempted: true,
+    submitted: true,
+    verified: valid,
+    signature,
+    slot: verification.slot ?? null,
+    block_time: verification.blockTime ?? null,
+    reason: valid && mode === "reverify" ? "reverified" : reason,
+    cluster: DEVNET_CLUSTER,
+  };
+}
+
+/**
+ * Operator-facing single-commitment attestation (used by the pilot endpoint, which attests
+ * the round it just created). Delegates to the same scheduler with one slot and newest-first
+ * ordering, so there is exactly one implementation of the broadcast rules.
  */
 export async function attestDevnetCommitment(
   opts: AttestationEngineOptions,
 ): Promise<AttestationRunResult> {
-  const pollAttempts = opts.pollAttempts ?? 6;
-  const pollIntervalMs = opts.pollIntervalMs ?? 3_000;
-  const cooldownSeconds = opts.cooldownSeconds ?? 900;
-
-  if (!opts.signer) {
-    return { attempted: false, skipped_reason: "devnet_signer_not_configured", outcomes: [] };
-  }
-  assertDevnetEndpoint(opts.rpcUrl);
-
-  const pending = await opts.db
-    .prepare(
-      `SELECT c.round_id, c.merkle_root, c.leaf_count, c.memo_payload, c.deadline_utc,
-              r.origin_utc, r.horizon_hours
-       FROM forecast_commitments c
-       LEFT JOIN forecast_rounds r ON r.round_id = c.round_id
-       WHERE c.verified = 0 AND NOT EXISTS (SELECT 1 FROM forecast_attestations a WHERE a.round_id = c.round_id AND (a.tx_signature IS NOT NULL OR a.reason = 'commitment_window_elapsed'))
-       ORDER BY c.created_at DESC
-       LIMIT 3`,
-    )
-    .all<{
-      round_id: string;
-      merkle_root: string;
-      leaf_count: number;
-      memo_payload: string;
-      deadline_utc: number;
-      origin_utc: number | null;
-      horizon_hours: number | null;
-    }>();
-
-  if (pending.results.length === 0) {
-    return { attempted: false, skipped_reason: "no_unverified_commitment", outcomes: [] };
-  }
-
-  let skipped: string | null = null;
-  for (const row of pending.results) {
-    const prior = await opts.db
-      .prepare(
-        "SELECT created_at, verified FROM forecast_attestations WHERE round_id = ?1 AND cluster = ?2",
-      )
-      .bind(row.round_id, DEVNET_CLUSTER)
-      .first<{ created_at: number; verified: number }>();
-    if (
-      prior &&
-      Number(prior.verified) === 0 &&
-      opts.now - Number(prior.created_at) < cooldownSeconds
-    ) {
-      skipped = "attestation_cooldown";
-      continue;
-    }
-
-    const expectedMemo = canonicalMemoPayload(
-      row.round_id,
-      Number(row.leaf_count),
-      row.merkle_root,
-      Number(row.deadline_utc),
-    );
-    if (expectedMemo !== row.memo_payload) {
-      await recordAttestation(opts.db, {
-        round_id: row.round_id,
-        signer: opts.signer.pubkey,
-        memo: row.memo_payload,
-        txSignature: null,
-        finalizedSlot: null,
-        blockTime: null,
-        verified: false,
-        reason: "memo_payload_mismatch",
-        originUtc: row.origin_utc,
-        horizonHours: row.horizon_hours,
-        now: opts.now,
-      });
-      return { attempted: false, skipped_reason: "memo_payload_mismatch", outcomes: [] };
-    }
-
-    // A commitment whose broadcast window has already closed can never be prospective; skip it
-    // without spending a Devnet transaction or pretending it was timely.
-    if (opts.now > Number(row.deadline_utc)) {
-      await recordAttestation(opts.db, {
-        round_id: row.round_id,
-        signer: opts.signer.pubkey,
-        memo: expectedMemo,
-        txSignature: null,
-        finalizedSlot: null,
-        blockTime: null,
-        verified: false,
-        reason: "commitment_window_elapsed",
-        originUtc: row.origin_utc,
-        horizonHours: row.horizon_hours,
-        now: opts.now,
-      });
-      return { attempted: false, skipped_reason: "commitment_window_elapsed", outcomes: [] };
-    }
-
-    const resolutionDeadline =
-      row.origin_utc !== null && row.horizon_hours !== null
-        ? Number(row.origin_utc) + Number(row.horizon_hours) * 3_600
-        : null;
-
-    const genesis = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getGenesisHash", []);
-    if (!genesis.ok || genesis.body.result !== DEVNET_GENESIS) throw new Error("unexpected_devnet_genesis");
-    const bh = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getLatestBlockhash", [
-      { commitment: "finalized" },
-    ]);
-    const blockhash = (
-      (bh.body.result as { value?: { blockhash?: string } } | undefined)?.value?.blockhash ?? ""
-    ).trim();
-    if (!blockhash) {
-      await recordAttestation(opts.db, {
-        round_id: row.round_id,
-        signer: opts.signer.pubkey,
-        memo: expectedMemo,
-        txSignature: null,
-        finalizedSlot: null,
-        blockTime: null,
-        verified: false,
-        reason: `missing_devnet_blockhash:${bh.status}${bh.error ? `:${bh.error.slice(0, 60)}` : ""}`,
-        originUtc: row.origin_utc,
-        horizonHours: row.horizon_hours,
-        now: opts.now,
-      });
-      return {
-        attempted: false,
-        skipped_reason: `missing_devnet_blockhash:${bh.status}`,
-        outcomes: [],
-      };
-    }
-
-    const built = await buildSignedMemoTransaction(opts.signer, blockhash, expectedMemo);
-    if ((opts.clock?.() ?? opts.now) > row.deadline_utc) {
-      return {attempted: false, skipped_reason: "commitment_window_elapsed", outcomes: []};
-    }
-    const send = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "sendTransaction", [
-      built.txBase64,
-      { encoding: "base64", preflightCommitment: "confirmed" },
-    ]);
-    const signature = built.signatureBase58;
-
-    if (!send.ok || send.body.result !== signature) {
-      const reason = `send_failed:${send.status}`;
-      await recordAttestation(opts.db, {
-        round_id: row.round_id,
-        signer: opts.signer.pubkey,
-        memo: expectedMemo,
-        txSignature: signature,
-        finalizedSlot: null,
-        blockTime: null,
-        verified: false,
-        reason,
-        originUtc: row.origin_utc,
-        horizonHours: row.horizon_hours,
-        now: opts.now,
-      });
-      return {
-        attempted: true,
-        skipped_reason: null,
-        outcomes: [
-          {
-            round_id: row.round_id,
-            attempted: true,
-            submitted: false,
-            verified: false,
-            signature,
-            slot: null,
-            block_time: null,
-            reason,
-            cluster: DEVNET_CLUSTER,
-          },
-        ],
-      };
-    }
-
-    let tx: Record<string, unknown> | null = null;
-    for (let attempt = 0; attempt < pollAttempts && tx === null; attempt++) {
-      await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
-      const res = await devnetRpc(opts.rpcUrl, opts.fetchImpl, "getTransaction", [
-        signature,
-        {
-          encoding: "jsonParsed",
-          maxSupportedTransactionVersion: 0,
-          commitment: "finalized",
-        },
-      ]);
-      if (res.body.result) tx = res.body.result as Record<string, unknown>;
-    }
-
-    const verification = verifyFinalizedMemo({
-      tx,
-      expectedMemo,
-      expectedSigner: opts.signer.pubkey,
-      expectedSignature: signature,
-      precedenceDeadlineUtc: Number(row.deadline_utc),
-      resolutionDeadlineUtc: resolutionDeadline,
-    });
-
-    const observedAt = opts.clock?.() ?? opts.now;
-    if (verification.valid && observedAt > row.deadline_utc) {
-      verification.valid = false;
-      verification.reason = "finality_observed_after_deadline";
-    }
-    await recordAttestation(opts.db, {
-      round_id: row.round_id,
-      signer: opts.signer.pubkey,
-      memo: expectedMemo,
-      txSignature: signature,
-      finalizedSlot: verification.slot ?? null,
-      blockTime: verification.blockTime ?? null,
-      verified: verification.valid,
-      reason: verification.reason,
-      originUtc: row.origin_utc,
-      horizonHours: row.horizon_hours,
-      now: observedAt,
-    });
-
-    if (verification.valid) {
-      await opts.db
-        .prepare(
-          `UPDATE forecast_commitments
-             SET cluster = ?2, tx_signature = ?3, finalized_slot = ?4, block_time = ?5, verified = 1
-           WHERE round_id = ?1 AND merkle_root = ?6`,
-        )
-        .bind(
-          row.round_id,
-          DEVNET_CLUSTER,
-          signature,
-          verification.slot ?? null,
-          verification.blockTime ?? null,
-          row.merkle_root,
-        )
-        .run();
-    }
-
-    return {
-      attempted: true,
-      skipped_reason: null,
-      outcomes: [
-        {
-          round_id: row.round_id,
-          attempted: true,
-          submitted: true,
-          verified: verification.valid,
-          signature,
-          slot: verification.slot ?? null,
-          block_time: verification.blockTime ?? null,
-          reason: verification.reason,
-          cluster: DEVNET_CLUSTER,
-        },
-      ],
-    };
-  }
-
-  return { attempted: false, skipped_reason: skipped ?? "no_eligible_commitment", outcomes: [] };
+  const res = await attestDueCommitments({ ...opts, maxSubmissions: 1, orderBy: "newest" });
+  return {
+    attempted: res.attempted,
+    skipped_reason: res.skipped_reason,
+    outcomes: res.outcomes,
+  };
 }
-
-

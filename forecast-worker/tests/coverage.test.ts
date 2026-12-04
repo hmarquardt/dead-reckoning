@@ -31,6 +31,8 @@ const SCHEMA = [
   "0006_ai_competition.sql",
   "0007_ai_integrity.sql",
   "0008_transaction_coverage.sql",
+  "0009_coverage_probe_detail.sql",
+  "0010_attestation_scheduler.sql",
 ].map((f) => join(HERE, "..", "migrations", f));
 
 const FEATURE_VERSION = "independent/v2.0";

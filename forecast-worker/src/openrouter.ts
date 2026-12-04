@@ -49,6 +49,18 @@ export interface OpenRouterRequest {
   /** Explicit reasoning budget: shrink unnecessary reasoning instead of growing the
    *  completion allowance, which is what actually starves the visible answer. */
   reasoningMaxTokens?: number;
+  /** Ask the provider to answer without hidden reasoning at all. */
+  reasoningDisabled?: boolean;
+  /**
+   * Provider routing. `require_parameters` makes the router reject any provider that cannot
+   * honour the request we send, which is what stopped silent parameter dropping; pinning the
+   * order removes the per-round provider lottery.
+   */
+  providerRouting?: {
+    order: string[];
+    requireParameters: boolean;
+    allowFallbacks: boolean;
+  };
   temperature?: number;
   timeoutMs?: number;
   fetchImpl?: FetchLike;
@@ -90,12 +102,24 @@ export async function callOpenRouter(req: OpenRouterRequest): Promise<OpenRouter
         temperature: req.temperature ?? 0,
         // The provider rejects a request that sets BOTH reasoning.effort and
         // reasoning.max_tokens ("Only one of ... can be specified"), so a hard cap wins:
-        // it is the bound that actually stops reasoning from starving the answer.
-        ...(req.reasoningMaxTokens
-          ? { reasoning: { max_tokens: req.reasoningMaxTokens } }
-          : req.reasoningEffort
-            ? { reasoning: { effort: req.reasoningEffort } }
-            : {}),
+        // it is the bound that actually stops reasoning from starving the answer. When
+        // reasoning is disabled entirely, neither is sent.
+        ...(req.reasoningDisabled
+          ? { reasoning: { enabled: false } }
+          : req.reasoningMaxTokens
+            ? { reasoning: { max_tokens: req.reasoningMaxTokens } }
+            : req.reasoningEffort
+              ? { reasoning: { effort: req.reasoningEffort } }
+              : {}),
+        ...(req.providerRouting
+          ? {
+              provider: {
+                order: req.providerRouting.order,
+                require_parameters: req.providerRouting.requireParameters,
+                allow_fallbacks: req.providerRouting.allowFallbacks,
+              },
+            }
+          : {}),
         // Deterministic, tool-free, retrieval-free inference only.
         tools: undefined,
         plugins: undefined,

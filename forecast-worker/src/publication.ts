@@ -331,6 +331,16 @@ export interface PublicationSnapshot {
     slot: number | null;
     block_time: number | null;
     verified: boolean;
+    /**
+     * Lifecycle: `locally_committed` (merkle root only), `submitted` (broadcast, not yet
+     * finalized), `finalized_unverified` (finalized but not before its deadline, so never
+     * counted as prospective), `verified` (prospective on-chain anchor) or `expired`
+     * (window closed without a broadcast).
+     */
+    status?: string;
+    deadline_utc?: number;
+    attempts?: number;
+    attestation_reason?: string | null;
     /** Added at publication time; absent on the raw snapshot input. */
     explorer_url?: string | null;
     memo_fields?: {
@@ -485,6 +495,14 @@ export function buildIndependentPublicArtifact(snap: PublicationSnapshot): Publi
         attestation_cluster: snap.attestation.cluster,
         commitments_total: c.commitments,
         verified_total: c.verifiedCommitments,
+        recent_commitments_by_status: countByStatus(snap.receipts),
+        status_definitions: {
+          locally_committed: "Merkle root committed locally; no Devnet broadcast was made.",
+          submitted: "Broadcast to Devnet; finality not yet observed.",
+          finalized_unverified: "Finalized on Devnet, but not before its own deadline, so it is not prospective evidence.",
+          verified: "Finalized and observed before the deadline: a prospective on-chain anchor.",
+          expired: "The commitment window closed before a broadcast; never backdated.",
+        },
         verified_attestations: snap.attestation.verified,
         failed_attestations: snap.attestation.failed,
         last_attestation_signature: snap.attestation.lastSignature,
@@ -537,6 +555,22 @@ export function parseMemoPayload(memo: string): {
 
 export const RECEIPT_PROOF_SCOPE =
   "Verifiable publicly: the Devnet memo transaction signature, its cluster, the committed memo text (round id, leaf count, Merkle root, deadline) and the finality slot/block time. Individual per-forecast inclusion proofs and reveal material are deliberately not published.";
+
+/** Distribution of commitment lifecycle states over the published window. */
+export function countByStatus(receipts: { status?: string }[]): Record<string, number> {
+  const out: Record<string, number> = {
+    locally_committed: 0,
+    submitted: 0,
+    finalized_unverified: 0,
+    verified: 0,
+    expired: 0,
+  };
+  for (const r of receipts) {
+    const key = r.status ?? "locally_committed";
+    out[key] = (out[key] ?? 0) + 1;
+  }
+  return out;
+}
 
 /**
  * Public AI competition panel. Aggregates only: no credential, no per-case record,
