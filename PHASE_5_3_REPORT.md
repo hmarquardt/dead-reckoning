@@ -111,3 +111,86 @@ Starvation is gone; the remaining failure is format compliance — a 14-token an
 required JSON envelope. Per the assignment, DeepSeek is **retained as an explicitly abstaining
 competitor**: no substitution, no further paid diagnosis, and its per-round cost falls from ~2,156 µUSD
 to ~20 µUSD because it no longer burns the completion budget on hidden reasoning.
+
+## 5. Verification
+
+### 5.1 Live, on the 01:00 UTC tick (first scheduled round after deployment)
+
+| Round | Verified | Finalized slot | Block time | Observed | Deadline | Attempts |
+|---|---|---|---|---|---|---:|
+| `indep-1796346000-1h` (01:00) | **1** | 529212043 | 01:00:54 | 01:00:55 | 01:03:22 | 1 |
+| `indep-1796342400-1h` (00:00, pre-fix) | 0 | 529197329 | 00:01:57 | 00:02:01 | 00:01:58 | 0 |
+
+The new round finalized **148 s before its deadline** and was observed 1 s after it landed. The
+pre-fix round had **1 s** of headroom and lost the race even though its transaction landed 2 s before
+the origin. That is the conventional-lane defect, closed and demonstrated on a natural tick.
+
+Evidence preservation also holds in production: `indep-1796342400-1h` still carries its
+`finality_observed_after_deadline` record with its transaction, and the four expired AI rounds still
+carry `commitment_window_elapsed` with `attempts = 0`. Nothing was rewritten, re-attested or backdated.
+
+`/diagnostics.attestation_lifecycle` now reports the split that was previously invisible:
+
+| Lane | verified | finalized_unverified | expired |
+|---|---:|---:|---:|
+| conventional | 43 | 1 | 1 |
+| AI | 2 | 0 | 4 |
+
+### 5.2 What is verified and what is still pending
+
+| Requirement | Status |
+|---|---|
+| Both lanes submitted and verified in the same tick | **Unit-tested** end to end (`conventional and AI commitments are both attested in the same tick`), with deadline ordering asserted by the broadcast order |
+| Concurrent execution / duplicate protection | **Unit-tested**: two overlapping executions produce exactly one broadcast, one signature, `attempts = 1` |
+| Slow finality | **Unit-tested**: an unobserved broadcast is re-read after backoff and verified from the same signature; `sent.length` stays at 1 |
+| Deadline expiration | **Unit-tested**: recorded once, never broadcast, never revisited |
+| Bounded retries | **Unit-tested**: 5 passes with zero backoff produce 1 broadcast and 3 verification attempts, then stop |
+| Evidence preservation | **Unit-tested** and observed live |
+| Conventional lane live | **Verified** on the 01:00 tick |
+| AI lane live | **Pending the 04:00 UTC round** — the next natural AI commitment. Same table, same function, deadline-ordered; no code path differs between lanes |
+
+Check at 04:10 UTC (read-only):
+
+```
+wrangler d1 execute dead-reckoning-forecast --remote -c wrangler.local.jsonc --json \
+  --command "SELECT a.round_id, a.verified, a.reason, datetime(a.block_time,'unixepoch') bt, \
+  datetime(c.deadline_utc,'unixepoch') dl, c.attempts FROM forecast_attestations a \
+  JOIN forecast_commitments c USING(round_id) WHERE a.round_id LIKE 'ai-1796356800%'"
+```
+
+Expected: `verified = 1`, `attempts = 1`, block time at least a minute before `dl`. If it shows
+`expired` with `attempts = 0`, the scheduler did not see the commitment and the Devnet lane is the
+thing to inspect; if it shows a signature with `finality_observed_after_deadline`, the window is the
+constraint and the AI margin (`origin − 300 s`) needs widening.
+
+### 5.3 Under workerd, before deployment
+
+Local `wrangler dev` against a local D1 with migration `0010` applied exercised `/diagnostics`
+(including the new `attestation_lifecycle` query, which returned empty on the clean local database),
+`POST /ai/diagnose` (correctly refused an unknown slot without spending anything) and the page/probe
+paths. The scheduler's Devnet interaction is exercised deterministically by the six new tests, which
+stub the JSON-RPC surface rather than a live cluster.
+
+### 5.4 Unchanged surfaces
+
+| Surface | Measurement after the change |
+|---|---|
+| Collection continuity | last snapshot 01:00:51, `stale=false`; **96/96** windows observed in 24 h, 0 missing, 0 failed in 6 h, 0 overdue challenges |
+| Population / schedule | 20 pools, six AI rounds/day, no roster substitution |
+| Archive integrity | 51 commitments, 45 verified; root and memo reconstruction unchanged (verified in the previous read-only review for the 20:00 round) |
+| Mainnet RPC | 12 calls / 24 credits per tick unchanged; 59 credits used today of 5,000; 1,867 of 100,000 this month. Only the Devnet pacing cap moved (9 → 20) |
+| Inference budget | $0.1131 total of $10.00; today $0.01639 of $1.00; the diagnostic cost 20 µUSD and is recorded |
+| Publication | artifact age 218 s, licensed edition `live_authorized`, receipt book now carries `status` per commitment |
+| CI | green on `c5cff63` |
+
+## 6. Residual risk
+
+1. The AI lane has no *live* attestation yet; its first natural exercise is 04:00 UTC. The scheduler
+   is lane-agnostic and the joint path is unit-tested, but a live confirmation is still owed.
+2. The Devnet pacing cap (20 calls/tick) is now the tightest constraint on attestation: three or more
+   simultaneous commitments would need more, and the day's sixth AI round plus a conventional round is
+   the practical maximum today.
+3. DeepSeek is reliably *reachable* and no longer starves, but its output is not schema-valid; it
+   remains an abstaining competitor consuming ~20 µUSD per round instead of ~2,156 µUSD.
+4. `DR_ALERT_WEBHOOK_URL` remains unset; an attestation expiry is visible in `/diagnostics` and the
+   public artifact, but nothing pages.
