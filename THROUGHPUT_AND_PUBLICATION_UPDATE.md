@@ -181,7 +181,7 @@ unmeasurable — only clicks to `/rss.xml` are observable.
 | Conventional attestation | 57 verified · 1 `finalized_unverified` (pre-fix 00:00 round) · 1 expired · 1 `locally_committed` (16:00, verified moments later at 16:01:28, 118 s before deadline) |
 | AI attestation | 5 verified before 16:00, and the 16:00 round verified at 16:01:32, **566 s before its deadline**, attempts 1 |
 | Publication | live bundle refreshed each tick; licensed edition regenerated `15:48:49Z` with the digest |
-| CI | five jobs green through `c235040`; the two later commits (`ef84e8d`, `d0c47f8`) re-run the same suite locally (79 Python · 35 ingest · **54 forecast** · 12 web) |
+| CI | **five jobs green on the final commit `dd624ba`** (`Python`, `Security`, `worker`, `web`, `forecast-worker`); suite totals 79 Python · 35 ingest · 54 forecast · 12 web |
 | Secret/private-data scan | clean (488 indexed and historical versions checked) |
 
 ## 7. Residual risk and open items
@@ -196,4 +196,21 @@ unmeasurable — only clicks to `/rss.xml` are observable.
 4. A future collection-reader change could start a new unit epoch without a marker;
    persisting a `reader_version` is the recommended follow-up.
 5. Receipt-verification analytics depend on the synthetic bundle today.
+
+## 8. Final state and commits
+
+| Item | Value |
+|---|---|
+| Branch | `main`, pushed (`146685f → dd624ba`) |
+| Commits | `7ea6023` brief · `15b2927` capacity + epoch guard + digest · `747ef4d` favicon + analytics · `60ff8dd` measurement integrity · `c235040` docs · `ef84e8d` update report · `d0c47f8` coverage-slice fix · `365f88e` incident record · `dd624ba` test-flake fix |
+| Deployed versions | forecast `4b2f084f-c418-4b95-877f-a5d6032cb5a1` · ingest `d77f0b80-1874-444c-8cbc-d5a0e8c65df4` · web `97877fbc-2282-491c-9444-4d34517cbad2` |
+| Live snapshot | `independent-public-2026-12-04T16`, edition `2026-12-04T16:00:49Z`, sha `85839ebe…`, **digest live with 7 findings** |
+| Public horizon panel | `1h/6h/24h: evidence_available` · `72h: insufficient_evidence (archived_span_too_short, 66.75 h < 74 h)` |
+| Collection at 16:05Z | slot `16:00:00`, snapshot `stale: false`, RPC budget 12 calls / 10 used, `missing_windows_24h: 1` (the 15:45 incident) |
+
+**Next measurable milestone:** the first `txcov/v1` sweeps under the 8-call slice land on
+the 16:15 UTC tick (a window only becomes due at `window_end + 300 s`, so the 15:00 round's
+windows are due at 16:05). The coverage-uplift number should be read from
+`transaction_coverage.windows` plus the swap-outcome censoring rate after ≥4 ticks, not
+before.
 
