@@ -3,24 +3,30 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- og:meta:start — replaced server-side per route by web/src/index.ts so crawlers
+       (X, Facebook, LinkedIn, Discord) see route-specific title, description, canonical
+       URL and a real 1200x630 PNG. The block below is the homepage default and is what
+       a non-HTML-rewriting client falls back to. -->
   <title>Dead Reckoning — The Solana Market Ecology Observatory | Elastic Banana Research</title>
-  <meta name="description" content="Every token has a life expectancy. Every prediction has a receipt. Elastic Banana's prospective Solana Market Ecology Observatory and Proof of Signal forecasting benchmark." />
+  <meta name="description" content="Every token has a life expectancy. Every prediction has a receipt. A prospective Solana market ecology observatory: long-tail pool survival, an AI-vs-statistical forecasting benchmark, and cryptographic receipts." />
   <link rel="canonical" href="https://deadreckoning.elasticbanana.com/" />
-  <link rel="alternate" type="application/rss+xml" title="The Daily Reckoning — Elastic Banana Research" href="/rss.xml" />
-
-  <!-- Open Graph & Social Metadata -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Dead Reckoning — Elastic Banana Research" />
   <meta property="og:title" content="Dead Reckoning — The Solana Market Ecology Observatory" />
-  <meta property="og:description" content="Every token has a life expectancy. Every prediction has a receipt. Prospective Solana token survival analytics, Proof of Signal benchmarks, and cryptographic receipts." />
+  <meta property="og:description" content="Prospective long-tail Solana pool survival, an AI-vs-statistical forecasting benchmark, and cryptographic receipts. Long Tail Hackathon entry by Elastic Banana Research." />
   <meta property="og:url" content="https://deadreckoning.elasticbanana.com/" />
-  <meta property="og:image" content="https://deadreckoning.elasticbanana.com/og/card.svg?section=observatory" />
+  <meta property="og:image" content="https://deadreckoning.elasticbanana.com/og/observatory.png?v=2026-12-04" />
+  <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Dead Reckoning observatory social card: dark tile, teal radar rings, title The Solana Market Ecology Observatory." />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:site" content="@elasticbanana" />
   <meta name="twitter:title" content="Dead Reckoning — The Solana Market Ecology Observatory" />
-  <meta name="twitter:description" content="Every token has a life expectancy. Every prediction has a receipt." />
-  <meta name="twitter:image" content="https://deadreckoning.elasticbanana.com/og/card.svg?section=observatory" />
+  <meta name="twitter:description" content="Prospective long-tail Solana pool survival, an AI-vs-statistical forecasting benchmark, and cryptographic receipts." />
+  <meta name="twitter:image" content="https://deadreckoning.elasticbanana.com/og/observatory.png?v=2026-12-04" />
+  <meta name="twitter:image:alt" content="Dead Reckoning observatory social card." />
+  <!-- og:meta:end -->
 
   <!-- Inline SVG favicon: no extra request, no text, dark observatory tile with a
        teal radar sweep and crosshair so it stays legible at 16x16 and 32x32.
@@ -70,6 +76,7 @@
         <a href="/receipts" data-nav="/receipts" class="nav-link">Receipt Book</a>
         <a href="/daily-reckoning" data-nav="/daily-reckoning" class="nav-link">The Daily Reckoning</a>
         <a href="/methodology" data-nav="/methodology" class="nav-link">Under the Hood</a>
+        <a href="/about" data-nav="/about" class="nav-link">About</a>
       </div>
     </nav>
   </header>
@@ -87,6 +94,13 @@
         <p class="footer-note">
           Independent scientific research observatory. Not financial advice, not a trading venue, and not a solicitation.
           No wallet connections or transaction signing are offered.
+        </p>
+        <p class="footer-hackathon">
+          Entered in the <a href="https://superteam.fun/earn/hackathon/long-tail" rel="noopener noreferrer">Long Tail Hackathon</a>
+          by CoinGecko API and Superteam, track &ldquo;Analytics, Data &amp; Media with CoinGecko data&rdquo;.
+          This is an independent entry: Superteam, CoinGecko, Solana, GeckoTerminal, Helius, Cloudflare and
+          OpenRouter have not endorsed it and are not sponsors of it.
+          <a href="/about" data-nav="/about">Read the project charter &rarr;</a>
         </p>
         <p class="footer-links">
           <a href="https://elasticbanana.com" rel="noopener noreferrer">Elastic Banana Portfolio</a>

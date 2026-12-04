@@ -61,7 +61,7 @@ the slice is a strict subset (`calls − reserve ≥ 10`, `credits ≥ calls`).
 **Measured consumption (weighted credits, not call counts).** The lane's ledger weighs
 each method (Helius-compatible: `getTransaction`, `getMultipleAccounts`,
 `getSignaturesForAddress`, `getLatestBlockhash`, `sendTransaction` = 1;
-`getTransactionsForAddress` = 5; `getProgramAccounts` = 25), so one call ≠ one credit.
+`getProgramAccounts` = 10; `getTransactionsForAddress` = 10; unknown methods default to 5), so one call ≠ one credit.
 Measured before the change: **751 credits of the 5,000 daily ceiling (15.0 %)** and
 **2,559 of 100,000 monthly (2.6 %)**; 1,125 calls in 24 h of which coverage was ≈10 %
 (≈114 calls / 114 credits) and the swap-witness path the majority. Mainnet and Devnet run

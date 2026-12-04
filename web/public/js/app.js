@@ -1298,9 +1298,279 @@ function renderResearchContext() {
         <div>
           <h3 class="panel-title" style="font-size:0.9rem">What has and has not been established</h3>
           <p>Established: the pipeline collects, commits and settles honestly, and incomplete evidence is censored rather than guessed. <strong>Not established: any predictive skill, calibration guarantee, or population life expectancy.</strong> Insufficient evidence is a research state, not a fault.</p>
+          <h3 class="panel-title" style="font-size:0.9rem;margin-top:0.7rem">Hackathon entry</h3>
+          <p>
+            Dead Reckoning is an independent entry to the
+            <a href="https://superteam.fun/earn/hackathon/long-tail" rel="noopener noreferrer">Long Tail Hackathon</a>
+            by CoinGecko API and Superteam, in the &ldquo;Analytics, Data &amp; Media with CoinGecko data&rdquo; track.
+            CoinGecko, Superteam and the other services named on this site have not endorsed the project.
+            <a href="/about" data-nav="/about">Read the project charter &rarr;</a>
+          </p>
         </div>
       </div>
     </section>`;
+
+}
+
+// ---------------------------------------------------------------------------
+// View 7: About (/about) — project charter, hackathon context, corrections
+// ---------------------------------------------------------------------------
+function renderAbout() {
+  return `
+    <div class="section-head">
+      <div>
+        <h1>About Dead Reckoning</h1>
+        <p class="section-lead">
+          An independent, instrumented study of what happens to newly launched Solana tokens — and a
+          benchmark asking whether AI agents actually forecast better than a plain statistical baseline
+          when both are held to the same frozen evidence and the same on-chain receipts.
+        </p>
+      </div>
+      <span class="badge badge-live">Project Charter</span>
+    </div>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Why this exists</h2></div>
+      <p>
+        Thousands of tokens launch on Solana every day and almost none are followed afterwards. Aggregators
+        show price; they rarely show whether a pool still holds liquidity a day later, whether its trades
+        stopped, or whether it ever came back. The most common question in this market —
+        <em>does this thing still exist?</em> — has no instrumented answer.
+      </p>
+      <p>
+        Dead Reckoning is that instrument. Every fifteen minutes it observes a bounded cohort of newly
+        discovered Solana pools, records what it saw, and publishes survival and lifecycle statistics that
+        state their own uncertainty. In parallel it runs a forecasting competition on the same populations:
+        statistical baselines and large language models predict the same events from the same frozen
+        evidence, and every prediction is cryptographically committed before its outcome window opens, so
+        the record cannot be edited afterwards.
+      </p>
+      <p class="panel-foot" style="margin:0">
+        The point is not confident-sounding predictions. It is to make the measurement auditable —
+        including the possibility that it shows nothing useful at all.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">The Long Tail Hackathon</h2>
+        <span class="panel-meta">Transcribed from the official listing</span>
+      </div>
+      <p>
+        <strong>Long Tail: a CoinGecko API Hackathon on Solana</strong> is described by its organisers as
+        &ldquo;a two-week Solana hackathon by CoinGecko API and Superteam&rdquo;, with a prize pool worth
+        <strong>$100,000+</strong> — $25,000 in USDC plus one-year CoinGecko API plans worth $84,240 —
+        across <strong>four tracks</strong> and <strong>20 winners</strong> (five per track).
+      </p>
+      <div class="table-wrap">
+        <table class="data-table">
+          <tbody>
+            <tr><th>Organisers</th><td>CoinGecko API and Superteam (listing hosted on Superteam Earn)</td></tr>
+            <tr><th>Build window</th><td>1–15 December 2026</td></tr>
+            <tr><th>Results</th><td>22 December 2026, as scheduled by the sponsor</td></tr>
+            <tr><th>Intended track</th><td><strong>Long Tail: Analytics, Data &amp; Media with CoinGecko Data</strong></td></tr>
+            <tr><th>Prizes (this track)</th><td>1st $8,988 · 2nd $7,988 · 3rd $7,238 · 4th $1,548 · 5th $1,548 — each the total of USDC plus a one-year CoinGecko API plan. USDC is paid to 1st–3rd only.</td></tr>
+            <tr><th>API access</th><td>Registered builders receive complimentary <strong>Analyst</strong> plan access until <strong>31 December 2026</strong>. The key is for the builder's own project: it may not be shared, sold or published, and CoinGecko data may not be resold.</td></tr>
+            <tr><th>Submission type</th><td>A working tool with sample output. A one-off article does not count.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        The brief asks for market data turned into &ldquo;something people read, watch and share&rdquo;, and
+        states that &ldquo;the bar is insight&rdquo;. Its ideas list — a launchpad survival study, a
+        narrative-rotation tracker, embeddable charts, a treasury risk tracker, a daily recap generator — is
+        explicitly framed as prompts rather than requirements. The listing also states what judges look for:
+        usefulness to a specific user, and CoinGecko data genuinely at work rather than merely mentioned. Its
+        published disqualifiers include concept mock-ups without a working build, projects that name
+        CoinGecko without meaningfully using the API, a starter template with a new skin, leaked API keys,
+        fabricated results, and one project entered in several tracks.
+      </p>
+      <p class="panel-foot" style="margin:0">
+        Sources:
+        <a href="https://superteam.fun/earn/hackathon/long-tail" rel="noopener noreferrer">hackathon page</a> ·
+        <a href="https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data" rel="noopener noreferrer">this track's listing</a>.
+        The official pages are authoritative; these figures were transcribed on 4 December 2026.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">How this extends the suggested study</h2></div>
+      <p>
+        One suggested starting point is a <strong>launchpad survival study</strong>: follow every token from
+        launch and show how many still have real liquidity after 7 and 30 days, by launchpad, as a live
+        dashboard. Dead Reckoning takes that brief and adds the three things it implies but does not specify:
+      </p>
+      <ul style="margin:0.4rem 0 0;padding-left:1.2rem;color:var(--text-secondary)">
+        <li><strong>Prospective resolution instead of retrospective lookup.</strong> A cohort is fixed at discovery and then observed forward; outcomes resolve from observations that did not exist when the prediction was committed.</li>
+        <li><strong>Censoring as a first-class result.</strong> A pool that stops being observed is censored, never silently counted as dead or alive; every survival figure carries its censoring fraction.</li>
+        <li><strong>Forecasts with receipts.</strong> Survival statistics describe the past. The competition asks whether those statistics, or an AI agent, can predict the next step — and commits each forecast to Solana Devnet before the window opens.</li>
+      </ul>
+      <p style="margin-bottom:0">
+        The 7/30-day question is answered at the horizon the evidence can actually support. The archive now
+        holds roughly three days of continuous observation, so 1-hour, 6-hour and 24-hour outcomes are
+        resolvable while 72-hour outcomes are not yet — and the publication says so instead of projecting.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Research questions</h2></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>#</th><th>Question</th><th>What would count against a positive answer</th></tr></thead>
+          <tbody>
+            <tr><td class="num">Q1</td><td>How long do newly launched long-tail pools retain usable liquidity?</td><td>Confidence bands overlapping the no-information curve, or cohorts so censored that no band is estimable.</td></tr>
+            <tr><td class="num">Q2</td><td>Do pools occupy distinguishable lifecycle states (emerging, expanding, established, contracting, distressed, dormant, reviving)?</td><td>Transition matrices statistically indistinguishable from one lumped state.</td></tr>
+            <tr><td class="num">Q3</td><td>Is dormancy temporary or terminal, and how often does revival follow it?</td><td>Revival rates whose intervals include zero across a sufficient sample.</td></tr>
+            <tr><td class="num">Q4</td><td>When USD liquidity falls, is that a withdrawal or a repricing of the quoted asset?</td><td>A decomposition that cannot separate price moves from reserve moves in the same panel.</td></tr>
+            <tr><td class="num">Q5</td><td>Do AI agents forecast these events better than conventional statistical baselines on identical evidence?</td><td>Matched-case intervals straddling zero — or, as today, a cohort with no positive outcomes at all.</td></tr>
+            <tr><td class="num">Q6</td><td>What is a forecast worth per unit of latency and dollars spent?</td><td>Cost per resolved forecast rising faster than any measured skill.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Scientific commitments</h2></div>
+      <ul style="margin:0;padding-left:1.2rem;color:var(--text-secondary)">
+        <li><strong>Point-in-time evidence.</strong> Features are built only from rows received before a strict cutoff; nothing after it can influence a forecast.</li>
+        <li><strong>Pre-registration.</strong> A round's evidence, model roster and Merkle root are committed before the outcome window opens, and the commitment is publicly verifiable.</li>
+        <li><strong>Censoring and eligibility are reported, never hidden.</strong> Censored, ineligible, unverified and legacy-timing cohorts appear as separate populations rather than being dropped.</li>
+        <li><strong>Correlated observations are clustered.</strong> Pools sharing a token mint count as one cluster, and intervals resample clusters rather than rows.</li>
+        <li><strong>No retroactive editing.</strong> Resolved outcomes are immutable; a mistake is fixed by publishing a correction and a new analysis, not by rewriting history.</li>
+        <li><strong>Separated evidence lanes.</strong> CoinGecko-derived aggregates and independently sourced Solana chain evidence are measured, labelled and evaluated separately, and never pooled.</li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Why CoinGecko and Solana are both essential</h2></div>
+      <div class="grid grid-2">
+        <div>
+          <h3 class="panel-title" style="font-size:0.95rem">CoinGecko supplies the population</h3>
+          <p style="color:var(--text-secondary);font-size:0.9rem">
+            A survival study needs to know which pools exist, when they were created, and what they held.
+            CoinGecko's on-chain pools surface provides that frame — new-pool discovery, pool identity across
+            DEXes, USD reserves and rolling trade counts — for 51M+ tokens across 360+ networks and 2,000+
+            DEXes. Without a provider-side pool census, "the long tail" is only whatever a single DEX chose
+            to index.
+          </p>
+        </div>
+        <div>
+          <h3 class="panel-title" style="font-size:0.95rem">Solana supplies the ground truth</h3>
+          <p style="color:var(--text-secondary);font-size:0.9rem">
+            A provider can be wrong, delayed or rate-limited. Solana's finalized JSON-RPC surface is
+            independent of it: vault balances, LP supply and swap transactions can be read directly from the
+            chain, and a forecast commitment can be written to a public ledger. That is what makes the
+            evidence two-sourced and the claims checkable by someone who does not trust the vendor — or us.
+          </p>
+        </div>
+      </div>
+      <p class="panel-foot" style="margin:0">
+        The two lanes are never averaged: licensed CoinGecko aggregates drive the research panels, and
+        independently sourced Solana evidence drives the forecasting competition and its receipts.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Market ecology, the AI competition, and intelligence economics</h2></div>
+      <p>
+        <strong>Market ecology</strong> treats a launch cohort the way an ecologist treats a population: entry,
+        maturation, contraction, dormancy and revival. Instead of one headline number, the observatory
+        reports the distribution — who survived, who stopped trading, who came back, and how much of that we
+        can actually see.
+      </p>
+      <p>
+        <strong>Proof of Signal</strong> is the competition layer. Every round freezes one evidence packet
+        and gives it to every competitor: three conventional baselines (persistence, liquidity-and-activity
+        rules, EWMA trend), fitted statistical models (logistic regression, stratified base rates,
+        Kaplan-Meier hazard) and five large language models reached through a single router. Each forecast is
+        hashed into a Merkle tree and the root is written to a Solana Devnet memo before the outcome window
+        opens. Anyone can check afterwards that the forecast predates its result.
+      </p>
+      <p style="margin-bottom:0">
+        <strong>Intelligence economics</strong> is the question underneath: a forecast is only worth what it
+        costs. The observatory records latency, tokens, dollars per forecast, dollars per <em>resolved</em>
+        forecast and cost per point of Brier skill — because a model that costs a thousand times more for no
+        measurable improvement is a finding, not a failure.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">What scientific success would look like</h2></div>
+      <p>
+        Success is not a winning leaderboard. It is any of the following, honestly obtained:
+      </p>
+      <ul style="margin:0.3rem 0 0;padding-left:1.2rem;color:var(--text-secondary)">
+        <li>A survival curve with tight enough bands, and low enough censoring, to be useful to someone deciding whether to trust a launch cohort.</li>
+        <li>A measured, reproducible effect — for example that low-liquidity pools fail materially faster — with the denominator and uncertainty stated.</li>
+        <li>A forecasting result that survives matched-case comparison with confidence intervals excluding zero.</li>
+      </ul>
+      <p style="margin-top:0.6rem">
+        <strong>And the null result is a real result.</strong> If five AI models, three statistical baselines
+        and a fitted logistic regression all fail to beat a persistence rule on identical evidence, that is a
+        publishable finding about long-tail market forecasting — widely asserted, rarely tested. The
+        observatory is built so that outcome is reportable without embarrassment: forecasts are committed
+        before outcomes, censoring is disclosed, and nothing is re-scored after the fact. Today the honest
+        position is that <em>no model has demonstrated predictive skill</em>, because the attested cohort
+        contains no positive outcomes yet.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Journey and published corrections</h2>
+        <span class="panel-meta">Every correction below is still visible in the record</span>
+      </div>
+      <ul style="margin:0;padding-left:1.2rem;color:var(--text-secondary)">
+        <li><strong>Phase 0–1 — instrument first.</strong> Sampling design, point-in-time features, forecast contracts and Merkle commitments, before any model was fitted.</li>
+        <li><strong>Phase 2 — independent evidence.</strong> A direct PumpSwap RPC collector, so the competition never depends on a single provider, plus Devnet attestation of every round.</li>
+        <li><strong>Phase 3–4 — publication with a fail-closed boundary.</strong> The public observatory serves validated aggregates only; licensed and independent evidence stay separate.</li>
+        <li><strong>Phase 5 — the AI competition goes live.</strong> Five models, one router, frozen evidence, per-round cost and latency accounting.</li>
+        <li><strong>Correction 1 (3 December) — the lifecycle denominator.</strong> An earlier edition classified 138 rows for 69 pools because a per-pool window selection was applied per row. The published denominator was corrected and the correction is retained in the edition record.</li>
+        <li><strong>Correction 2 (4 December) — the liquidity decomposition.</strong> A first draft reported 43 one-hour halvings with 20 attributed to zero-reserve reporting artefacts. Corroboration showed the collapses persist rather than clear, and the count was wrong: the corrected decomposition is 47 halvings — 14 token repricing, 4 exact zero, 28 near-zero and 1 moderate. The superseded interpretation was withdrawn before publication, not after.</li>
+        <li><strong>Correction 3 — the attestation scheduler.</strong> Four scheduled AI rounds expired unattested because one commitment per tick was consumed by the conventional lane. The scheduler now claims commitments by earliest deadline and attests both lanes in one tick; the expired rounds remain expired in the record.</li>
+      </ul>
+      <p class="panel-foot" style="margin:0">
+        Corrections are part of the method here. A project that only publishes its final numbers is not
+        showing you its work.
+      </p>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h2 class="panel-title">Roles and acknowledgements</h2></div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Role</th><th>Party</th><th>What they actually do here</th></tr></thead>
+          <tbody>
+            <tr><td>Organizer &amp; platform</td><td>Superteam</td><td>Runs Superteam Earn, hosts the hackathon listing, administers submissions and pays USDC prizes.</td></tr>
+            <tr><td>Sponsor &amp; data provider</td><td>CoinGecko API</td><td>Sponsors the hackathon, supplies the Analyst API entitlement this project collects with, and sets the data licence.</td></tr>
+            <tr><td>Blockchain</td><td>Solana</td><td>The chain whose long-tail token market is measured; every independent observation is a finalized RPC read, and every commitment is a Devnet memo.</td></tr>
+            <tr><td>On-chain data provider</td><td>GeckoTerminal</td><td>CoinGecko's DEX data surface: pool identity, reserves and trade counts. Attributed wherever its figures appear.</td></tr>
+            <tr><td>RPC infrastructure</td><td>Helius</td><td>Authenticated Solana JSON-RPC endpoint used for independent collection and Devnet attestation.</td></tr>
+            <tr><td>Hosting &amp; edge</td><td>Cloudflare</td><td>Workers, D1, R2 and Cron Triggers run collection, forecasting, attestation and publication.</td></tr>
+            <tr><td>Model routing</td><td>OpenRouter</td><td>Routes the AI competitors' inference requests to their upstream providers.</td></tr>
+            <tr><td>Publisher</td><td>Elastic Banana</td><td>The independent research label that builds and operates Dead Reckoning.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="notice notice-restricted" style="margin-top:0.9rem">
+        <div class="notice-title">Independence statement</div>
+        <p style="margin:0">
+          Dead Reckoning is an independent entry to the Long Tail Hackathon. Superteam, CoinGecko, Solana,
+          GeckoTerminal, Helius, Cloudflare, OpenRouter and the AI model providers have <strong>not endorsed
+          this project and do not sponsor it</strong>. Names and marks are used descriptively to identify the
+          services the project depends on. No third-party logo is reproduced here, and no partnership,
+          endorsement or official status is claimed or implied.
+        </p>
+      </div>
+      <p class="panel-foot" style="margin:0.8rem 0 0">
+        <a href="https://superteam.fun/earn/hackathon/long-tail" rel="noopener noreferrer">Official hackathon page</a> ·
+        <a href="https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data" rel="noopener noreferrer">Official track listing</a> ·
+        <a href="https://github.com/hmarquardt/dead-reckoning" rel="noopener noreferrer">Source on GitHub</a> ·
+        <a href="/methodology" data-nav="/methodology">Methodology &amp; governance</a> ·
+        <a href="/rss.xml">RSS</a>
+      </p>
+    </section>
+  `;
 }
 
 function renderCurrentView(bundle) {
@@ -1308,6 +1578,13 @@ function renderCurrentView(bundle) {
   if (!main) return;
   updateModeBanner(bundle);
   updateNavActive();
+
+  if (state.route === "/about") {
+    main.innerHTML = renderAbout();
+    document.title = "About — Dead Reckoning | Elastic Banana Research";
+    bindViewEvents(bundle || null);
+    return;
+  }
 
   if (state.error || !bundle) {
     main.innerHTML = `<div class="notice notice-danger">
@@ -1335,6 +1612,9 @@ function renderCurrentView(bundle) {
   } else if (p === "/methodology") {
     html = renderMethodology(bundle);
     pageTitle = "Under the Hood";
+  } else if (p === "/about") {
+    html = renderAbout(bundle);
+    pageTitle = "About";
   } else {
     html = renderObservatory(bundle);
     pageTitle = "Observatory";
@@ -1392,6 +1672,7 @@ const ANALYTICS_SECTIONS = {
   "/receipts": "receipt_book",
   "/daily-reckoning": "daily_reckoning",
   "/methodology": "methodology",
+  "/about": "about",
 };
 
 function sectionOf(path) {

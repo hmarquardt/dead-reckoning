@@ -9,8 +9,63 @@
 
 Dead Reckoning is an open-source **Solana Market Ecology Observatory** and **Proof of Signal** forecasting benchmark built by **Elastic Banana** for the **CoinGecko × Superteam Long Tail Solana Hackathon** (submission deadline: December 15, 2026, 23:59 UTC).
 
-- **Planned production URL:** `https://deadreckoning.elasticbanana.com` *(staged locally & verified; public deployment pending final release review)*
+- **Production URL:** `https://deadreckoning.elasticbanana.com` — seven public sections plus permanently dated research editions
 - **Non-commercial research scope:** No trading execution, no wallet connections, no financial advice, and no fabricated charts.
+
+---
+
+## Why this exists
+
+Thousands of tokens launch on Solana every day and almost none are followed afterwards. Aggregators show
+price; they rarely show whether a pool still holds liquidity a day later, whether trading stopped, or
+whether it ever came back. The most common question in this market — *does this thing still exist?* — has
+no instrumented answer.
+
+Dead Reckoning is that instrument. Every fifteen minutes it observes a bounded cohort of newly discovered
+Solana pools, records what it saw, and publishes survival and lifecycle statistics that state their own
+uncertainty. In parallel it runs a forecasting competition on the same populations: statistical baselines
+and large language models predict the same events from the same frozen evidence, and every prediction is
+cryptographically committed to Solana Devnet before its outcome window opens, so the record cannot be
+edited afterwards.
+
+The point is not confident-sounding predictions. It is to make the measurement auditable — including the
+possibility that it shows nothing useful at all. The full charter, research questions, scientific
+commitments, published corrections and the independence statement live at
+[`/about`](https://deadreckoning.elasticbanana.com/about) and in [`ABOUT.md`](ABOUT.md).
+
+### The hackathon this is entered in
+
+**Long Tail: a CoinGecko API Hackathon on Solana** — described by its organisers as "a two-week Solana
+hackathon by CoinGecko API and Superteam", with a prize pool worth $100,000+ across four tracks and 20
+winners (five per track). Build window **1–15 December 2026**; results **22 December 2026**. Registered
+builders receive complimentary **Analyst** API access until **31 December 2026**, under terms that forbid
+sharing, selling or publishing the key and forbid reselling CoinGecko data.
+
+This project is entered in the **"Long Tail: Analytics, Data & Media with CoinGecko Data"** track, which
+asks for market data turned into "something people read, watch and share" and states that "the bar is
+insight". Its suggested **launchpad survival study** — how many tokens still have real liquidity after 7
+and 30 days — is extended here into a prospective, censoring-aware, forecast-scored observatory.
+
+Sources: [hackathon page](https://superteam.fun/earn/hackathon/long-tail) ·
+[track listing](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data).
+
+### Roles, and what is *not* claimed
+
+| Role | Party |
+|---|---|
+| Organiser & platform (Superteam Earn, submissions, USDC prizes) | **Superteam** |
+| Sponsor & data provider (Analyst API entitlement, data licence) | **CoinGecko API** |
+| Blockchain (independent observations, Devnet memo commitments) | **Solana** |
+| On-chain DEX data surface (attributed) | **GeckoTerminal** |
+| RPC infrastructure (collection, attestation) | **Helius** |
+| Hosting (Workers, D1, R2, Cron) | **Cloudflare** |
+| Model routing for the AI competitors | **OpenRouter** |
+| Publisher and operator of this independent project | **Elastic Banana** |
+
+**Independence:** Superteam, CoinGecko, Solana, GeckoTerminal, Helius, Cloudflare, OpenRouter and the AI
+model providers have **not endorsed this project and do not sponsor it**. Names are used descriptively to
+identify the services the project depends on; no third-party logo is reproduced, and no partnership or
+official status is claimed.
 
 ---
 

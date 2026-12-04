@@ -777,6 +777,21 @@ table.data-table tbody tr:hover {
   margin: 0.25rem 0;
 }
 
+/* Hackathon acknowledgement: present on every page, clearly labelled as independent. */
+.footer-hackathon {
+  margin: 0.55rem 0 0.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  max-width: 62ch;
+}
+
+.footer-hackathon a {
+  color: var(--accent-teal, #2dd4bf);
+}
+
 .loading-state {
   padding: 2.5rem;
   text-align: center;

@@ -54,7 +54,19 @@ def findings(path, blob):
         and blob.startswith(b"\x89PNG\r\n\x1a\n")
         and len(blob) <= 512 * 1024
     )
-    if b"\x00" in blob and not is_reviewed_screenshot:
+    # Social cards are generated, reviewed PNGs committed as static assets (Open Graph
+    # previews cannot be SVG). They are bounded in size and must carry a PNG signature,
+    # so the "reviewed binary" exception is not a general hole.
+    is_reviewed_social_card = (
+        len(p.parts) == 4
+        and p.parts[0] == "web"
+        and p.parts[1] == "public"
+        and p.parts[2] == "og"
+        and p.suffix.lower() == ".png"
+        and blob.startswith(b"\x89PNG\r\n\x1a\n")
+        and len(blob) <= 512 * 1024
+    )
+    if b"\x00" in blob and not (is_reviewed_screenshot or is_reviewed_social_card):
         yield "binary blob requires review"
     for name, pattern in RULES.items():
         if re.search(pattern, blob):

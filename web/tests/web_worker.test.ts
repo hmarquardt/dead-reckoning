@@ -569,3 +569,106 @@ test("analytics events stay minimal and never carry licensed or evidence fields"
     );
   }
 });
+
+/**
+ * 2026-12-04 presentation work: server-rendered per-route social metadata, real PNG
+ * cards, permanent edition URLs and the seventh navigation destination.
+ */
+test("serves route-specific Open Graph and Twitter metadata with absolute PNG cards", async () => {
+  const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf-8");
+  const cases: [string, string][] = [
+    ["/", "observatory"],
+    ["/atlas", "atlas"],
+    ["/proof-of-signal", "proof-of-signal"],
+    ["/receipts", "receipts"],
+    ["/daily-reckoning", "daily-reckoning"],
+    ["/methodology", "methodology"],
+    ["/about", "about"],
+  ];
+  const env: WebEnv = {
+    ASSETS: makeMockAssets({ "/": html }),
+    CANONICAL_ORIGIN: "https://deadreckoning.elasticbanana.com",
+  } as unknown as WebEnv;
+  for (const [route, card] of cases) {
+    const res = await handleWebRequest(
+      new Request(`https://deadreckoning.elasticbanana.com${route}`),
+      env,
+    );
+    assert.equal(res.status, 200, `${route} must render HTML`);
+    assert.match(res.headers.get("content-type") ?? "", /text\/html/);
+    const body = await res.text();
+    const image = `https://deadreckoning.elasticbanana.com/og/${card}.png?v=`;
+    assert.ok(body.includes(image), `${route} must advertise ${card}.png`);
+    assert.ok(body.includes('property="og:image:width" content="1200"'), "og:image:width");
+    assert.ok(body.includes('property="og:image:height" content="630"'), "og:image:height");
+    assert.ok(body.includes('name="twitter:card" content="summary_large_image"'), "twitter card");
+    assert.ok(body.includes('property="og:image:type" content="image/png"'), "png type");
+    assert.ok(body.includes(`rel="canonical" href="https://deadreckoning.elasticbanana.com${route}`));
+    assert.ok(!body.includes("card.svg"), `${route} must not advertise the SVG card`);
+    assert.ok(body.includes("og:image:alt"), "alt text for crawlers");
+  }
+
+  // Dated editions get their own card and canonical URL.
+  const ed = await handleWebRequest(
+    new Request("https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-04"),
+    env,
+  );
+  const edBody = await ed.text();
+  assert.ok(edBody.includes("/og/edition-2026-12-04.png?v="));
+  assert.ok(edBody.includes("rel=\"canonical\" href=\"https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-04\""));
+  assert.ok(edBody.includes("2026-12-04"));
+});
+
+test("serves real PNG cards with a long cache and rejects unknown slugs", async () => {
+  // Real PNG bytes from the committed card, served through a byte-accurate fetcher.
+  const png = readFileSync(join(PUBLIC_DIR, "og", "observatory.png"));
+  const byteAssets = {
+    async fetch(input: RequestInfo | URL): Promise<Response> {
+      const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      if (u.pathname === "/og/observatory.png") {
+        return new Response(new Uint8Array(png), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+      }
+      return new Response("missing", { status: 404 });
+    },
+  } as unknown as Fetcher;
+  const env: WebEnv = {
+    ASSETS: byteAssets,
+    CANONICAL_ORIGIN: "https://deadreckoning.elasticbanana.com",
+  } as unknown as WebEnv;
+  const ok = await handleWebRequest(
+    new Request("https://deadreckoning.elasticbanana.com/og/observatory.png"),
+    env,
+  );
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("content-type"), "image/png");
+  assert.match(ok.headers.get("cache-control") ?? "", /immutable/);
+  const bytes = new Uint8Array(await ok.arrayBuffer());
+  assert.deepEqual(Array.from(bytes.slice(1, 4)), [0x50, 0x4e, 0x47], "PNG magic bytes");
+
+  const bad = await handleWebRequest(
+    new Request("https://deadreckoning.elasticbanana.com/og/not-a-card.png"),
+    env,
+  );
+  assert.equal(bad.status, 404);
+});
+
+test("index.html exposes seven primary destinations and a hackathon acknowledgement", () => {
+  const html = readFileSync(join(PUBLIC_DIR, "index.html"), "utf-8");
+  const nav = html.slice(html.indexOf('class="primary-nav"'), html.indexOf("</nav>"));
+  const links = [...nav.matchAll(/data-nav="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(links, [
+    "/",
+    "/atlas",
+    "/proof-of-signal",
+    "/receipts",
+    "/daily-reckoning",
+    "/methodology",
+    "/about",
+  ]);
+  assert.ok(html.includes("footer-hackathon"));
+  assert.ok(html.includes("Long Tail Hackathon"));
+  assert.ok(/have not endorsed it and are not sponsors/.test(html), "explicit non-endorsement");
+});
