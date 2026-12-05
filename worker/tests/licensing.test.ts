@@ -21,10 +21,14 @@ import {
   ATTRIBUTION,
   PUBLIC_EDITION_KEY,
   PUBLIC_EDITION_MANIFEST_KEY,
+  PUBLIC_EDITIONS_PREFIX,
   RESEARCH_WRITER,
-  buildPublicEdition,
   acquireWriterLease,
   assertPrivatePrefix,
+  buildAutomatedResearchDigest,
+  buildEditionDocument,
+  buildPublicEdition,
+  collectResearchSnapshot,
   publishLicensedResearch,
   releaseWriterLease,
 } from "../src/research.ts";
@@ -834,5 +838,177 @@ describe("public aggregate edition (Phase 4.2)", () => {
     assert.equal(result.ran, true);
     assert.equal(result.public_edition ?? null, null);
     assert.equal(publicBucket.objects.size, 0);
+  });
+
+  it("revises the Dec 5 empty shell in place with verified findings and preserves prior index dates", async () => {
+    const { db, adapter } = makeDb();
+    seed(adapter);
+    const privateBucket = fakeBucket();
+    const publicBucket = fakeBucket();
+    const env = enabledEnv();
+    const dec5Now = parseUtc("2026-12-05T16:30:00Z");
+    await archiveTick(db, privateBucket, env, dec5Now);
+
+    // Pre-populate prior index dates + the empty-shell v1.0 Dec 5 document.
+    await publicBucket.put(
+      `${PUBLIC_EDITIONS_PREFIX}index.json`,
+      JSON.stringify({
+        schema_version: "public-edition/v1.0",
+        editions: [
+          { slug: "2026-12-05", generated_at_utc: "2026-12-05T00:00:49.671Z", sha256: "old" },
+          { slug: "2026-12-04", generated_at_utc: "2026-12-04T15:30:00Z", sha256: "dec4" },
+          { slug: "2026-12-03", generated_at_utc: "2026-12-03T14:30:00Z", sha256: "dec3" },
+        ],
+      }),
+    );
+    await publicBucket.put(
+      `${PUBLIC_EDITIONS_PREFIX}2026-12-05.json`,
+      JSON.stringify({
+        schema_version: "public-edition/v1.0",
+        slug: "2026-12-05",
+        edition_date_utc: "2026-12-05",
+        title: "The Daily Reckoning · 2026-12-05",
+        summary: "Descriptive summary",
+        published_at_utc: "2026-12-05T00:00:49.671Z",
+        revision: "v1.0",
+        revisions: [
+          {
+            version: "v1.0",
+            at_utc: "2026-12-05T00:00:49.671Z",
+            note: "Licensed edition built from archived aggregates by the ingest Worker.",
+          },
+        ],
+        findings: [],
+      }),
+    );
+
+    const res = await publishLicensedResearch({
+      db,
+      bucket: privateBucket,
+      publicBucket,
+      env,
+      now: dec5Now,
+    });
+    assert.equal(res.ran, true);
+
+    const doc = JSON.parse(publicBucket.objects.get(`${PUBLIC_EDITIONS_PREFIX}2026-12-05.json`)!);
+    // Original publication timestamp preserved, revision bumped v1.0 -> v1.1 with history intact.
+    assert.equal(doc.published_at_utc, "2026-12-05T00:00:49.671Z");
+    assert.equal(doc.revision, "v1.1");
+    assert.equal(doc.revisions.length, 2);
+    assert.equal(doc.revisions[0].version, "v1.0");
+    assert.equal(doc.revisions[1].version, "v1.1");
+    assert.ok(doc.findings.length >= 6);
+    assert.match(doc.title, /Half of the independent panel is frozen/i);
+
+    // Prior dates in index.json are preserved (never wiped!).
+    const index = JSON.parse(publicBucket.objects.get(`${PUBLIC_EDITIONS_PREFIX}index.json`)!);
+    assert.deepEqual(
+      index.editions.map((e: { slug: string }) => e.slug),
+      ["2026-12-05", "2026-12-04", "2026-12-03"],
+    );
+
+    // Repeat run with identical findings does NOT add a spurious v1.2 revision.
+    await publishLicensedResearch({
+      db,
+      bucket: privateBucket,
+      publicBucket,
+      env,
+      now: dec5Now + 60,
+    });
+    const docAfter = JSON.parse(publicBucket.objects.get(`${PUBLIC_EDITIONS_PREFIX}2026-12-05.json`)!);
+    assert.equal(docAfter.revision, "v1.1");
+    assert.equal(docAfter.revisions.length, 2);
+  });
+
+  it("generates a deterministic multi-domain daily digest and explicit status-update fallback with zero LLM calls", async () => {
+    const { db, adapter } = makeDb();
+    seed(adapter);
+    const dec6Now = parseUtc("2026-12-06T12:00:00Z");
+    const snap = await collectResearchSnapshot(db, dec6Now);
+    const fakeIndepBundle = {
+      panels: {
+        observatory: {
+          independent_ecology: {
+            window_hours: 72,
+            observation_start_utc: "2026-12-03T12:00:00Z",
+            observation_end_utc: "2026-12-06T12:00:00Z",
+            pools_monitored: 20,
+            pools_with_post_epoch_history: 20,
+            post_epoch_snapshots: 5760,
+            reserve_immobility: {
+              immobile_pools: 10,
+              moving_pools: 10,
+              median_unchanged_run_hours: 68,
+            },
+            native_reserves: {
+              mean_end_to_start_ratio: 1.05,
+              median_end_to_start_ratio: 1.0,
+              drawdowns_50pct_any: 1,
+              persistent_collapses: 1,
+              observed_recoveries_80pct: 0,
+              zero_quote_raw_observations: 0,
+            },
+            transaction_coverage_24h: {
+              protocol: "txcov/v1",
+              binary_resolved: 260,
+              resolved_negative_verified: 252,
+              resolved_positive: 8,
+              censored: 40,
+              windows_complete: 252,
+              windows_witnessed_positive: 8,
+              windows_planned: 2,
+              windows_partial: 3,
+              windows_failed: 1,
+              swap_witnesses_24h: 10,
+            },
+            activity_counters: {
+              status: "unavailable_not_sampled",
+              legacy_unmeasured_zero_rows: 6600,
+              unavailable_marked_rows: 1920,
+            },
+            horizons: [
+              { horizon_hours: 1, feature_version: "independent/v2.0", rounds: 100, challenges: 2000, resolved: 1900, verified_rounds: 95 },
+              { horizon_hours: 24, feature_version: "independent/v3.0", rounds: 4, challenges: 80, resolved: 0, verified_rounds: 4 },
+            ],
+          },
+        },
+        proof_of_signal: { rounds: 104, challenges: 2080, verified_commitments: 99, resolved_positive: 8 },
+        ai_competition: {
+          rounds: 21,
+          verified_commitments: 17,
+          evaluation: { eligible_resolved: 400, censored: 200 },
+        },
+      },
+    };
+
+    const digest = buildAutomatedResearchDigest(snap, fakeIndepBundle, "2026-12-06", dec6Now);
+    assert.equal(digest.digest_type, "research_findings");
+    assert.ok(digest.findings.length >= 6);
+    const ids = new Set(digest.findings.map((f) => f.id));
+    assert.ok(ids.has("matched-population-liquidity"));
+    assert.ok(ids.has("lifecycle-and-distress"));
+    assert.ok(ids.has("independent-native-reserves"));
+    assert.ok(ids.has("independent-drawdowns-recoveries"));
+    assert.ok(ids.has("transaction-coverage-censoring"));
+    assert.ok(ids.has("forecast-competition-progress"));
+    assert.ok(ids.has("measurement-integrity"));
+    for (const f of digest.findings) {
+      assert.ok(f.denominator.length > 0);
+      assert.ok(f.lane === "coingecko" || f.lane === "independent");
+    }
+    assert.match(digest.units_and_attribution.attribution, /Coingecko/);
+    assert.ok(digest.limitations.length >= 3);
+
+    // Status-update fallback: when there is no qualifying finding, never fabricate or return null.
+    const emptyDb = makeDb();
+    const emptySnap = await collectResearchSnapshot(emptyDb.db, dec6Now);
+    const statusDigest = buildAutomatedResearchDigest(emptySnap, null, "2026-12-06", dec6Now);
+    assert.equal(statusDigest.digest_type, "research_status_update");
+    assert.match(statusDigest.headline, /status update/i);
+    assert.ok(statusDigest.findings.length >= 1);
+    const ed = buildPublicEdition(emptySnap, enabledEnv(), dec6Now, null);
+    const doc = buildEditionDocument(ed);
+    assert.ok((doc.findings as string[]).length >= 1);
   });
 });

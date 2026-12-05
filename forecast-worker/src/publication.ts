@@ -12,7 +12,7 @@
  *     active laptop.
  */
 
-import { FEATURE_VERSION, sha256Hex } from "./forecast_engine.ts";
+import { FEATURE_VERSION, sha256Hex, type IndependentEcologySummary } from "./forecast_engine.ts";
 
 export const PUBLICATION_SCHEMA_VERSION = "public-bundle/v1.0";
 /** The licensed research edition is a separate artifact with its own schema id. */
@@ -366,6 +366,7 @@ export interface PublicationSnapshot {
     failures24h: number;
   };
   alerts: { kind: string; severity: string; detail: string }[];
+  independentEcology?: IndependentEcologySummary;
   ai?: {
     protocol_version: string;
     roster_version: string;
@@ -448,6 +449,7 @@ export function buildIndependentPublicArtifact(snap: PublicationSnapshot): Publi
         independent_snapshots: c.independentSnapshots,
         last_snapshot_utc: snap.coverage.lastSnapshotUtc,
         discovery_skipped_backpressure: snap.coverage.discoverySkippedBackpressure,
+        ...(snap.independentEcology ? { independent_ecology: snap.independentEcology } : {}),
         presentation_note:
           "Independent PumpSwap on-chain evidence only. Licensed CoinGecko ecology panels remain gated pending written clarification.",
       },

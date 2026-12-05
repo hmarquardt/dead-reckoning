@@ -13,11 +13,15 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  COVERAGE_DEFER_SECONDS,
   COVERAGE_PROTOCOL,
+  enqueueEligibleCoverageWindows,
   planCoverageWindows,
+  readCombinedCoverageDemand,
   runTransactionCoverage,
 } from "../src/coverage.ts";
 import { resolveMaturedIndependentChallenges } from "../src/forecast_engine.ts";
+import { base58Encode } from "../src/pumpswap.ts";
 import { reserveBudget } from "../src/ai_competition.ts";
 import { createTestD1 } from "./sqlite_d1.ts";
 
@@ -33,6 +37,9 @@ const SCHEMA = [
   "0008_transaction_coverage.sql",
   "0009_coverage_probe_detail.sql",
   "0010_attestation_scheduler.sql",
+  "0011_multi_horizon_evaluation.sql",
+  "0012_coverage_queue.sql",
+  "0013_activity_counter_integrity.sql",
 ].map((f) => join(HERE, "..", "migrations", f));
 
 const FEATURE_VERSION = "independent/v2.0";
@@ -119,7 +126,8 @@ function swapTx(pool: string, blockTime: number, slot: number) {
           {
             programId: "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
             accounts: [pool, "vault"],
-            data: "3Bxs4h24hBtQy9rw",
+            // PumpSwap `buy` discriminator: 66063d1201daebea
+            data: base58Encode(Uint8Array.from([0x66, 0x06, 0x3d, 0x12, 0x01, 0xda, 0xeb, 0xea])),
           },
         ],
       },
@@ -381,4 +389,197 @@ test("the D1 guard alone prevents over-reservation across isolates", async () =>
     .first<{ reserved_micro: number; requests: number }>();
   assert.equal(Number(row?.reserved_micro), 1_000_000);
   assert.equal(Number(row?.requests), 10);
+});
+
+test("queued unstarted windows are persisted immediately, not censored prematurely, and prioritized over partial sweeps", async () => {
+  const { db } = createTestD1(SCHEMA);
+  // Seed 4 pools: pool-a (busy partial) and pool-b/c/d (quiet unstarted).
+  for (const [pool, ch] of [
+    ["pool-a", "ch-a"],
+    ["pool-b", "ch-b"],
+    ["pool-c", "ch-c"],
+    ["pool-d", "ch-d"],
+  ]) {
+    await seed(db, pool, ch);
+  }
+
+  // Enqueue all 4 as soon as eligible.
+  const enq = await enqueueEligibleCoverageWindows(db, END + 400, FEATURE_VERSION);
+  assert.equal(enq, 4);
+
+  // Even before any sweep touches pool-d, resolving at maturity (END + 1500) must NOT
+  // prematurely censor queued `planned` windows solely because of queue position.
+  const premature = await resolveMaturedIndependentChallenges(db, NOW);
+  assert.equal(premature.settled, 0);
+
+  // Simulate tick 1: maxWindows=1 touches pool-a (busy pool with 5 non-swap txs -> capped at 3 -> partial).
+  const callsByPool: string[] = [];
+  const txBySig = new Map<string, unknown>();
+  for (let i = 1; i <= 5; i++) txBySig.set(`busy-${i}`, nonSwapTx(ORIGIN + i * 100, 70 + i));
+  const client = {
+    credits: 0,
+    async call(method: string, params: unknown[]) {
+      this.credits += 1;
+      if (method === "getSignaturesForAddress") {
+        const pool = String(params[0]);
+        callsByPool.push(pool);
+        if (pool === "pool-a") {
+          return {
+            result: [
+              signature("busy-1", ORIGIN + 100, 71),
+              signature("busy-2", ORIGIN + 200, 72),
+              signature("busy-3", ORIGIN + 300, 73),
+              signature("busy-4", ORIGIN + 400, 74),
+              signature("busy-5", ORIGIN + 500, 75),
+              signature("busy-old", ORIGIN - 60, 58),
+            ],
+          };
+        }
+        return { result: [signature(`${pool}-old`, ORIGIN - 60, 58)] };
+      }
+      return { result: txBySig.get(String(params[0])) };
+    },
+    stats() {
+      return { calls: this.credits, credits: this.credits, creditsLimit: 100 };
+    },
+    remainingCredits() {
+      return Math.max(0, 100 - this.credits);
+    },
+  };
+
+  const t1 = await runTransactionCoverage({
+    db,
+    client: client as never,
+    now: NOW,
+    maxWindows: 1,
+    maxTxs: 10,
+    maxTxsPerWindow: 3,
+  });
+  assert.equal(t1.windows_touched, 1);
+  assert.equal(t1.txs_fetched, 3); // bounded per-window tx cap!
+  assert.equal(callsByPool[0], "pool-a");
+
+  // Tick 2: unstarted `planned` pools (pool-b, pool-c, pool-d) MUST be serviced BEFORE
+  // revisiting expensive partial pool-a!
+  callsByPool.length = 0;
+  const t2 = await runTransactionCoverage({
+    db,
+    client: client as never,
+    now: NOW + 900,
+    maxWindows: 3,
+    maxTxs: 10,
+    maxTxsPerWindow: 3,
+  });
+  assert.deepEqual(callsByPool, ["pool-b", "pool-c", "pool-d"]);
+  assert.equal(t2.windows_completed, 3);
+
+  // Tick 3: pool-a resumes, drains its 2 deferred txs WITHOUT re-calling getSignaturesForAddress
+  // (because reached_start=1 was persisted!), and completes cleanly!
+  callsByPool.length = 0;
+  const t3 = await runTransactionCoverage({
+    db,
+    client: client as never,
+    now: NOW + 1800,
+    maxWindows: 3,
+    maxTxs: 10,
+    maxTxsPerWindow: 3,
+  });
+  assert.deepEqual(callsByPool, []); // 0 extra getSignaturesForAddress calls!
+  assert.equal(t3.txs_fetched, 2);
+  assert.equal(t3.windows_completed, 1);
+
+  const settled = await resolveMaturedIndependentChallenges(db, NOW + 1800);
+  assert.equal(settled.settled, 4);
+  const statuses = await db
+    .prepare("SELECT status, count(*) AS n FROM forecast_resolutions GROUP BY status")
+    .all<{ status: string; n: number }>();
+  assert.deepEqual(statuses.results, [{ status: "resolved_negative", n: 4 }]);
+});
+
+test("positive swap witnesses short-circuit sweeps immediately and at zero RPC cost across overlapping windows", async () => {
+  const { db } = createTestD1(SCHEMA);
+  await seed(db, "pool-s", "ch-conv");
+  // Overlapping AI window [ORIGIN+600, END+600] for the exact same pool.
+  await db
+    .prepare(
+      `INSERT INTO forecast_rounds
+         (round_id, created_at, origin_utc, horizon_hours, target, provenance_tier,
+          feature_version, prompt_version, status)
+       VALUES ('ai-cov', ?1, ?2, 1, 'swap_activity_persists', 'independently_sourced_evidence',
+               ?3, 'ai-comp/v1', 'open')`,
+    )
+    .bind(ORIGIN + 600, ORIGIN + 600, FEATURE_VERSION)
+    .run();
+  await db
+    .prepare(
+      `INSERT INTO forecast_challenges
+         (challenge_id, round_id, subject_id, cluster_id, stratum, lifecycle_state,
+          origin_utc, cutoff_utc, deadline_utc, horizon_hours, target,
+          provenance_tier, evidence_hash, evidence_json, eligible)
+       VALUES ('ch-ai', 'ai-cov', 'pool-s', 'c', 'ai_competition', 'independent_chain_native',
+               ?1, ?1, ?1, 1, 'swap_activity_persists',
+               'independently_sourced_evidence', 'h', '{}', 1)`,
+    )
+    .bind(ORIGIN + 600)
+    .run();
+
+  // First signature in window is a qualifying PumpSwap buy; 4 more txs sit behind it.
+  const stub = stubClient(() => [
+    signature("sig-swap-1", ORIGIN + 1200, 81),
+    signature("sig-other-2", ORIGIN + 1100, 80),
+    signature("sig-other-3", ORIGIN + 1000, 79),
+    signature("sig-other-4", ORIGIN + 900, 78),
+    signature("sig-old", ORIGIN - 60, 58),
+  ]);
+  stub.txBySignature.set("sig-swap-1", swapTx("pool-s", ORIGIN + 1200, 81));
+  stub.txBySignature.set("sig-other-2", nonSwapTx(ORIGIN + 1100, 80));
+
+  const res = await runTransactionCoverage({
+    db,
+    client: stub.client,
+    now: NOW + 900,
+    maxWindows: 4,
+    maxTxs: 10,
+  });
+  // First window finds the swap on tx #1 and short-circuits immediately (1 getTransaction call, NOT 4!).
+  // Second overlapping window reuses the witness/classification without extra tx fetches!
+  assert.equal(stub.calls.filter((c) => c.method === "getTransaction").length, 1);
+  assert.ok(res.windows_short_circuited >= 1);
+
+  const settled = await resolveMaturedIndependentChallenges(db, NOW + 900);
+  assert.equal(settled.settled, 2);
+  const rows = await db
+    .prepare("SELECT challenge_id, status, outcome FROM forecast_resolutions ORDER BY challenge_id")
+    .all<{ challenge_id: string; status: string; outcome: number }>();
+  assert.deepEqual(rows.results, [
+    { challenge_id: "ch-ai", status: "resolved_positive", outcome: 1 },
+    { challenge_id: "ch-conv", status: "resolved_positive", outcome: 1 },
+  ]);
+
+  // Combined conventional + AI coverage demand is measured accurately.
+  const demand = await readCombinedCoverageDemand(db, NOW + 900);
+  const ch24 = demand.challenges_24h as Record<string, number>;
+  assert.equal(ch24.total, 2);
+  assert.equal(ch24.conventional, 1);
+  assert.equal(ch24.ai, 1);
+  assert.equal(ch24.distinct_windows, 2);
+  assert.equal(ch24.overlapping_window_pairs, 1);
+});
+
+test("queued unstarted window is explicitly censored once maximum settlement deadline passes", async () => {
+  const { db } = createTestD1(SCHEMA);
+  await seed(db, "pool-z", "ch-z");
+  await enqueueEligibleCoverageWindows(db, END + 400, FEATURE_VERSION);
+
+  // Before deadline: held pending.
+  assert.equal((await resolveMaturedIndependentChallenges(db, END + COVERAGE_DEFER_SECONDS - 10)).settled, 0);
+
+  // Past explicit maximum settlement deadline: censored with explicit unstarted reason.
+  assert.equal((await resolveMaturedIndependentChallenges(db, END + COVERAGE_DEFER_SECONDS + 10)).settled, 1);
+  const row = await db
+    .prepare("SELECT status, outcome, explanation FROM forecast_resolutions WHERE challenge_id = 'ch-z'")
+    .first<{ status: string; outcome: number | null; explanation: string }>();
+  assert.equal(row?.status, "censored_incomplete_coverage");
+  assert.equal(row?.outcome, null);
+  assert.match(String(row?.explanation), /queue_deadline_elapsed_unstarted/);
 });

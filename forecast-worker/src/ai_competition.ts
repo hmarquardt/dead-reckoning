@@ -17,11 +17,22 @@
 
 import {
   FEATURE_VERSION,
+  HORIZON_SCHEDULES,
   INDEPENDENT_MODELS,
+  MULTI_HORIZON_FEATURE_VERSION,
+  MULTI_HORIZON_MODELS,
+  QUOTE_UNIT_EPOCH_START_UTC,
+  TARGET_DEFINITIONS,
+  checkPostEpochArchiveSpanHours,
   commitmentDigest,
-  randomHex,
+  extractMultiHorizonPoolFeatures,
   merkleRootHex,
+  randomHex,
+  scheduledLongerHorizonForSlot,
   sha256Hex,
+  type LongerHorizonHours,
+  type MultiHorizonFeatures,
+  type MultiHorizonSubjectSnap,
 } from "./forecast_engine.ts";
 import { PROVENANCE_INDEPENDENT, SLOT } from "./pumpswap.ts";
 import { callOpenRouter } from "./openrouter.ts";
@@ -133,9 +144,12 @@ export const AI_ROSTER: readonly AiModel[] = [
 export const AI_DAILY_BUDGET_MICRO = 1_000_000; // $1.00
 export const AI_CUMULATIVE_BUDGET_MICRO = 10_000_000; // $10.00
 export const AI_AUTHORIZATION_EXPIRES_UTC = Date.UTC(2026, 11, 15, 23, 59, 0) / 1000;
-/** Six predeclared rounds per day: 00,04,08,12,16,20 UTC. */
+/** Six predeclared 1h rounds per day: 00,04,08,12,16,20 UTC (unchanged). */
 export const AI_ROUND_HOURS: readonly number[] = [0, 4, 8, 12, 16, 20];
 export const AI_PROMPT_VERSION = "ai-comp/v1";
+/** Separate protocol version for longer-horizon (6h, 24h, 72h) AI rounds. */
+export const AI_MULTI_HORIZON_PROMPT_VERSION = "ai-comp/v2-mh";
+export const AI_MULTI_HORIZON_PACKET_SCHEMA = "ai-evidence/v2.0";
 /** Evidence frozen now; prospective origin 15 minutes later. */
 export const AI_PREPARATION_SECONDS = 900;
 /** Commitments must land this long before origin. */
@@ -606,6 +620,82 @@ export async function buildAiPacket(
 }
 
 /**
+ * Build a frozen multi-horizon (6h, 24h, 72h) AI evidence packet using independently
+ * sourced native-unit reserve evidence only. Swap targets remain disabled until
+ * transaction coverage is demonstrably sufficient.
+ */
+export async function buildMultiHorizonAiPacket(
+  db: D1Database,
+  cutoff: number,
+  horizonHours: LongerHorizonHours,
+  maxSubjects: number,
+): Promise<AiPacket | null> {
+  if (!Number.isFinite(cutoff) || cutoff <= 0) return null;
+  const spec = HORIZON_SCHEDULES[horizonHours];
+  const rows = await db
+    .prepare(
+      `SELECT s.slot, s.pool, p.base_mint, p.quote_asset_class,
+              s.quote_vault_amount, s.quote_raw, s.quote_decimals,
+              s.received, s.finalized_slot, p.first_discovered_at
+         FROM indep_snapshots s
+         JOIN indep_pools p ON p.pool = s.pool
+        WHERE s.slot = (SELECT max(i.slot) FROM indep_snapshots i WHERE i.received <= ?1)
+          AND s.received <= ?1
+          AND s.chain_time BETWEEN ?1 - 1200 AND ?1
+          AND s.chain_time >= ?3
+          AND s.quote_raw IS NOT NULL
+          AND s.quote_vault_amount IS NOT NULL
+          AND s.quote_vault_amount > 0
+        ORDER BY s.pool LIMIT ?2`,
+    )
+    .bind(cutoff, maxSubjects, QUOTE_UNIT_EPOCH_START_UTC)
+    .all<MultiHorizonSubjectSnap>();
+  const subjects = rows.results ?? [];
+  if (subjects.length === 0) return null;
+
+  const evidenceSlot = Math.max(...subjects.map((r) => Number(r.slot ?? 0)));
+  const cases: AiCase[] = [];
+  for (const s of subjects) {
+    const features = await extractMultiHorizonPoolFeatures(db, s, evidenceSlot, cutoff);
+    for (const target of spec.targets) {
+      const targetDef = TARGET_DEFINITIONS[target];
+      cases.push({
+        case_id: await caseId(s.pool, target, horizonHours),
+        subject_id: s.pool,
+        target,
+        horizon_hours: horizonHours,
+        features: {
+          ...features,
+          target_semantics: targetDef?.semantics ?? "sampled_threshold_crossing",
+        },
+      });
+    }
+  }
+
+  const rules: Record<string, string> = {};
+  for (const target of spec.targets) {
+    rules[target] =
+      TARGET_DEFINITIONS[target]?.description ??
+      "Native-unit quote reserve target evaluated strictly on finalized snapshots.";
+  }
+
+  const packet: AiPacket = {
+    schema_version: AI_MULTI_HORIZON_PACKET_SCHEMA,
+    provenance_tier: PROVENANCE_INDEPENDENT,
+    evidence_source: "Solana Mainnet RPC collected by dead-reckoning-forecast",
+    cutoff_utc: cutoff,
+    origin_utc: cutoff + AI_PREPARATION_SECONDS,
+    horizon_hours: horizonHours,
+    targets: spec.targets,
+    resolution_rules: rules,
+    cases,
+  };
+  assertIndependentProvenance(packet);
+  packet.packet_digest = await packetDigest(packet);
+  return packet;
+}
+
+/**
  * Run one AI competition round.
  *
  * Order matters and is deliberate: freeze evidence -> reserve budget -> dispatch ->
@@ -1060,6 +1150,552 @@ export async function runAiCompetitionRound(
   return {
     ran: true,
     round_id: roundId,
+    cases: packet.cases.length,
+    models_ok: okModels.length,
+    models_failed: outcomes.length - okModels.length,
+    predictions,
+    abstentions,
+    reserved_micro: reservedTotal,
+    spent_micro: spentTotal,
+    merkle_root: merkleRoot,
+    per_model: outcomes.map((o) => ({
+      model_id: o.model.model_id,
+      status: o.status,
+      latency_ms: o.latency,
+      cost_micro: o.cost,
+    })),
+  };
+}
+
+/**
+ * Run one longer-horizon (6h, 24h, or 72h) AI competition round with matched
+ * multi-horizon baselines on the identical frozen evidence packet.
+ *
+ * Uses the exact same atomic budget guard (`ai_budget`), daily/cumulative ceilings,
+ * and pinned roster. Staggered onto :15, :30, :45 UTC ticks so :00 1h lanes are
+ * never contended.
+ */
+export async function runMultiHorizonAiCompetitionRound(
+  db: D1Database,
+  env: AiEnv,
+  slot: number,
+  now: number,
+  horizonHours: LongerHorizonHours,
+  deps: {
+    fetchImpl?: (
+      input: string,
+      init?: RequestInit & { cf?: Record<string, unknown> },
+    ) => Promise<Response>;
+    nowFn?: () => number;
+    force?: boolean;
+    pilot?: boolean;
+    attest?: (roundId: string) => Promise<{ verified: boolean; reason?: string }>;
+  } = {},
+): Promise<AiTickResult & { horizon_hours: LongerHorizonHours; origin_utc: number | null; deadline_utc: number | null; expected_settlement_utc: number | null }> {
+  const spec = HORIZON_SCHEDULES[horizonHours];
+  const base = {
+    ran: false,
+    round_id: "",
+    horizon_hours: horizonHours,
+    origin_utc: null as number | null,
+    deadline_utc: null as number | null,
+    expected_settlement_utc: null as number | null,
+    cases: 0,
+    models_ok: 0,
+    models_failed: 0,
+    predictions: 0,
+    abstentions: 0,
+    reserved_micro: 0,
+    spent_micro: 0,
+    merkle_root: null as string | null,
+  };
+
+  if (!deps.force && scheduledLongerHorizonForSlot(slot) !== horizonHours) {
+    return { ...base, reason: "outside_ai_mh_schedule" };
+  }
+  if ((env.DR_AI_KILL_SWITCH ?? "0").trim() === "1") {
+    return { ...base, reason: "ai_kill_switch" };
+  }
+  const dailyBudgetDollars = Number(env.DR_AI_BUDGET_USD_DAY ?? "0");
+  if (!(dailyBudgetDollars > 0)) {
+    return { ...base, reason: "ai_budget_not_authorized" };
+  }
+  const apiKey = (env.OPENROUTER_API_KEY ?? "").trim();
+  if (apiKey.length < 16) {
+    return { ...base, reason: "openrouter_key_missing" };
+  }
+  const budget = await readBudget(db, now);
+  if (!budget.authorized) {
+    return { ...base, reason: "authorization_expired" };
+  }
+
+  const cutoff = Math.ceil((deps.nowFn ?? (() => now))());
+  const archiveSpan = await checkPostEpochArchiveSpanHours(db, cutoff);
+  if (archiveSpan < spec.minArchiveHours) {
+    return { ...base, reason: `insufficient_archive_span:${archiveSpan.toFixed(1)}h<${spec.minArchiveHours}h` };
+  }
+
+  const roundId = `ai-${slot}-${horizonHours}h`;
+  const existing = await db
+    .prepare("SELECT 1 FROM ai_rounds WHERE round_id = ?1")
+    .bind(roundId)
+    .first();
+  if (existing) return { ...base, round_id: roundId, reason: "round_exists" };
+
+  const maxSubjects = Math.max(2, Math.min(20, Number(env.DR_AI_MAX_CASES ?? "20")));
+  const packet = await buildMultiHorizonAiPacket(db, cutoff, horizonHours, maxSubjects);
+  if (!packet) return { ...base, round_id: roundId, reason: "no_eligible_evidence" };
+
+  const originUtc = packet.origin_utc;
+  const deadlineUtc = originUtc - AI_COMMIT_MARGIN_SECONDS;
+  const expectedSettlementUtc = originUtc + horizonHours * 3600 + spec.settlementMarginSeconds;
+
+  const claim = await db
+    .prepare(
+      `INSERT OR IGNORE INTO ai_rounds
+         (round_id, created_at, cutoff_utc, origin_utc, deadline_utc, horizon_hours,
+          evidence_digest, prompt_version, model_roster, merkle_root, leaf_count, status,
+          evidence_frozen_at, pilot)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,NULL,0,'dispatching',?3,?10)`,
+    )
+    .bind(
+      roundId,
+      now,
+      cutoff,
+      originUtc,
+      deadlineUtc,
+      horizonHours,
+      packet.packet_digest,
+      AI_MULTI_HORIZON_PROMPT_VERSION,
+      JSON.stringify(
+        AI_ROSTER.map((m) => ({
+          slot: m.slot,
+          model_id: m.model_id,
+          max_completion_tokens: m.max_completion_tokens,
+          reasoning_effort: m.reasoning_effort ?? null,
+          reasoning_max_tokens: m.reasoning_max_tokens ?? null,
+          reasoning_disabled: m.reasoning_disabled ?? false,
+          provider_routing: m.provider_routing ?? null,
+        })),
+      ),
+      deps.pilot ? 1 : 0,
+    )
+    .run();
+  if (claim.meta?.changes !== 1) {
+    return {
+      ...base,
+      round_id: roundId,
+      cases: packet.cases.length,
+      reason: "round_claimed_elsewhere",
+    };
+  }
+
+  const known = new Set(packet.cases.map((c) => c.case_id));
+  const userPrompt = buildUserPrompt(packet);
+  const promptTokens = Math.ceil((AI_SYSTEM_PROMPT.length + userPrompt.length) / 3.2);
+  const timeoutMs = Math.max(10_000, Math.min(90_000, Number(env.DR_AI_TIMEOUT_MS ?? "45000")));
+
+  const outcomes: {
+    model: AiModel;
+    ok: boolean;
+    status: string;
+    latency: number | null;
+    cost: number;
+    returnedModel: string | null;
+    provider: string | null;
+    predictions: ParsedPrediction[];
+    abstentions: { case_id: string; reason: string }[];
+  }[] = [];
+  let reservedTotal = 0;
+  let spentTotal = 0;
+
+  for (const model of AI_ROSTER) {
+    const curBudget = await readBudget(db, now);
+    const reservable = Math.min(
+      worstCaseCostMicro(model, promptTokens),
+      curBudget.remaining_today_micro,
+      curBudget.remaining_total_micro,
+    );
+    if (reservable <= 0) {
+      outcomes.push({
+        model,
+        ok: false,
+        status: "budget_refused",
+        latency: null,
+        cost: 0,
+        returnedModel: null,
+        provider: null,
+        predictions: [],
+        abstentions: [],
+      });
+      continue;
+    }
+    const reservation = await reserveBudget(db, now, reservable);
+    if (!reservation.ok) {
+      outcomes.push({
+        model,
+        ok: false,
+        status: "budget_refused",
+        latency: null,
+        cost: 0,
+        returnedModel: null,
+        provider: null,
+        predictions: [],
+        abstentions: [],
+      });
+      await db
+        .prepare(
+          `INSERT OR REPLACE INTO ai_inference
+             (round_id, model_id, provider, returned_model, dispatched_at, responded_at, latency_ms,
+              http_status, prompt_tokens, completion_tokens, cost_micro, reserved_micro, status, detail)
+           VALUES (?1,?2,NULL,NULL,?3,NULL,NULL,NULL,NULL,NULL,0,0,'budget_refused',?4)`,
+        )
+        .bind(roundId, model.model_id, cutoff, reservation.reason ?? "budget_refused")
+        .run();
+      continue;
+    }
+    reservedTotal += reservation.reserved_micro;
+    const dispatched = Date.now();
+    const reply = await callOpenRouter({
+      apiKey,
+      model: model.model_id,
+      system: AI_SYSTEM_PROMPT,
+      user: userPrompt,
+      maxTokens: model.max_completion_tokens,
+      reasoningEffort: model.reasoning_effort,
+      reasoningMaxTokens: model.reasoning_max_tokens,
+      reasoningDisabled: model.reasoning_disabled,
+      providerRouting: model.provider_routing
+        ? {
+            order: model.provider_routing.order,
+            requireParameters: model.provider_routing.require_parameters,
+            allowFallbacks: model.provider_routing.allow_fallbacks,
+          }
+        : undefined,
+      timeoutMs,
+      fetchImpl: deps.fetchImpl,
+    });
+    const parsed = reply.ok
+      ? parseAiOutput(reply.content, known)
+      : { valid: false, reason: reply.error ?? `http_${reply.status}`, predictions: [], abstentions: [] };
+    const reconciled = reply.ok
+      ? actualCostMicro(model, reply.usage.prompt_tokens, reply.usage.completion_tokens)
+      : null;
+    const charge = reconciled ?? reservation.reserved_micro;
+    await reconcileBudget(db, now, reservation.reserved_micro, charge);
+    spentTotal += charge;
+    const status = reply.ok
+      ? parsed.valid
+        ? "ok"
+        : "invalid_output"
+      : reply.error === "timeout"
+        ? "timeout"
+        : "http_error";
+    await db
+      .prepare(
+        `INSERT OR REPLACE INTO ai_inference
+           (round_id, model_id, provider, returned_model, dispatched_at, responded_at, latency_ms,
+            http_status, prompt_tokens, completion_tokens, cost_micro, reserved_micro, status, detail,
+            provider_request_id, finish_reason, reasoning_tokens, provider_meta)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)`,
+      )
+      .bind(
+        roundId,
+        model.model_id,
+        reply.provider,
+        reply.returnedModel,
+        dispatched / 1000,
+        (dispatched + reply.latencyMs) / 1000,
+        reply.latencyMs,
+        reply.status,
+        reply.usage.prompt_tokens,
+        reply.usage.completion_tokens,
+        charge,
+        reservation.reserved_micro,
+        status,
+        parsed.valid ? "" : String(parsed.reason ?? "").slice(0, 200),
+        reply.requestId,
+        reply.finishReason,
+        reply.usage.reasoning_tokens,
+        JSON.stringify({
+          horizon_hours: horizonHours,
+          finish_reason: reply.finishReason,
+          reasoning_tokens: reply.usage.reasoning_tokens,
+          provider: reply.provider,
+          returned_model: reply.returnedModel,
+          max_completion_tokens: model.max_completion_tokens,
+          reasoning_max_tokens: model.reasoning_max_tokens ?? null,
+          reasoning_effort: model.reasoning_effort ?? null,
+          reasoning_disabled: model.reasoning_disabled ?? false,
+          provider_routing: model.provider_routing ?? null,
+        }),
+      )
+      .run();
+    outcomes.push({
+      model,
+      ok: reply.ok && parsed.valid,
+      status,
+      latency: reply.latencyMs,
+      cost: charge,
+      returnedModel: reply.returnedModel,
+      provider: reply.provider,
+      predictions: parsed.predictions,
+      abstentions: parsed.abstentions,
+    });
+  }
+
+  const okModels = outcomes.filter((o) => o.ok);
+  if (okModels.length === 0) {
+    await db
+      .prepare("UPDATE ai_rounds SET status = 'failed_all_models' WHERE round_id = ?1 AND status = 'dispatching'")
+      .bind(roundId)
+      .run();
+    return {
+      ...base,
+      round_id: roundId,
+      origin_utc: originUtc,
+      deadline_utc: deadlineUtc,
+      expected_settlement_utc: expectedSettlementUtc,
+      cases: packet.cases.length,
+      models_failed: outcomes.length,
+      reserved_micro: reservedTotal,
+      spent_micro: spentTotal,
+      reason: "all_models_failed",
+      per_model: outcomes.map((o) => ({
+        model_id: o.model.model_id,
+        status: o.status,
+        latency_ms: o.latency,
+        cost_micro: o.cost,
+      })),
+    };
+  }
+
+  const stmts: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO forecast_rounds
+           (round_id, created_at, origin_utc, horizon_hours, target, provenance_tier,
+            feature_version, prompt_version, status)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,'open')`,
+      )
+      .bind(
+        roundId,
+        now,
+        originUtc,
+        horizonHours,
+        spec.targets[0],
+        PROVENANCE_INDEPENDENT,
+        MULTI_HORIZON_FEATURE_VERSION,
+        AI_MULTI_HORIZON_PROMPT_VERSION,
+      ),
+  ];
+
+  const leaves: string[] = [];
+  let predictions = 0;
+  let abstentions = 0;
+  let seq = 0;
+
+  for (const c of packet.cases) {
+    const challengeId = randomHex(16);
+    const targetDef = TARGET_DEFINITIONS[c.target];
+    const evidenceObj = {
+      challenge_id: challengeId,
+      cutoff_utc: cutoff,
+      feature_version: MULTI_HORIZON_FEATURE_VERSION,
+      features: c.features,
+      horizon_hours: c.horizon_hours,
+      lifecycle_state: "independent_chain_native",
+      origin_utc: originUtc,
+      provenance_tier: PROVENANCE_INDEPENDENT,
+      schema_version: "evidence/v2.0",
+      stratum: "ai_competition",
+      target: c.target,
+      target_semantics: targetDef?.semantics ?? "sampled_threshold_crossing",
+      case_id: c.case_id,
+      evidence_packet_digest: packet.packet_digest,
+    };
+    const evidenceJson = JSON.stringify(evidenceObj);
+    const evidenceHash = await sha256Hex(evidenceJson);
+    stmts.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO forecast_challenges
+             (challenge_id, round_id, subject_id, cluster_id, stratum, lifecycle_state,
+              origin_utc, cutoff_utc, deadline_utc, horizon_hours, target,
+              provenance_tier, evidence_hash, evidence_json, eligible)
+           VALUES (?1,?2,?3,?4,'ai_competition','independent_chain_native',?5,?6,?7,?8,?9,?10,?11,?12,1)`,
+        )
+        .bind(
+          challengeId,
+          roundId,
+          c.subject_id,
+          c.subject_id,
+          originUtc,
+          cutoff,
+          deadlineUtc,
+          c.horizon_hours,
+          c.target,
+          PROVENANCE_INDEPENDENT,
+          evidenceHash,
+          evidenceJson,
+        ),
+    );
+
+    const insertRecord = async (
+      modelId: string,
+      revision: string,
+      tier: string,
+      trained: number,
+      probabilityPpm: number | null,
+      abstainReason: string | null,
+      settings: Record<string, unknown>,
+      requestCostMicro: number,
+    ) => {
+      seq += 1;
+      const nonce = randomHex(16);
+      const digest = await commitmentDigest({
+        challenge_id: challengeId,
+        decision_utc: cutoff,
+        horizon_hours: c.horizon_hours,
+        model: modelId,
+        nonce,
+        origin_utc: originUtc,
+        probability_ppm: probabilityPpm,
+        sequence: seq,
+        target: c.target,
+      });
+      leaves.push(digest);
+      if (probabilityPpm === null) abstentions += 1;
+      else predictions += 1;
+      stmts.push(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO forecast_records
+               (challenge_id, model_id, model_revision, tier, is_trained, prompt_version,
+                feature_version, inference_settings_json, evidence_hash, probability_ppm,
+                abstain_reason, decision_utc, latency_ms, cost_usd, commitment_digest,
+                nonce_hex, sequence, created_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)`,
+          )
+          .bind(
+            challengeId,
+            modelId,
+            revision,
+            tier,
+            trained,
+            AI_MULTI_HORIZON_PROMPT_VERSION,
+            MULTI_HORIZON_FEATURE_VERSION,
+            JSON.stringify(settings),
+            evidenceHash,
+            probabilityPpm,
+            abstainReason,
+            cutoff,
+            Number(settings.latency_ms ?? 0),
+            requestCostMicro / Math.max(1, packet.cases.length) / 1_000_000,
+            digest,
+            nonce,
+            seq,
+            now,
+          ),
+      );
+    };
+
+    const mhFeatures = c.features as unknown as MultiHorizonFeatures;
+    for (const model of MULTI_HORIZON_MODELS) {
+      const incompatibleUnits =
+        model.model_id === "tier1_liquidity_activity_rules" &&
+        mhFeatures.quote_asset_class !== "native_wrapped_sol";
+      const ppm = incompatibleUnits ? null : model.predict(c.target, horizonHours, mhFeatures);
+      await insertRecord(
+        model.model_id,
+        model.model_revision,
+        model.tier,
+        model.is_trained,
+        ppm !== null && Number.isFinite(ppm) ? Math.round(ppm) : null,
+        incompatibleUnits
+          ? "unsupported_quote_units"
+          : ppm !== null && Number.isFinite(ppm)
+            ? null
+            : "baseline_unavailable",
+        {
+          packet_digest: packet.packet_digest,
+          lane: "ai_competition_matched_baseline",
+          horizon_hours: horizonHours,
+          target_semantics: targetDef?.semantics ?? "sampled_threshold_crossing",
+        },
+        0,
+      );
+    }
+
+    for (const outcome of outcomes) {
+      const pred = outcome.predictions.find((p) => p.case_id === c.case_id);
+      const abstain = outcome.abstentions.find((a) => a.case_id === c.case_id);
+      const ppm = pred ? Math.round(pred.probability * 1_000_000) : null;
+      await insertRecord(
+        `ai:${outcome.model.slot}`,
+        `${outcome.model.model_id}@${AI_ROSTER_VERSION}`,
+        "ai_competitor",
+        0,
+        ppm,
+        ppm === null
+          ? abstain?.reason ?? (outcome.ok ? "not_answered" : outcome.status)
+          : null,
+        {
+          lane: "ai_competition",
+          horizon_hours: horizonHours,
+          target_semantics: targetDef?.semantics ?? "sampled_threshold_crossing",
+          provider: outcome.provider,
+          returned_model: outcome.returnedModel,
+          pinned_model: outcome.model.model_id,
+          roster_version: AI_ROSTER_VERSION,
+          packet_digest: packet.packet_digest,
+          latency_ms: outcome.latency,
+          request_cost_micro: outcome.cost,
+          cost_share_micro: Math.round(outcome.cost / Math.max(1, packet.cases.length)),
+          status: outcome.status,
+        },
+        outcome.cost,
+      );
+    }
+  }
+
+  const merkleRoot = await merkleRootHex(leaves);
+  const memo = `DR1|${roundId}|${leaves.length}|${merkleRoot}|${deadlineUtc}`;
+  stmts.push(
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO forecast_commitments
+           (round_id, merkle_root, leaf_count, memo_payload, cluster,
+            tx_signature, finalized_slot, block_time, deadline_utc, verified, created_at)
+         VALUES (?1,?2,?3,?4,'local_merkle_staged',NULL,NULL,NULL,?5,0,?6)`,
+      )
+      .bind(roundId, merkleRoot, leaves.length, memo, deadlineUtc, now),
+  );
+  stmts.push(
+    db
+      .prepare(
+        `UPDATE ai_rounds SET merkle_root = ?1, leaf_count = ?2, status = 'committed'
+         WHERE round_id = ?3 AND status = 'dispatching'`,
+      )
+      .bind(merkleRoot, leaves.length, roundId),
+  );
+  await db.batch(stmts);
+
+  if (deps.attest) {
+    try {
+      await deps.attest(roundId);
+    } catch {
+      // Attestation is retried by the normal tick; the commitment already exists.
+    }
+  }
+
+  return {
+    ran: true,
+    round_id: roundId,
+    horizon_hours: horizonHours,
+    origin_utc: originUtc,
+    deadline_utc: deadlineUtc,
+    expected_settlement_utc: expectedSettlementUtc,
     cases: packet.cases.length,
     models_ok: okModels.length,
     models_failed: outcomes.length - okModels.length,

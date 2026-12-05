@@ -8,7 +8,11 @@
  */
 
 import { type RpcClient, createRpcClient } from "./rpc.ts";
-import { runCoverageProbe, runTransactionCoverage } from "./coverage.ts";
+import {
+  readCombinedCoverageDemand,
+  runCoverageProbe,
+  runTransactionCoverage,
+} from "./coverage.ts";
 import {
   DEVNET_RPC_URL,
   attestDevnetCommitment,
@@ -17,8 +21,14 @@ import {
   parseDevnetSignerSecret,
 } from "./attestation.ts";
 import {
+  HORIZON_SCHEDULES,
+  TARGET_DEFINITIONS,
+  collectIndependentEcologySummary,
+  isLongerHorizon,
   resolveMaturedIndependentChallenges,
   runIndependentForecastRound,
+  runLongerHorizonForecastRound,
+  scheduledLongerHorizonForSlot,
   sha256,
 } from "./forecast_engine.ts";
 import {
@@ -36,6 +46,7 @@ import {
   runIndependentPumpSwapTick,
 } from "./pumpswap.ts";
 import {
+  AI_MULTI_HORIZON_PROMPT_VERSION,
   AI_PROMPT_VERSION,
   AI_ROSTER,
   AI_ROUND_HOURS,
@@ -45,6 +56,7 @@ import {
   reconcileAiAccounting,
   runAiCompetitionRound,
   runDiagnosticInference,
+  runMultiHorizonAiCompetitionRound,
 } from "./ai_competition.ts";
 import {
   buildIndependentPublicArtifact,
@@ -304,6 +316,7 @@ async function publishIndependentSnapshot(
      FROM forecast_commitments WHERE round_id LIKE 'ai-%'`,
   ).first<{ verified: number | null; total: number | null }>();
   const aiBudget = await readBudget(env.FORECAST_DB, now);
+  const independentEcology = await collectIndependentEcologySummary(env.FORECAST_DB, now);
 
   const n = (key: string): number => Number(counts?.[key] ?? 0);
   const snapshot: PublicationSnapshot = {
@@ -390,6 +403,7 @@ async function publishIndependentSnapshot(
       failures24h: metrics.publicationFailures24h,
     },
     alerts: alerts.map((a) => ({ kind: a.kind, severity: a.severity, detail: a.detail })),
+    independentEcology,
     ai: {
       protocol_version: AI_PROMPT_VERSION,
       roster_version: AI_ROSTER_VERSION,
@@ -577,7 +591,7 @@ export async function runForecastTick(
       nowFn,
     );
 
-    // AI competition lane. Fully isolated: a failure here can never interrupt
+    // AI competition lane (1h). Fully isolated: a failure here can never interrupt
     // collection, baseline forecasting, resolution, attestation or publication.
     let aiCompetition: Awaited<ReturnType<typeof runAiCompetitionRound>> | null = null;
     try {
@@ -599,6 +613,69 @@ export async function runForecastTick(
         merkle_root: null,
         reason: `ai_lane_error:${err instanceof Error ? err.message : String(err)}`.slice(0, 160),
       };
+    }
+
+    // Staggered longer-horizon lane (6h at :15, 24h at :30, 72h at :45 UTC).
+    // Never runs on :00 ticks, so longer-horizon commitments can never starve
+    // either 1h attestation lane. Swap targets stay disabled for 6h/24h/72h.
+    const scheduledMh = scheduledLongerHorizonForSlot(slot);
+    let multiHorizonRound: Awaited<ReturnType<typeof runLongerHorizonForecastRound>> | null = null;
+    let multiHorizonAi: Awaited<ReturnType<typeof runMultiHorizonAiCompetitionRound>> | null = null;
+    if (scheduledMh !== null) {
+      try {
+        multiHorizonRound = await runLongerHorizonForecastRound(
+          env.FORECAST_DB,
+          slot,
+          nowFn(),
+          scheduledMh,
+          maxChallenges,
+          { clock: nowFn },
+        );
+      } catch (err) {
+        multiHorizonRound = {
+          roundId: "",
+          horizonHours: scheduledMh,
+          targets: [...HORIZON_SCHEDULES[scheduledMh].targets],
+          originUtc: null,
+          deadlineUtc: null,
+          expectedSettlementUtc: null,
+          challenges: 0,
+          forecasts: 0,
+          merkleRoot: null,
+          skippedReason: `mh_round_error:${err instanceof Error ? err.message : String(err)}`.slice(0, 160),
+        };
+      }
+      try {
+        multiHorizonAi = await runMultiHorizonAiCompetitionRound(
+          env.FORECAST_DB,
+          env,
+          slot,
+          now,
+          scheduledMh,
+          {
+            fetchImpl: deps?.fetchImpl,
+            nowFn: nowFn,
+          },
+        );
+      } catch (err) {
+        multiHorizonAi = {
+          ran: false,
+          round_id: "",
+          horizon_hours: scheduledMh,
+          origin_utc: null,
+          deadline_utc: null,
+          expected_settlement_utc: null,
+          cases: 0,
+          models_ok: 0,
+          models_failed: 0,
+          predictions: 0,
+          abstentions: 0,
+          reserved_micro: 0,
+          spent_micro: 0,
+          merkle_root: null,
+          reason: `ai_mh_lane_error:${err instanceof Error ? err.message : String(err)}`.slice(0, 160),
+        };
+      }
     }
 
     let attestation: Awaited<ReturnType<typeof attestDueCommitments>> | null = null;
@@ -688,6 +765,8 @@ export async function runForecastTick(
       coverage_error: coverageError,
       resolution: resolved,
       forecast_round: round,
+      multi_horizon_round: multiHorizonRound,
+      multi_horizon_ai: multiHorizonAi,
       attestation: { ...(attestation ?? {}), endpoint_family: attestationEndpointFamily },
       ai_competition: aiCompetition,
       alerts: {
@@ -739,7 +818,7 @@ async function readAttestationDiagnostics(db: D1Database): Promise<Record<string
 
 /** Aggregate transaction-coverage state for /diagnostics. Counts only. */
 async function readCoverageDiagnostics(db: D1Database, now: number): Promise<Record<string, unknown>> {
-  const [byStatus, resolved, probes, signatures] = await Promise.all([
+  const [byStatus, resolved, probes, signatures, demand] = await Promise.all([
     db
       .prepare(
         `SELECT status, count(*) AS n, sum(signatures_in_window) AS sigs,
@@ -772,12 +851,14 @@ async function readCoverageDiagnostics(db: D1Database, now: number): Promise<Rec
           GROUP BY classification`,
       )
       .all(),
+    readCombinedCoverageDemand(db, now),
   ]);
   return {
     protocol: "txcov/v1",
     windows: byStatus.results,
     resolutions: resolved.results,
     signatures: signatures.results,
+    demand,
     recent_probes: probes.results,
   };
 }
@@ -796,10 +877,18 @@ export async function handleForecastFetch(
 
   const url = new URL(request.url);
   const isAiRoundPost = url.pathname === "/ai/round" && request.method === "POST";
+  const isForecastRoundPost = url.pathname === "/forecast/round" && request.method === "POST";
   const isReconcilePost = url.pathname === "/ai/reconcile" && request.method === "POST";
   const isProbePost = url.pathname === "/coverage/probe" && request.method === "POST";
   const isDiagnosePost = url.pathname === "/ai/diagnose" && request.method === "POST";
-  if (request.method !== "GET" && !isAiRoundPost && !isReconcilePost && !isProbePost && !isDiagnosePost) {
+  if (
+    request.method !== "GET" &&
+    !isAiRoundPost &&
+    !isForecastRoundPost &&
+    !isReconcilePost &&
+    !isProbePost &&
+    !isDiagnosePost
+  ) {
     return new Response(JSON.stringify({ error: "method_not_allowed" }), {
       status: 405,
       headers,
@@ -820,6 +909,7 @@ export async function handleForecastFetch(
     url.pathname !== "/health" &&
     url.pathname !== "/diagnostics" &&
     url.pathname !== "/ai/round" &&
+    url.pathname !== "/forecast/round" &&
     url.pathname !== "/ai/reconcile" &&
     url.pathname !== "/coverage/probe" &&
     url.pathname !== "/ai/diagnose"
@@ -897,6 +987,109 @@ export async function handleForecastFetch(
         2,
       ),
       { status: 200, headers },
+    );
+  }
+
+  if (url.pathname === "/forecast/round") {
+    // Operator-triggered prospective longer-horizon round (6h, 24h, or 72h).
+    // Strictly prospective: evidence is frozen at nowFn(), origin is ahead, and
+    // Devnet commitments are verified before their deadlines. Never backdates.
+    const horizonParam = Number(url.searchParams.get("horizon") ?? "24");
+    if (!isLongerHorizon(horizonParam)) {
+      return new Response(
+        JSON.stringify({ error: "invalid_horizon", allowed: [6, 24, 72] }),
+        { status: 400, headers },
+      );
+    }
+    const includeAi = (url.searchParams.get("ai") ?? "1").trim() !== "0";
+    const aiPilot = (url.searchParams.get("pilot") ?? "1").trim() !== "0";
+    const slotNow = Math.floor(Math.trunc(now) / SLOT) * SLOT;
+    const maxChallenges = intEnv(env.DR_MAX_CHALLENGES_PER_ROUND, 10, 1, 25);
+
+    const conv = await runLongerHorizonForecastRound(
+      env.FORECAST_DB,
+      slotNow,
+      now,
+      horizonParam,
+      maxChallenges,
+      { clock: nowFn, force: true },
+    );
+    const ai = includeAi
+      ? await runMultiHorizonAiCompetitionRound(
+          env.FORECAST_DB,
+          env,
+          slotNow,
+          now,
+          horizonParam,
+          { nowFn, force: true, pilot: aiPilot },
+        )
+      : null;
+
+    let attestation: Record<string, unknown> | null = null;
+    if ((conv.forecasts > 0 || ai?.ran) && flag(env.DR_ATTEST_DEVNET, true)) {
+      try {
+        const devnetEndpoint = deriveDevnetEndpoint({
+          configured: env.DR_DEVNET_RPC_URL ?? "",
+          mainnetSecret: env.SOLANA_RPC_URL ?? "",
+        });
+        const attestationCalls = intEnv(env.DR_DEVNET_ATTEST_CALLS_PER_TICK, 20, 4, 24);
+        const devnetClient = await createRpcClient({
+          db: env.FORECAST_DB,
+          urls: [devnetEndpoint.url],
+          now: nowFn(),
+          maxCallsPerTick: attestationCalls,
+          creditsPerTick: attestationCalls,
+          dailyCredits: intEnv(env.DR_RPC_DAILY_CREDITS, 5_000, 1, 1_000_000),
+          monthlyCredits: intEnv(env.DR_RPC_MONTHLY_CREDITS, 100_000, 1, 10_000_000),
+          maxCallsPerSecond: intEnv(env.DR_RPC_MAX_CALLS_PER_SECOND, 5, 1, 50),
+          allowPublicHosts: true,
+          cooldownSeconds: intEnv(env.DR_RPC_ENDPOINT_COOLDOWN_S, 900, 60, 86_400),
+          fetchImpl: (...args: Parameters<typeof fetch>) => fetch(...args),
+        });
+        const att = await attestDueCommitments({
+          db: env.FORECAST_DB,
+          signer: parseDevnetSignerSecret(env.DR_DEVNET_SIGNER),
+          rpcUrl: devnetEndpoint.url,
+          now: nowFn(),
+          clock: nowFn,
+          fetchImpl: async (_url, init) => {
+            const { method, params } = JSON.parse(String(init?.body));
+            return Response.json(await devnetClient.call(method, params));
+          },
+          maxSubmissions: 2,
+          maxAttemptsPerRound: intEnv(env.DR_DEVNET_ATTEST_MAX_ATTEMPTS, 3, 1, 5),
+          retryBackoffSeconds: intEnv(env.DR_DEVNET_ATTEST_BACKOFF_S, 120, 0, 900),
+          claimSeconds: intEnv(env.DR_DEVNET_ATTEST_CLAIM_S, 240, 30, 600),
+          maxPolls: intEnv(env.DR_DEVNET_ATTEST_POLLS, 5, 1, 8),
+          pollIntervalMs: 1_500,
+        });
+        attestation = {
+          endpoint_family: devnetEndpoint.family,
+          verified: att.verified,
+          submitted: att.submitted,
+          outcomes: att.outcomes,
+          skipped_reason: att.skipped_reason ?? null,
+        };
+      } catch (err) {
+        attestation = { error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+
+    const ok = conv.forecasts > 0 || Boolean(ai?.ran);
+    return new Response(
+      JSON.stringify(
+        {
+          at: utcIso(now),
+          event: "forecast_round",
+          horizon_hours: horizonParam,
+          conventional: conv,
+          ai,
+          attestation,
+        },
+        null,
+        2,
+      ),
+      { status: ok ? 200 : 409, headers },
     );
   }
 
@@ -1105,6 +1298,24 @@ export async function handleForecastFetch(
         models_active: byModel.results,
         resolution_statuses: resStatus.results,
         latest_coverage: latestCov ?? null,
+        independent_ecology: await collectIndependentEcologySummary(env.FORECAST_DB, now),
+        horizons: {
+          multi_horizon_prompt_version: AI_MULTI_HORIZON_PROMPT_VERSION,
+          schedules: HORIZON_SCHEDULES,
+          target_definitions: TARGET_DEFINITIONS,
+          cohorts: (
+            await env.FORECAST_DB.prepare(
+              `SELECT f.feature_version, c.horizon_hours, c.target,
+                      count(DISTINCT c.round_id) AS rounds,
+                      count(*) AS challenges,
+                      sum(CASE WHEN r.challenge_id IS NOT NULL THEN 1 ELSE 0 END) AS resolved
+                 FROM forecast_challenges c
+                 JOIN forecast_rounds f ON f.round_id = c.round_id
+                 LEFT JOIN forecast_resolutions r ON r.challenge_id = c.challenge_id
+                GROUP BY 1, 2, 3 ORDER BY 2, 1, 3`,
+            ).all()
+          ).results,
+        },
         transaction_coverage: await readCoverageDiagnostics(env.FORECAST_DB, now),
         attestation_lifecycle: await readAttestationDiagnostics(env.FORECAST_DB),
         latest_commitment: latestCommit ?? null,

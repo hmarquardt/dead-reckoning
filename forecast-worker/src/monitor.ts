@@ -124,7 +124,8 @@ export async function collectOperationalMetrics(
       `SELECT count(*) AS n FROM forecast_challenges c
        LEFT JOIN forecast_resolutions r ON r.challenge_id = c.challenge_id
        WHERE r.challenge_id IS NULL AND c.eligible = 1
-         AND (c.origin_utc + c.horizon_hours * 3600 + 2400) < ?1`,
+         AND (c.origin_utc + c.horizon_hours * 3600 +
+              CASE WHEN c.target = 'swap_activity_persists' THEN 8400 ELSE 2400 END) < ?1`,
     )
     .bind(now)
     .first<{ n: number }>();

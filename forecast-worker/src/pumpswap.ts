@@ -495,15 +495,22 @@ export async function runIndependentPumpSwapTick(
       const base = vaultBalance(vVals[2 * i], decoded.baseMint);
       const quote = vaultBalance(vVals[2 * i + 1], decoded.quoteMint);
       if (!base || !quote) continue;
-      const act = activity.get(t.pool);
+      // Vault-state snapshots (`getMultipleAccounts`) do NOT measure per-pool 15m
+      // transaction counts; the 6-tx global program discovery slice above is only for
+      // discovering new pools and recording finalized swap witnesses. Represent
+      // unmeasured activity counters explicitly as unavailable (NULL in `observed_*`
+      // + `activity_counters_status = 'unavailable_not_sampled'`) rather than zero.
+      // Legacy NOT NULL columns keep their schema default 0 only for backward compatibility.
       stmts.push(
         db
           .prepare(
             `INSERT OR IGNORE INTO indep_snapshots
                (slot, pool, received, finalized_slot, base_vault_amount,
                 quote_vault_amount, lp_supply, swap_count, deposit_count,
-                withdraw_count, unique_signers, provenance_tier, quote_raw, quote_decimals, chain_time)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)`,
+                withdraw_count, unique_signers, provenance_tier, quote_raw, quote_decimals, chain_time,
+                activity_counters_status, observed_swaps, observed_deposits,
+                observed_withdraws, observed_unique_signers)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,0,0,0,0,?8,?9,?10,?11,'unavailable_not_sampled',NULL,NULL,NULL,NULL)`,
           )
           .bind(
             slot,
@@ -513,11 +520,10 @@ export async function runIndependentPumpSwapTick(
             base.ui,
             quote.ui,
             decoded.lpSupply,
-            act?.swaps ?? 0,
-            act?.deposits ?? 0,
-            act?.withdraws ?? 0,
-            act?.signers.size ?? 0,
-            PROVENANCE_INDEPENDENT, quote.raw, quote.decimals, chainTime,
+            PROVENANCE_INDEPENDENT,
+            quote.raw,
+            quote.decimals,
+            chainTime,
           ),
       );
       snapshotted += 1;
