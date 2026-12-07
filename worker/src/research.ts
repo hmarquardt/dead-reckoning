@@ -1440,6 +1440,46 @@ export function buildPublicEdition(
 }
 
 
+export type EditionRevisionKind = "initial" | "intraday_refresh" | "correction";
+
+export interface EditionRevisionEntry {
+  version: string;
+  at_utc: string;
+  kind?: EditionRevisionKind;
+  note: string;
+}
+
+/**
+ * Filter explicit editorial corrections scoped specifically to `slug`.
+ * Global historical errata (such as the Dec 3 lifecycle denominator fix) remain
+ * recorded in `corrections`, but do not mark later unrelated editions as corrected.
+ */
+function editionScopedCorrections(corrections: unknown, slug: string): Record<string, unknown>[] {
+  if (!Array.isArray(corrections)) return [];
+  return corrections.filter((entry): entry is Record<string, unknown> => {
+    if (!entry || typeof entry !== "object") return false;
+    const rec = entry as Record<string, unknown>;
+    return rec.edition_slug === slug || rec.slug === slug;
+  });
+}
+
+/**
+ * Substantive presentation signature for per-date edition documents.
+ * Routine hourly updates that only tick rolling operational counters while leaving
+ * the headline, summary, lead finding, and explicit edition-scoped corrections
+ * unchanged do not mint redundant edition or social-card revisions.
+ */
+export function substantiveEditionSignature(doc: Record<string, unknown>): string {
+  const findings = Array.isArray(doc.findings) ? doc.findings.map((f) => String(f ?? "")) : [];
+  const scopedCorrections = Array.isArray(doc.edition_corrections) ? doc.edition_corrections : [];
+  return JSON.stringify({
+    title: String(doc.title ?? ""),
+    summary: String(doc.summary ?? ""),
+    lead_finding: findings[0] ?? "",
+    edition_corrections: scopedCorrections,
+  });
+}
+
 /**
  * Narrow, self-contained edition document consumed by the observatory registry.
  *
@@ -1458,6 +1498,8 @@ export function buildEditionDocument(edition: Record<string, unknown>): Record<s
   const headline = typeof digest?.headline === "string" ? digest.headline : "";
   const slug = String(edition.edition_date_utc ?? nested.slug ?? "");
   const publishedAt = String(edition.generated_at_utc ?? "");
+  const scopedCorrections = editionScopedCorrections(edition.corrections, slug);
+  const isCorrected = scopedCorrections.length > 0;
   return {
     schema_version: PUBLIC_EDITION_SCHEMA_VERSION,
     slug,
@@ -1469,10 +1511,13 @@ export function buildEditionDocument(edition: Record<string, unknown>): Record<s
       "Descriptive CoinGecko-derived population ecology for a bounded panel of long-tail Solana pools.",
     published_at_utc: publishedAt,
     revision: "v1.0",
+    revision_kind: "initial" as EditionRevisionKind,
+    is_corrected: isCorrected,
     revisions: [
       {
         version: "v1.0",
         at_utc: publishedAt,
+        kind: "initial" as EditionRevisionKind,
         note: "Licensed edition built from archived aggregates by the ingest Worker.",
       },
     ],
@@ -1481,6 +1526,7 @@ export function buildEditionDocument(edition: Record<string, unknown>): Record<s
     observation_windows: digest?.observation_windows ?? null,
     limitations: Array.isArray(panel.limitations) ? panel.limitations : [],
     corrections: edition.corrections ?? [],
+    edition_corrections: scopedCorrections,
     attribution: edition.attribution ?? null,
     licensing: edition.licensing ?? edition.publication_authorization ?? null,
     provenance: {
@@ -1681,9 +1727,12 @@ export async function publishLicensedResearch(opts: {
       });
       // Durable per-date artifacts + an index, so the observatory can enumerate every
       // published edition (and recover history) instead of only the newest one.
-      // When a dated document already exists, preserve its original `published_at_utc`
-      // and revision history: only write a new revision (`v1.1`, `v1.2`, ...) when the
-      // edition's public presentation content (title, summary, findings) genuinely changes.
+      // Preserve original `published_at_utc` and prior revision/correction history.
+      // Distinguish three editorial states explicitly:
+      //   - `initial`: first dated publication
+      //   - `intraday_refresh`: routine data update when substantive headline/lead finding changes
+      //   - `correction`: explicit edition-scoped editorial correction / erratum
+      // Identical or non-substantive refreshes write nothing to the per-date document.
       const editionDoc = buildEditionDocument(edition);
       const docKey = `${PUBLIC_EDITIONS_PREFIX}${edition.edition_date_utc}.json`;
       const existingDoc = await opts.publicBucket.get(docKey);
@@ -1694,36 +1743,50 @@ export async function publishLicensedResearch(opts: {
       } else {
         try {
           const prior = JSON.parse(await existingDoc.text()) as Record<string, unknown>;
-          const sigOf = (doc: Record<string, unknown>) =>
-            JSON.stringify({
-              title: String(doc.title ?? ""),
-              summary: String(doc.summary ?? ""),
-              findings: Array.isArray(doc.findings) ? doc.findings : [],
-            });
-          if (sigOf(prior) !== sigOf(editionDoc)) {
+          const priorEditionCorrections = Array.isArray(prior.edition_corrections)
+            ? prior.edition_corrections
+            : [];
+          const nextEditionCorrections = Array.isArray(editionDoc.edition_corrections)
+            ? editionDoc.edition_corrections
+            : [];
+          const hasNewExplicitCorrection =
+            nextEditionCorrections.length > priorEditionCorrections.length;
+
+          if (substantiveEditionSignature(prior) !== substantiveEditionSignature(editionDoc)) {
             const priorRevs = Array.isArray(prior.revisions)
-              ? (prior.revisions as { version: string; at_utc: string; note: string }[])
+              ? (prior.revisions as EditionRevisionEntry[])
               : [
                   {
                     version: String(prior.revision ?? "v1.0"),
                     at_utc: String(prior.published_at_utc ?? editionDoc.published_at_utc),
+                    kind: "initial" as EditionRevisionKind,
                     note: "Initial edition publication.",
                   },
                 ];
             const nextVer = `v1.${priorRevs.length}`;
+            const revKind: EditionRevisionKind = hasNewExplicitCorrection
+              ? "correction"
+              : "intraday_refresh";
+            const priorWasCorrected =
+              prior.is_corrected === true ||
+              priorRevs.some((entry) => entry.kind === "correction");
             const revised = {
               ...editionDoc,
               published_at_utc: String(prior.published_at_utc ?? editionDoc.published_at_utc),
               revision: nextVer,
+              revision_kind: revKind,
+              is_corrected: priorWasCorrected || hasNewExplicitCorrection,
               revisions: [
                 ...priorRevs,
                 {
                   version: nextVer,
                   at_utc: utcIso(now),
-                  note:
-                    RESEARCH_DIGESTS[String(edition.edition_date_utc)] !== undefined
+                  kind: revKind,
+                  note: hasNewExplicitCorrection
+                    ? "Explicit editorial correction recorded for this edition."
+                    : RESEARCH_DIGESTS[String(edition.edition_date_utc)] !== undefined
                       ? "Revised edition with verified research findings."
-                      : "Automated daily research digest update.",
+                      : "Routine intraday research digest refresh.",
                 },
               ],
             };

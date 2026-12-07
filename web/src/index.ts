@@ -226,7 +226,7 @@ function routeMeta(pathname: string, editions: EditionRecord[] = []): RouteMeta 
         noindex: true,
       };
     }
-    const corrected = record.card_version > 1 || record.revisions > 1;
+    const corrected = record.corrected === true;
     // Publisher titles often already carry the section name; never repeat it.
     const titled = /^the\s+daily\s+reckoning/i.test(record.title)
       ? record.title
@@ -258,7 +258,11 @@ async function licensedEditionInputs(env: WebEnv, origin: string): Promise<unkno
     summary: doc.summary,
     published_at_utc: doc.published_at_utc,
     revision: doc.revision,
+    revision_kind: doc.revision_kind,
+    is_corrected: doc.is_corrected,
     revisions: doc.revisions,
+    corrections: doc.corrections,
+    edition_corrections: doc.edition_corrections,
     findings: doc.findings,
     synthetic_draft: false,
   }));

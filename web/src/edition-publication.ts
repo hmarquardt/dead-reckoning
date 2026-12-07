@@ -137,6 +137,8 @@ export function editionIndex(records: EditionRecord[]): Record<string, unknown>[
     summary: r.summary,
     published_at_utc: r.published_at_utc,
     revision: r.revision,
+    revision_kind: r.revision_kind ?? (r.corrected ? "correction" : r.revisions > 1 ? "intraday_refresh" : "initial"),
+    corrected: r.corrected === true,
     revisions: r.revisions,
     synthetic_draft: r.synthetic_draft,
     content_hash: r.content_hash,

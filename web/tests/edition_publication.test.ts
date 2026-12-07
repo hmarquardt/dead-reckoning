@@ -244,6 +244,8 @@ test("corrections are labelled on the card without changing the article slug", (
     headline: "47 apparent crashes",
     card_version: 2,
     revisions: 2,
+    revision_kind: "correction",
+    corrected: true,
     synthetic_draft: false,
     published_at_utc: "2026-12-04T16:00:49Z",
     revision: "v1.1",
@@ -285,17 +287,115 @@ test("long published headlines keep their full subtitle instead of being truncat
   assert.equal(layout.titleLines.join(" "), spec.title, "title is complete");
 });
 
-test("the CORRECTED label reflects a change to this edition, not older corrections", () => {
-  const base = {
-    slug: "2026-12-04",
-    title: "Headline",
-    summary: "Summary.",
-    headline: "A finding",
-    revisions: 2,
-    synthetic_draft: false,
-  } as EditionRecord;
-  assert.doesNotMatch(editionCardSpec({ ...base, card_version: 1 }).kicker, /CORRECTED/);
-  assert.match(editionCardSpec({ ...base, card_version: 2 }).kicker, /CORRECTED/);
+test("the CORRECTED label is reserved exclusively for explicit corrections, never routine intraday refreshes", async () => {
+  const store = memoryStore();
+  const v1Bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]);
+  const v2Bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 2]);
+  const v3Bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 3]);
+  const renderedKickers: string[] = [];
+  let renderSeq = 0;
+  const render = async (svg: string) => {
+    const m = svg.match(/THE DAILY RECKONING[^<]*/);
+    renderedKickers.push(m ? m[0] : "");
+    renderSeq += 1;
+    return renderSeq === 1 ? v1Bytes : renderSeq === 2 ? v2Bytes : v3Bytes;
+  };
+
+  // 1. Original dated publication carrying global historical errata from another date.
+  const initialDoc = editionRaw({
+    slug: "2026-12-07",
+    title: "Matched licensed pools show 4 liquidity halvings",
+    published_at_utc: "2026-12-07T00:00:49Z",
+    revision: "v1.0",
+    revision_kind: "initial",
+    is_corrected: false,
+    corrections: [
+      { at_utc: "2026-12-03T00:00:00Z", scope: "lifecycle_denominator", detail: "Historical Dec 3 note" },
+    ],
+    edition_corrections: [],
+    findings: ["Matched licensed pools show 4 liquidity halvings"],
+    revisions: [{ version: "v1.0", at_utc: "2026-12-07T00:00:49Z", kind: "initial", note: "Initial" }],
+  });
+  const o1 = await reconcileEditions({ store, render, nowUtc: () => "2026-12-07T00:07:00Z" }, [initialDoc]);
+  assert.deepEqual(o1.published, ["2026-12-07@v1"]);
+  assert.doesNotMatch(renderedKickers[0], /CORRECTED/);
+  assert.equal((await store.listEditions())[0].corrected, false);
+  assert.equal((await store.listEditions())[0].revision_kind, "initial");
+
+  // 2. Identical refresh (even if bookkeeping revision string bumped): NO new card version or render!
+  const dupRefresh = {
+    ...initialDoc,
+    revision: "v1.1",
+    revisions: [
+      ...(initialDoc.revisions as unknown[]),
+      { version: "v1.1", at_utc: "2026-12-07T01:00:49Z", kind: "intraday_refresh", note: "No-op tick" },
+    ],
+  };
+  const o2 = await reconcileEditions({ store, render, nowUtc: () => "2026-12-07T01:07:00Z" }, [dupRefresh]);
+  assert.deepEqual(o2.published, [], "identical presentation fields must not mint a new card");
+  assert.equal(o2.cards_rendered, 0);
+  assert.equal((await store.listEditions())[0].card_version, 1);
+
+  // 3. Substantive intraday refresh: bumps card_version to v2, preserves published_at_utc & v1 card,
+  //    and MUST NOT label the card CORRECTED!
+  const intradayDoc = {
+    ...initialDoc,
+    title: "Matched licensed pools show 6 liquidity halvings",
+    findings: ["Matched licensed pools show 6 liquidity halvings"],
+    revision: "v1.1",
+    revision_kind: "intraday_refresh",
+    is_corrected: false,
+    revisions: [
+      ...(initialDoc.revisions as unknown[]),
+      { version: "v1.1", at_utc: "2026-12-07T12:00:49Z", kind: "intraday_refresh", note: "Routine intraday refresh" },
+    ],
+  };
+  const o3 = await reconcileEditions({ store, render, nowUtc: () => "2026-12-07T12:07:00Z" }, [intradayDoc]);
+  assert.deepEqual(o3.published, ["2026-12-07@v2"]);
+  assert.equal(o3.cards_rendered, 1);
+  assert.doesNotMatch(renderedKickers[1], /CORRECTED/, "routine intraday refresh must NOT carry CORRECTED");
+  const recV2 = (await store.listEditions())[0];
+  assert.equal(recV2.card_version, 2);
+  assert.equal(recV2.corrected, false);
+  assert.equal(recV2.revision_kind, "intraday_refresh");
+  assert.equal(recV2.published_at_utc, "2026-12-07T00:00:49Z");
+
+  // 4. Explicit editorial correction: bumps card_version to v3, stamps CORRECTED, and keeps v1 & v2 immutable!
+  const correctedDoc = {
+    ...intradayDoc,
+    title: "Matched licensed pools show 5 liquidity halvings after denominator audit",
+    findings: ["Matched licensed pools show 5 liquidity halvings after denominator audit"],
+    revision: "v1.2",
+    revision_kind: "correction",
+    is_corrected: true,
+    edition_corrections: [
+      { edition_slug: "2026-12-07", at_utc: "2026-12-07T15:00:00Z", detail: "Removed duplicate slot row." },
+    ],
+    revisions: [
+      ...(intradayDoc.revisions as unknown[]),
+      { version: "v1.2", at_utc: "2026-12-07T15:00:00Z", kind: "correction", note: "Explicit erratum" },
+    ],
+  };
+  const o4 = await reconcileEditions({ store, render, nowUtc: () => "2026-12-07T15:07:00Z" }, [correctedDoc]);
+  assert.deepEqual(o4.published, ["2026-12-07@v3"]);
+  assert.match(renderedKickers[2], /CORRECTED/, "explicit correction MUST carry CORRECTED");
+  const recV3 = (await store.listEditions())[0];
+  assert.equal(recV3.corrected, true);
+  assert.equal(recV3.revision_kind, "correction");
+  assert.equal(recV3.published_at_utc, "2026-12-07T00:00:49Z");
+
+  // All historical social card versions remain immutably retrievable.
+  assert.deepEqual(await store.cardVersions("2026-12-07"), [1, 2, 3]);
+  assert.deepEqual(Array.from((await serveEditionCard({ store, render, nowUtc: () => "" }, { slug: "2026-12-07", version: 1 }))!.png), Array.from(v1Bytes));
+  assert.deepEqual(Array.from((await serveEditionCard({ store, render, nowUtc: () => "" }, { slug: "2026-12-07", version: 2 }))!.png), Array.from(v2Bytes));
+  assert.deepEqual(Array.from((await serveEditionCard({ store, render, nowUtc: () => "" }, { slug: "2026-12-07", version: 3 }))!.png), Array.from(v3Bytes));
+
+  // Edition index exposes clean editorial metadata without breaking existing fields.
+  const idx = editionIndex([recV3])[0];
+  assert.equal(idx.corrected, true);
+  assert.equal(idx.revision_kind, "correction");
+  assert.equal(idx.canonical_url, "/daily-reckoning/2026-12-07");
+  assert.equal(idx.card_url, "/og/edition-2026-12-07-v3.png");
 });
 
 test("a pinned card is write-once: concurrent reconciles cannot overwrite pixels", async () => {

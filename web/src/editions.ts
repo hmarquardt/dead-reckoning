@@ -13,6 +13,8 @@
 
 import type { CardSpec } from "./cards.ts";
 
+export type EditionRevisionKind = "initial" | "intraday_refresh" | "correction";
+
 export interface EditionRecord {
   /** ISO date, also the permanent article slug. */
   slug: string;
@@ -21,14 +23,18 @@ export interface EditionRecord {
   published_at_utc: string;
   /** Publisher revision label, e.g. "v1.0". */
   revision: string;
+  /** Semantic revision type: initial publication, routine intraday refresh, or explicit correction. */
+  revision_kind?: EditionRevisionKind;
+  /** True ONLY when an explicit editorial correction/erratum has been recorded for this edition. */
+  corrected?: boolean;
   synthetic_draft: boolean;
   /** First published finding, used as the card accent line. */
   headline: string;
-  /** Number of recorded revisions (a correction adds one). */
+  /** Number of recorded revisions (initial + intraday refreshes + explicit corrections). */
   revisions: number;
   /** SHA-256 of the public presentation fields. */
   content_hash: string;
-  /** 1-based; bumps on every content change, pinning a new immutable card. */
+  /** 1-based; bumps on every substantive presentation change, pinning a new immutable card. */
   card_version: number;
   first_seen_utc: string;
   card_updated_utc: string;
@@ -74,6 +80,48 @@ export function containsRestrictedIdentifier(text: string): boolean {
   return RESTRICTED_PATTERNS.some((re) => re.test(text));
 }
 
+function hasExplicitCorrection(r: Record<string, unknown>, slug: string): boolean {
+  if (r.is_corrected === true || r.corrected === true) return true;
+  if (r.revision_kind === "correction") return true;
+  if (
+    Array.isArray(r.revisions) &&
+    r.revisions.some(
+      (entry) =>
+        entry !== null &&
+        typeof entry === "object" &&
+        (entry as Record<string, unknown>).kind === "correction",
+    )
+  ) {
+    return true;
+  }
+  if (Array.isArray(r.edition_corrections) && r.edition_corrections.length > 0) {
+    return true;
+  }
+  if (
+    Array.isArray(r.corrections) &&
+    r.corrections.some((entry) => {
+      if (!entry || typeof entry !== "object") return false;
+      const rec = entry as Record<string, unknown>;
+      return rec.edition_slug === slug || rec.slug === slug;
+    })
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function resolveRevisionKind(
+  r: Record<string, unknown>,
+  corrected: boolean,
+  revisionCount: number,
+): EditionRevisionKind {
+  if (corrected) return "correction";
+  if (r.revision_kind === "initial" || r.revision_kind === "intraday_refresh") {
+    return r.revision_kind;
+  }
+  return revisionCount > 1 ? "intraday_refresh" : "initial";
+}
+
 /**
  * Normalise one raw edition from the published bundle. Returns `null` when the record
  * cannot be published safely (bad slug, missing text, restricted identifier present), so a
@@ -101,15 +149,21 @@ export function sanitiseEdition(raw: unknown): EditionSeed | null {
   const published = /^\d{4}-\d{2}-\d{2}T/.test(publishedRaw) ? publishedRaw : `${slug}T00:00:00Z`;
   if (containsRestrictedIdentifier(`${title} ${summary} ${headline}`)) return null;
 
+  const revisionCount = Math.max(1, Array.isArray(r.revisions) ? r.revisions.length : 0);
+  const corrected = hasExplicitCorrection(r, slug);
+  const revisionKind = resolveRevisionKind(r, corrected, revisionCount);
+
   return {
     slug,
     title,
     summary,
     published_at_utc: published,
     revision: collapse(r.revision, 16) || "v1.0",
+    revision_kind: revisionKind,
+    corrected,
     synthetic_draft: r.synthetic_draft === true,
     headline,
-    revisions: Math.max(1, Array.isArray(r.revisions) ? r.revisions.length : 0),
+    revisions: revisionCount,
   };
 }
 
@@ -119,15 +173,18 @@ function canonicalJson(value: Record<string, unknown>): string {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${JSON.stringify(value[k])}`).join(",")}}`;
 }
 
-/** SHA-256 over the public presentation fields only. */
+/**
+ * SHA-256 over the substantive public presentation fields only.
+ * Routine bookkeeping bumps (revision counters without substantive copy/correction changes)
+ * do not alter the hash and therefore never mint unnecessary social-card versions.
+ */
 export async function contentHash(record: EditionSeed): Promise<string> {
   const payload = canonicalJson({
     slug: record.slug,
     title: record.title,
     summary: record.summary,
     headline: record.headline,
-    revision: record.revision,
-    revisions: record.revisions,
+    corrected: record.corrected === true,
     synthetic_draft: record.synthetic_draft,
   });
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
@@ -185,6 +242,14 @@ export async function planReconcile(
     }
     upserts.push({
       ...clean,
+      // Preserve prior explicit correction flag so subsequent intraday refreshes can never
+      // silently erase a previously recorded correction on this edition.
+      corrected: clean.corrected === true || previous?.corrected === true,
+      revision_kind:
+        clean.corrected === true || previous?.corrected === true
+          ? "correction"
+          : (clean.revision_kind ?? (previous ? "intraday_refresh" : "initial")),
+      published_at_utc: previous?.published_at_utc ?? clean.published_at_utc,
       content_hash: hash,
       card_version: previous ? previous.card_version + 1 : 1,
       first_seen_utc: previous?.first_seen_utc ?? nowUtc,
@@ -219,9 +284,10 @@ export function latestCardPath(slug: string): string {
 
 /** Card content, derived only from fields the publisher already made public. */
 export function editionCardSpec(record: EditionRecord): CardSpec {
-  // Only a change to *this* edition's content warrants the label. A publisher correction
-  // that predates the edition, or our own recovery bookkeeping, must not mislabel it.
-  const corrected = record.card_version > 1;
+  // Reserve the CORRECTED badge strictly for explicitly recorded editorial corrections.
+  // Routine intraday data refreshes bump `card_version` for cache-busting without implying
+  // that previously published figures were erroneous.
+  const corrected = record.corrected === true;
   const kicker = `THE DAILY RECKONING · ${record.slug}${record.synthetic_draft ? " · SYNTHETIC" : ""}${corrected ? " · CORRECTED" : ""}`;
   // Publisher titles often begin with their own brand/date stamp; the kicker already
   // carries both, so strip the duplicate prefix rather than repeat it in 78 pt type.

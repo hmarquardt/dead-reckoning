@@ -1011,4 +1011,102 @@ describe("public aggregate edition (Phase 4.2)", () => {
     const doc = buildEditionDocument(ed);
     assert.ok((doc.findings as string[]).length >= 1);
   });
+
+  it("distinguishes initial, intraday_refresh, and explicit correction without churning revisions on identical refreshes", async () => {
+    const { db, adapter } = makeDb();
+    seed(adapter);
+    const privateBucket = fakeBucket();
+    const publicBucket = fakeBucket();
+    const env = enabledEnv();
+    const dec8Now = parseUtc("2026-12-08T00:00:49Z");
+
+    // Seed independent bundle v1 (100 rounds).
+    const makeIndep = (rounds: number) =>
+      JSON.stringify({
+        panels: {
+          observatory: {
+            independent_ecology: {
+              window_hours: 72,
+              observation_start_utc: "2026-12-05T00:00:00Z",
+              observation_end_utc: "2026-12-08T00:00:00Z",
+              pools_monitored: 20,
+              pools_with_post_epoch_history: 20,
+              post_epoch_snapshots: 5700,
+              reserve_immobility: { immobile_pools: 12, moving_pools: 8, median_unchanged_run_hours: 72 },
+              native_reserves: {
+                mean_end_to_start_ratio: 0.94,
+                median_end_to_start_ratio: 1,
+                drawdowns_50pct_any: 1,
+                persistent_collapses: 1,
+                observed_recoveries_80pct: 0,
+                zero_quote_raw_observations: 0,
+              },
+              transaction_coverage_24h: {
+                protocol: "txcov/v1",
+                binary_resolved: 344,
+                resolved_negative_verified: 328,
+                resolved_positive: 16,
+                censored: 20,
+                windows_complete: 318,
+                windows_witnessed_positive: 28,
+                windows_planned: 9,
+                windows_partial: 4,
+                windows_failed: 1,
+                swap_witnesses_24h: 333,
+              },
+              activity_counters: {
+                status: "unavailable_not_sampled",
+                legacy_unmeasured_zero_rows: 6633,
+                unavailable_marked_rows: 3920 + rounds,
+              },
+              horizons: [{ horizon_hours: 1, feature_version: "independent/v2.0", rounds, challenges: rounds * 20, resolved: rounds * 19, verified_rounds: rounds }],
+            },
+          },
+          proof_of_signal: { rounds, challenges: rounds * 20, verified_commitments: rounds, resolved_positive: 16 },
+          ai_competition: { rounds: 47, verified_commitments: 43, evaluation: { eligible_resolved: 1168, censored: 352 } },
+        },
+      });
+    await publicBucket.put("publication/live-bundle.json", makeIndep(199));
+
+    // 1. Original dated publication.
+    await archiveTick(db, privateBucket, env, dec8Now);
+    await publishLicensedResearch({ db, bucket: privateBucket, publicBucket, env, now: dec8Now });
+    const docKey = `${PUBLIC_EDITIONS_PREFIX}2026-12-08.json`;
+    const initial = JSON.parse(publicBucket.objects.get(docKey)!);
+    assert.equal(initial.revision, "v1.0");
+    assert.equal(initial.revision_kind, "initial");
+    assert.equal(initial.is_corrected, false, "global historical errata must NOT mark Dec 8 as corrected");
+    assert.equal(initial.revisions.length, 1);
+    assert.equal(initial.revisions[0].kind, "initial");
+    assert.ok(initial.corrections.length >= 1, "global historical errata record stays preserved");
+    assert.deepEqual(initial.edition_corrections, []);
+
+    // 2. Routine hourly refresh where only non-substantive rolling operational counts tick
+    //    (rounds 199 -> 200, headline/summary/lead finding unchanged): NO new revision!
+    await publicBucket.put("publication/live-bundle.json", makeIndep(200));
+    await publishLicensedResearch({ db, bucket: privateBucket, publicBucket, env, now: dec8Now + 3600 });
+    const afterIdentical = JSON.parse(publicBucket.objects.get(docKey)!);
+    assert.equal(afterIdentical.revision, "v1.0", "non-substantive counter ticks must not churn revisions");
+    assert.equal(afterIdentical.revisions.length, 1);
+    assert.equal(afterIdentical.published_at_utc, initial.published_at_utc);
+
+    // 3. Substantive intraday change (additional pools drop into distressed state, changing lead finding):
+    //    bumps revision as `intraday_refresh` while keeping `is_corrected: false` and preserving `published_at_utc`!
+    for (let i = 0; i < 6; i++) {
+      const pool = `${SAFE.slice(0, 28)}${String(i).padStart(4, "0")}`;
+      adapter.exec(
+        `INSERT OR REPLACE INTO observations (slot,pool,source,provider,received,request,schema_version,liquidity,price,volume_h1,buys_h1,sells_h1)
+         VALUES (${NOW},'${pool}','snapshot','pro',${NOW + 10},2,1,50,1.5,0,0,0);`,
+      );
+    }
+    await publishLicensedResearch({ db, bucket: privateBucket, publicBucket, env, now: dec8Now + 7200 });
+    const refreshed = JSON.parse(publicBucket.objects.get(docKey)!);
+    assert.equal(refreshed.published_at_utc, initial.published_at_utc, "original timestamp preserved");
+    assert.equal(refreshed.revision, "v1.1");
+    assert.equal(refreshed.revision_kind, "intraday_refresh");
+    assert.equal(refreshed.is_corrected, false, "routine intraday refresh must NEVER mark edition corrected");
+    assert.equal(refreshed.revisions.length, 2);
+    assert.equal(refreshed.revisions[0].kind, "initial");
+    assert.equal(refreshed.revisions[1].kind, "intraday_refresh");
+  });
 });

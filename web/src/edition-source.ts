@@ -22,9 +22,12 @@ export interface LicensedEditionDocument {
   summary: string;
   published_at_utc: string;
   revision: string;
+  revision_kind?: "initial" | "intraday_refresh" | "correction";
+  is_corrected?: boolean;
   findings: string[];
-  revisions: { version: string; at_utc: string; note: string }[];
+  revisions: { version: string; at_utc: string; kind?: string; note: string }[];
   corrections?: unknown[];
+  edition_corrections?: unknown[];
   limitations?: string[];
   provenance?: Record<string, unknown>;
 }
