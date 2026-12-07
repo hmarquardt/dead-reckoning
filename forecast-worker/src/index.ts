@@ -185,7 +185,195 @@ async function releaseForecastLease(db: D1Database, now: number, owner: string):
     .run();
 }
 
-async function publishIndependentSnapshot(
+export interface AiInferenceModelRow {
+  model_id: string;
+  requests: number;
+  ok: number;
+  failed: number;
+  invalid_outputs: number;
+  mean_latency_ms: number | null;
+}
+
+export interface AiRecordModelRow {
+  model_id: string;
+  predictions: number;
+  abstentions: number;
+  recorded_cases: number;
+}
+
+export interface AiPublishedModelSummary {
+  slot?: string;
+  model_id: string;
+  requests: number;
+  ok: number;
+  failed: number;
+  invalid_outputs: number;
+  predictions: number | null;
+  abstentions: number | null;
+  pending: number | null;
+  mean_latency_ms: number | null;
+}
+
+/**
+ * Reconcile authoritative `ai_inference` request logs and `forecast_records` per-case
+ * outcomes into per-model public summaries mapped explicitly through `AI_ROSTER`.
+ *
+ * Semantics:
+ *   - `requests`: competition inference attempts (`ai_inference` rows in `ai-%` rounds).
+ *   - `ok` / `failed` / `invalid_outputs`: request-level outcomes (`failed` includes
+ *     `invalid_outputs` as well as HTTP/timeout/budget failures).
+ *   - `predictions`: distinct `ai-%` challenges with a valid numeric `probability_ppm`.
+ *   - `abstentions`: distinct `ai-%` challenges with `probability_ppm IS NULL` (explicit
+ *     abstentions or fallback abstentions after invalid/failed inference).
+ *   - `pending`: `max(0, totalCases - recorded_cases)` for partially completed rounds.
+ *   - Unavailable records (`recordRows === null`) emit `null` rather than measured `0`,
+ *     and `mean_latency_ms` is `null` whenever no latency sample exists.
+ */
+export function buildAiModelSummaries(opts: {
+  inferenceRows: AiInferenceModelRow[];
+  recordRows: AiRecordModelRow[] | null;
+  totalCases: number;
+}): {
+  models: AiPublishedModelSummary[];
+  totalPredictions: number;
+  totalAbstentions: number;
+} {
+  const byModelInf = new Map<string, AiInferenceModelRow>();
+  for (const row of opts.inferenceRows) {
+    byModelInf.set(row.model_id, row);
+  }
+
+  // Explicit `ai:<slot>` -> canonical `AI_ROSTER` model_id map (never substring matching).
+  const slotToModel = new Map<string, { slot: string; model_id: string }>();
+  const modelToSlot = new Map<string, string>();
+  for (const entry of AI_ROSTER) {
+    slotToModel.set(`ai:${entry.slot}`, { slot: entry.slot, model_id: entry.model_id });
+    modelToSlot.set(entry.model_id, entry.slot);
+  }
+
+  const byModelRec = new Map<
+    string,
+    { predictions: number; abstentions: number; recorded_cases: number }
+  >();
+  if (opts.recordRows !== null) {
+    for (const row of opts.recordRows) {
+      const mapped = slotToModel.get(row.model_id)?.model_id ?? row.model_id;
+      const prev = byModelRec.get(mapped) ?? {
+        predictions: 0,
+        abstentions: 0,
+        recorded_cases: 0,
+      };
+      byModelRec.set(mapped, {
+        predictions: prev.predictions + Number(row.predictions ?? 0),
+        abstentions: prev.abstentions + Number(row.abstentions ?? 0),
+        recorded_cases: prev.recorded_cases + Number(row.recorded_cases ?? 0),
+      });
+    }
+  }
+
+  // Always include every pinned roster model plus any historical extra model_id present in D1.
+  const allModelIds = new Set<string>([
+    ...AI_ROSTER.map((r) => r.model_id),
+    ...byModelInf.keys(),
+    ...byModelRec.keys(),
+  ]);
+  const sortedIds = [...allModelIds].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
+  const models: AiPublishedModelSummary[] = [];
+  let totalPredictions = 0;
+  let totalAbstentions = 0;
+  const totalCases = Math.max(0, Number(opts.totalCases ?? 0));
+
+  for (const modelId of sortedIds) {
+    const inf = byModelInf.get(modelId);
+    const slot = modelToSlot.get(modelId);
+    const requests = Number(inf?.requests ?? 0);
+    const ok = Number(inf?.ok ?? 0);
+    const failed = Number(inf?.failed ?? 0);
+    const invalidOutputs = Number(inf?.invalid_outputs ?? 0);
+    const meanLatency =
+      requests > 0 && inf?.mean_latency_ms !== null && inf?.mean_latency_ms !== undefined
+        ? Number(inf.mean_latency_ms)
+        : null;
+
+    let predictions: number | null = null;
+    let abstentions: number | null = null;
+    let pending: number | null = null;
+    if (opts.recordRows !== null) {
+      const rec = byModelRec.get(modelId);
+      predictions = Number(rec?.predictions ?? 0);
+      abstentions = Number(rec?.abstentions ?? 0);
+      const recorded = Number(rec?.recorded_cases ?? predictions + abstentions);
+      pending = Math.max(0, totalCases - recorded);
+      totalPredictions += predictions;
+      totalAbstentions += abstentions;
+    }
+
+    models.push({
+      ...(slot ? { slot } : {}),
+      model_id: modelId,
+      requests,
+      ok,
+      failed,
+      invalid_outputs: invalidOutputs,
+      predictions,
+      abstentions,
+      pending,
+      mean_latency_ms: meanLatency,
+    });
+  }
+
+  return { models, totalPredictions, totalAbstentions };
+}
+
+/** Query authoritative AI competition model & aggregate counts from D1. */
+export async function readAiCompetitionPublicationStats(
+  db: D1Database,
+  totalCases: number,
+): Promise<{
+  models: AiPublishedModelSummary[];
+  totalPredictions: number;
+  totalAbstentions: number;
+}> {
+  const [aiPerModel, aiPerModelRecords] = await Promise.all([
+    db
+      .prepare(
+        `SELECT model_id,
+                count(*) AS requests,
+                sum(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok,
+                sum(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS failed,
+                sum(CASE WHEN status = 'invalid_output' THEN 1 ELSE 0 END) AS invalid_outputs,
+                CASE WHEN count(latency_ms) > 0 THEN round(avg(latency_ms), 0) ELSE NULL END AS mean_latency_ms
+           FROM ai_inference
+          WHERE round_id LIKE 'ai-%'
+          GROUP BY model_id
+          ORDER BY model_id`,
+      )
+      .all<AiInferenceModelRow>(),
+    db
+      .prepare(
+        `SELECT fr.model_id AS model_id,
+                count(DISTINCT CASE WHEN fr.probability_ppm IS NOT NULL THEN fr.challenge_id END) AS predictions,
+                count(DISTINCT CASE WHEN fr.probability_ppm IS NULL THEN fr.challenge_id END) AS abstentions,
+                count(DISTINCT fr.challenge_id) AS recorded_cases
+           FROM forecast_records fr
+           JOIN forecast_challenges c USING(challenge_id)
+           JOIN forecast_rounds r ON r.round_id = c.round_id
+          WHERE r.round_id LIKE 'ai-%' AND fr.tier = 'ai_competitor'
+          GROUP BY fr.model_id
+          ORDER BY fr.model_id`,
+      )
+      .all<AiRecordModelRow>(),
+  ]);
+
+  return buildAiModelSummaries({
+    inferenceRows: aiPerModel.results ?? [],
+    recordRows: aiPerModelRecords.results ?? [],
+    totalCases,
+  });
+}
+
+export async function publishIndependentSnapshot(
   env: ForecastEnv,
   now: number,
   metrics: OperationalMetrics,
@@ -288,21 +476,8 @@ async function publishIndependentSnapshot(
     `SELECT count(*) AS challenges FROM forecast_challenges c
      JOIN forecast_rounds r ON r.round_id = c.round_id WHERE r.round_id LIKE 'ai-%'`,
   ).first<{ challenges: number }>();
-  const aiRecords = await env.FORECAST_DB.prepare(
-    `SELECT sum(CASE WHEN fr.probability_ppm IS NULL THEN 0 ELSE 1 END) AS predictions,
-            sum(CASE WHEN fr.probability_ppm IS NULL THEN 1 ELSE 0 END) AS abstentions
-     FROM forecast_records fr
-     JOIN forecast_challenges c USING(challenge_id)
-     JOIN forecast_rounds r ON r.round_id = c.round_id
-     WHERE r.round_id LIKE 'ai-%' AND fr.tier = 'ai_competitor'`,
-  ).first<{ predictions: number | null; abstentions: number | null }>();
-  const aiPerModel = await env.FORECAST_DB.prepare(
-    `SELECT model_id, count(*) AS requests,
-            sum(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS ok,
-            sum(CASE WHEN status != 'ok' THEN 1 ELSE 0 END) AS failed,
-            round(avg(latency_ms), 0) AS mean_latency_ms
-     FROM ai_inference GROUP BY model_id ORDER BY model_id`,
-  ).all<{ model_id: string; requests: number; ok: number; failed: number; mean_latency_ms: number | null }>();
+  const aiCasesCount = Number(aiCases?.challenges ?? 0);
+  const aiStats = await readAiCompetitionPublicationStats(env.FORECAST_DB, aiCasesCount);
   const aiResolved = await env.FORECAST_DB.prepare(
     `SELECT sum(CASE WHEN r.status IN ('resolved_positive','resolved_negative') THEN 1 ELSE 0 END) AS eligible,
             sum(CASE WHEN r.status = 'censored_incomplete_coverage' THEN 1 ELSE 0 END) AS censored
@@ -414,20 +589,12 @@ async function publishIndependentSnapshot(
         family: m.family,
       })),
       rounds: Number(aiRounds?.rounds ?? 0),
-      cases: Number(aiCases?.challenges ?? 0),
-      predictions: Number(aiRecords?.predictions ?? 0),
-      abstentions: Number(aiRecords?.abstentions ?? 0),
+      cases: aiCasesCount,
+      predictions: aiStats.totalPredictions,
+      abstentions: aiStats.totalAbstentions,
       commitments: Number(aiCommit?.total ?? 0),
       verified: Number(aiCommit?.verified ?? 0),
-      models: (aiPerModel.results ?? []).map((m) => ({
-        model_id: m.model_id,
-        requests: Number(m.requests),
-        ok: Number(m.ok),
-        failed: Number(m.failed),
-        predictions: 0,
-        abstentions: 0,
-        mean_latency_ms: m.mean_latency_ms === null ? null : Number(m.mean_latency_ms),
-      })),
+      models: aiStats.models,
       evaluation: {
         eligible_resolved: Number(aiResolved?.eligible ?? 0),
         censored: Number(aiResolved?.censored ?? 0),

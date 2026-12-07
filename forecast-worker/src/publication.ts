@@ -379,12 +379,15 @@ export interface PublicationSnapshot {
     commitments: number;
     verified: number;
     models: {
+      slot?: string;
       model_id: string;
       requests: number;
       ok: number;
       failed: number;
-      predictions: number;
-      abstentions: number;
+      invalid_outputs?: number;
+      predictions: number | null;
+      abstentions: number | null;
+      pending?: number | null;
       mean_latency_ms: number | null;
     }[];
     evaluation: { eligible_resolved: number; censored: number; status: string };
