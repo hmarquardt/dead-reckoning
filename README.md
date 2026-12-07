@@ -69,7 +69,7 @@ official status is claimed.
 
 ---
 
-**Phase 4 release status:** public deployment and predictive-skill claims are on hold. The [independent audit](PHASE_4_AUDIT.md) identifies a confirmed historical false negative and documents the versioned evidence correction. See the [six readiness decisions](DEPLOYMENT_READINESS.md).
+**Production deployment & scientific status (December 7, 2026):** the Public Observatory is **live** at [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com), serving validated independent PumpSwap evidence, multi-horizon (`1h`, `6h`, `24h`, `72h`) Devnet-attested Proof of Signal rounds, and dated *Daily Reckoning* aggregate dispatches under the recorded CoinGecko support ticket `#26850` owner-approved interpretation. **Predictive-skill claims remain strictly withheld** — no model has demonstrated positive skill over climatology. The historical [Phase 4 independent audit](PHASE_4_AUDIT.md) and [readiness decisions](DEPLOYMENT_READINESS.md) remain preserved for record.
 
 ## Project Objectives
 
@@ -118,8 +118,8 @@ flowchart LR
 | --- | --- | --- |
 | `observatory/` (Python 3.11+) | Market Ecology Engine (`identity`, `sampling`, `lifecycle`, `analytics`, `features`, `forecast`, `models`, `competition`, `evaluation`, `attestation`, `solana_pilot`, `distill`, `daily_reckoning`, `publish`, `governance`) | Fail-closed training & AI-transfer licensing guards; local state confined to gitignored `.private/` |
 | `worker/` (`dead-reckoning-ingest`) | Autonomous 15-minute CoinGecko REST collector on Cloudflare Workers + D1 | Strict 6h raw / 24h normalized TTL, atomic credit ceilings, monotonic `collector_lease`, Bearer-protected `/health` & `/diagnostics` |
-| `forecast-worker/` (`dead-reckoning-forecast`) | Autonomous 15-minute independent Solana PumpSwap collector & Proof of Signal baseline runner | **Zero CoinGecko bindings or secrets**; dedicated D1; snapshot-first RPC backpressure & round-robin fairness; `DR_KILL_SWITCH` & `DR_AI_BUDGET_USD_DAY=0` |
-| `web/` (`dead-reckoning-web`) | Public Observatory static assets + fail-closed edge APIs (`/api/snapshot`, `/api/receipts`, `/api/editions`, `/rss.xml`, `/sitemap.xml`, `/og/card.svg`) | **Zero CoinGecko secrets, zero AI credentials, zero D1 bindings, dedicated publication R2 binding**; blocks direct `/bundles/*.json` reads (`403`); validates every artifact fail-closed (`503`) |
+| `forecast-worker/` (`dead-reckoning-forecast`) | Autonomous 15-minute independent Solana PumpSwap collector, `txcov/v1` transaction coverage, multi-horizon (`1h`/`6h`/`24h`/`72h`) Proof of Signal runner, Devnet attestations & public bundle writer | **Zero CoinGecko bindings or secrets**; dedicated D1; snapshot-first RPC backpressure & round-robin fairness; bounded independent-only AI budget (`$1.00/day`, `$10.00` cumulative hackathon cap); `DR_KILL_SWITCH` |
+| `web/` (`dead-reckoning-web`) | Public Observatory static assets + fail-closed edge APIs (`/api/snapshot`, `/api/receipts`, `/api/editions`, `/rss.xml`, `/sitemap.xml`, `/og/edition-<slug>-v<N>.png`) | **Zero CoinGecko secrets, zero AI credentials, zero D1 or R2 bindings** (reads published artifacts over HTTPS from `PUBLICATION_ORIGIN`; KV `EDITIONS` stores presentation metadata & rendered social cards only); blocks direct `/bundles/*.json` reads (`403`); validates every artifact fail-closed (`503`) |
 
 ---
 
@@ -134,7 +134,7 @@ flowchart LR
 
 ## Local Setup & Verification
 
-All **80 automated tests** run 100% offline using synthetic fixtures and cross-language parity vectors (no API keys required).
+All **220 automated tests** run 100% offline using synthetic fixtures and cross-language parity vectors (no API keys required).
 
 ### Prerequisites
 
@@ -144,13 +144,13 @@ All **80 automated tests** run 100% offline using synthetic fixtures and cross-l
 ### Run All Tests, Linters & Security Scans
 
 ```sh
-# 1. Python environment, lint, format & 57 pytest tests
+# 1. Python environment, lint, format & 79 pytest tests
 uv sync --locked
 uvx ruff check .
 uvx ruff format --check .
 uv run --locked pytest -v
 
-# 2. Cloudflare Worker suites (11 ingest + 9 forecast + 3 public web = 23 tests)
+# 2. Cloudflare Worker suites (38 ingest + 71 forecast + 32 public web = 141 tests)
 (cd worker && npm ci && npm run typecheck && npm test)
 (cd forecast-worker && npm ci && npm run typecheck && npm test)
 (cd web && npm ci && npm run typecheck && npm test)
