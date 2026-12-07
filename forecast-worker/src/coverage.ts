@@ -43,6 +43,14 @@ export const COVERAGE_FAILED_RETRY_BACKOFF_S = 900;
 export const COVERAGE_FINALITY_MARGIN = 300;
 /** Explicit maximum settlement deadline past window end (2h = 8 ticks). */
 export const COVERAGE_DEFER_SECONDS = 7_200;
+/**
+ * Bounded D1 query/batch chunk sizes (well under Cloudflare D1's 100-parameter SQL limit
+ * and batch statement ceilings) and per-window deferred-signature persistence cap so a
+ * single burst pool can never monopolize a cron tick.
+ */
+export const COVERAGE_D1_IN_CHUNK = 80;
+export const COVERAGE_D1_BATCH_CHUNK = 50;
+export const COVERAGE_MAX_DEFERRED_PERSIST_PER_WINDOW_PER_TICK = 100;
 
 export interface CoverageTarget {
   pool: string;
@@ -64,6 +72,8 @@ export interface CoverageOptions {
   maxTxs: number;
   /** Optional per-window tx cap per tick (defaults to COVERAGE_MAX_TXS_PER_WINDOW_PER_TICK). */
   maxTxsPerWindow?: number;
+  /** Optional per-window cap on newly persisted deferred signatures per tick. */
+  maxDeferredPersistPerWindow?: number;
   /** Credits held back so forecasting/attestation cannot be starved. */
   reserveCredits?: number;
 }
@@ -129,27 +139,32 @@ export async function enqueueEligibleCoverageWindows(
   if (rows.length === 0) return 0;
 
   let enqueued = 0;
-  for (const row of rows) {
-    const ins = await db
-      .prepare(
-        `INSERT OR IGNORE INTO indep_coverage_windows
-           (pool, window_start, window_end, protocol, method, status, cursor_before,
-            cursor_block_time, pages, signatures_seen, signatures_in_window, txs_fetched,
-            swaps_found, gaps, last_error, evidence_digest, opened_at, closed_at,
-            attempts, last_touched_at, reached_start, max_settlement_utc)
-         VALUES (?1,?2,?3,?4,?5,'planned',NULL,NULL,0,0,0,0,0,0,'',NULL,?6,NULL,0,NULL,0,?7)`,
-      )
-      .bind(
-        row.pool,
-        row.window_start,
-        row.window_end,
-        COVERAGE_PROTOCOL,
-        COVERAGE_METHOD,
-        now,
-        row.window_end + COVERAGE_DEFER_SECONDS,
-      )
-      .run();
-    if (ins.meta?.changes === 1) enqueued += 1;
+  for (let i = 0; i < rows.length; i += COVERAGE_D1_BATCH_CHUNK) {
+    const chunk = rows.slice(i, i + COVERAGE_D1_BATCH_CHUNK);
+    const stmts = chunk.map((row) =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO indep_coverage_windows
+             (pool, window_start, window_end, protocol, method, status, cursor_before,
+              cursor_block_time, pages, signatures_seen, signatures_in_window, txs_fetched,
+              swaps_found, gaps, last_error, evidence_digest, opened_at, closed_at,
+              attempts, last_touched_at, reached_start, max_settlement_utc)
+           VALUES (?1,?2,?3,?4,?5,'planned',NULL,NULL,0,0,0,0,0,0,'',NULL,?6,NULL,0,NULL,0,?7)`,
+        )
+        .bind(
+          row.pool,
+          row.window_start,
+          row.window_end,
+          COVERAGE_PROTOCOL,
+          COVERAGE_METHOD,
+          now,
+          row.window_end + COVERAGE_DEFER_SECONDS,
+        ),
+    );
+    const results = await db.batch(stmts);
+    for (const r of results) {
+      if (r.meta?.changes === 1) enqueued += 1;
+    }
   }
   return enqueued;
 }
@@ -168,9 +183,10 @@ export async function shortCircuitWitnessedWindows(
       `SELECT pool, window_start, window_end, signatures_in_window, swaps_found
          FROM indep_coverage_windows
         WHERE protocol = ?1
-          AND status IN ('planned', 'partial', 'failed')`,
+          AND status IN ('planned', 'partial', 'failed')
+          AND (max_settlement_utc IS NULL OR max_settlement_utc >= ?2)`,
     )
-    .bind(COVERAGE_PROTOCOL)
+    .bind(COVERAGE_PROTOCOL, now)
     .all<{
       pool: string;
       window_start: number;
@@ -328,6 +344,61 @@ function isUnsupportedVersion(message: string): boolean {
   return /transaction version|unsupported version|failed to deserialize/i.test(message);
 }
 
+/**
+ * Look up persisted classifications for a deduplicated list of signatures using
+ * bounded `IN (...)` chunks that stay safely below Cloudflare D1's 100-parameter limit.
+ */
+export async function lookupSignatureClassifications(
+  db: D1Database,
+  pool: string,
+  signatures: string[],
+  chunkSize = COVERAGE_D1_IN_CHUNK,
+): Promise<Map<string, string>> {
+  const unique = [...new Set(signatures.filter((s) => s.length > 0))];
+  const out = new Map<string, string>();
+  if (unique.length === 0) return out;
+  const boundedChunk = Math.max(1, Math.min(chunkSize, 95));
+  for (let i = 0; i < unique.length; i += boundedChunk) {
+    const slice = unique.slice(i, i + boundedChunk);
+    const placeholders = slice.map((_, idx) => `?${idx + 2}`).join(",");
+    const res = await db
+      .prepare(
+        `SELECT signature, classification
+           FROM indep_coverage_signatures
+          WHERE pool = ?1 AND signature IN (${placeholders})`,
+      )
+      .bind(pool, ...slice)
+      .all<{ signature: string; classification: string }>();
+    for (const row of res.results ?? []) {
+      out.set(row.signature, row.classification);
+    }
+  }
+  return out;
+}
+
+/**
+ * Flush queued D1 statements in bounded `db.batch()` chunks. If any chunk fails,
+ * returns `{ ok: false, error }` so callers mark the window failed/incomplete rather
+ * than advancing cursors past unpersisted evidence.
+ */
+async function flushD1Batches(
+  db: D1Database,
+  statements: D1PreparedStatement[],
+  chunkSize = COVERAGE_D1_BATCH_CHUNK,
+): Promise<{ ok: boolean; error: string }> {
+  if (statements.length === 0) return { ok: true, error: "" };
+  const boundedChunk = Math.max(1, Math.min(chunkSize, 100));
+  try {
+    for (let i = 0; i < statements.length; i += boundedChunk) {
+      await db.batch(statements.slice(i, i + boundedChunk));
+    }
+    return { ok: true, error: "" };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: `signature_batch_write_failed:${message.slice(0, 160)}` };
+  }
+}
+
 interface WindowRow {
   status: string;
   cursor_before: string | null;
@@ -461,116 +532,27 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
     let lastError = "";
     let unsupported = false;
     let deferred = 0;
+    let truncated = false;
+    let batchFailed = false;
     let witnessedPositive = false;
     let windowTxBudget = Math.min(txsBudget, perWindowTxCap);
+    const maxDeferredPersist = Math.max(
+      1,
+      opts.maxDeferredPersistPerWindow ?? COVERAGE_MAX_DEFERRED_PERSIST_PER_WINDOW_PER_TICK,
+    );
+    let newDeferredPersisted = 0;
     let seenThisWindow = state.signatures_seen;
     const inWindow = new Set<string>();
+    const knownClassifications = new Map<string, string>();
 
-    const classifyOneSignature = async (
+    const buildSigUpsert = (
       signature: string,
       blockTime: number,
       slot: number | null,
-    ): Promise<"swap" | "non_swap" | "deferred" | "unsupported_version" | "error"> => {
-      const seen = await db
-        .prepare(
-          "SELECT classification FROM indep_coverage_signatures WHERE pool = ?1 AND signature = ?2",
-        )
-        .bind(target.pool, signature)
-        .first<{ classification: string }>();
-      if (seen) {
-        if (seen.classification === "unsupported_version") {
-          unsupported = true;
-          state.gaps += 1;
-          stats.gaps += 1;
-          return "unsupported_version";
-        }
-        if (seen.classification === "swap") {
-          stats.txs_reused += 1;
-          state.swaps_found = Math.max(1, state.swaps_found);
-          witnessedPositive = true;
-          await db
-            .prepare(
-              `INSERT OR IGNORE INTO indep_swap_witnesses
-                 (pool, signature, block_time, finalized_slot, received)
-               VALUES (?1,?2,?3,?4,?5)`,
-            )
-            .bind(target.pool, signature, blockTime, slot ?? 0, receiptClock())
-            .run();
-          return "swap";
-        }
-        if (seen.classification === "non_swap") {
-          stats.txs_reused += 1;
-          return "non_swap";
-        }
-      }
-      if (windowTxBudget <= 0 || txsBudget <= 0 || client.remainingCredits() <= reserve) {
-        deferred += 1;
-        lastError = lastError || "transaction_budget_deferred";
-        await db
-          .prepare(
-            `INSERT OR IGNORE INTO indep_coverage_signatures
-               (pool, signature, block_time, finalized_slot, classification, detail,
-                first_window_start, first_window_end, observed_at)
-             VALUES (?1,?2,?3,?4,'deferred',?5,?6,?7,?8)`,
-          )
-          .bind(
-            target.pool,
-            signature,
-            blockTime,
-            slot !== null && Number.isSafeInteger(slot) ? slot : null,
-            "transaction_budget_deferred",
-            target.window_start,
-            target.window_end,
-            now,
-          )
-          .run();
-        return "deferred";
-      }
-
-      let classification: "swap" | "non_swap" | "unsupported_version" | "error" = "error";
-      let detail = "";
-      try {
-        const txResp = await client.call("getTransaction", [
-          signature,
-          { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "finalized" },
-        ]);
-        txsBudget -= 1;
-        windowTxBudget -= 1;
-        state.txs_fetched += 1;
-        stats.txs_fetched += 1;
-        const swap = classifyPumpSwapTx(txResp.result).find(
-          (e) => e.pool === target.pool && (e.kind === "buy" || e.kind === "sell"),
-        );
-        if (swap) {
-          classification = "swap";
-          state.swaps_found += 1;
-          stats.swaps_found += 1;
-          witnessedPositive = true;
-          await db
-            .prepare(
-              `INSERT OR IGNORE INTO indep_swap_witnesses
-                 (pool, signature, block_time, finalized_slot, received)
-               VALUES (?1,?2,?3,?4,?5)`,
-            )
-            .bind(target.pool, signature, swap.blockTime ?? blockTime, swap.slot, receiptClock())
-            .run();
-        } else {
-          classification = "non_swap";
-        }
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        detail = message.slice(0, 200);
-        if (isUnsupportedVersion(message)) {
-          classification = "unsupported_version";
-          unsupported = true;
-          stats.windows_unsupported += 1;
-        }
-        state.gaps += 1;
-        stats.gaps += 1;
-        lastError = detail;
-        if (err instanceof RpcBudgetError) stats.stopped = err.reason;
-      }
-      await db
+      classification: string,
+      detail: string,
+    ): D1PreparedStatement =>
+      db
         .prepare(
           `INSERT INTO indep_coverage_signatures
              (pool, signature, block_time, finalized_slot, classification, detail,
@@ -590,31 +572,136 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
           target.window_start,
           target.window_end,
           now,
+        );
+
+    const buildDeferredInsert = (
+      signature: string,
+      blockTime: number,
+      slot: number | null,
+    ): D1PreparedStatement =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO indep_coverage_signatures
+             (pool, signature, block_time, finalized_slot, classification, detail,
+              first_window_start, first_window_end, observed_at)
+           VALUES (?1,?2,?3,?4,'deferred',?5,?6,?7,?8)`,
         )
-        .run();
+        .bind(
+          target.pool,
+          signature,
+          blockTime,
+          slot !== null && Number.isSafeInteger(slot) ? slot : null,
+          "transaction_budget_deferred",
+          target.window_start,
+          target.window_end,
+          now,
+        );
+
+    const buildWitnessInsert = (
+      signature: string,
+      blockTime: number,
+      slot: number,
+    ): D1PreparedStatement =>
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO indep_swap_witnesses
+             (pool, signature, block_time, finalized_slot, received)
+           VALUES (?1,?2,?3,?4,?5)`,
+        )
+        .bind(target.pool, signature, blockTime, slot, receiptClock());
+
+    const fetchAndClassify = async (
+      signature: string,
+      blockTime: number,
+      slot: number | null,
+      pendingWrites: D1PreparedStatement[],
+    ): Promise<"swap" | "non_swap" | "unsupported_version" | "error"> => {
+      let classification: "swap" | "non_swap" | "unsupported_version" | "error" = "error";
+      let detail = "";
+      try {
+        const txResp = await client.call("getTransaction", [
+          signature,
+          { encoding: "jsonParsed", maxSupportedTransactionVersion: 1, commitment: "finalized" },
+        ]);
+        txsBudget -= 1;
+        windowTxBudget -= 1;
+        state.txs_fetched += 1;
+        stats.txs_fetched += 1;
+        const swap = classifyPumpSwapTx(txResp.result).find(
+          (e) => e.pool === target.pool && (e.kind === "buy" || e.kind === "sell"),
+        );
+        if (swap) {
+          classification = "swap";
+          state.swaps_found += 1;
+          stats.swaps_found += 1;
+          witnessedPositive = true;
+          pendingWrites.push(
+            buildWitnessInsert(signature, swap.blockTime ?? blockTime, swap.slot),
+          );
+        } else {
+          classification = "non_swap";
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        detail = message.slice(0, 200);
+        if (isUnsupportedVersion(message)) {
+          classification = "unsupported_version";
+          unsupported = true;
+          stats.windows_unsupported += 1;
+        }
+        state.gaps += 1;
+        stats.gaps += 1;
+        lastError = detail;
+        if (err instanceof RpcBudgetError) stats.stopped = err.reason;
+      }
+      knownClassifications.set(signature, classification);
+      pendingWrites.push(buildSigUpsert(signature, blockTime, slot, classification, detail));
       return classification;
     };
 
-    // Phase A: Drain any previously deferred/errored in-window signatures before paginating further.
-    const deferredRows = await db
-      .prepare(
-        `SELECT signature, block_time, finalized_slot
-           FROM indep_coverage_signatures
-          WHERE pool = ?1
-            AND block_time > ?2 AND block_time <= ?3
-            AND classification IN ('deferred', 'error')
-          ORDER BY block_time DESC`,
-      )
-      .bind(target.pool, target.window_start, target.window_end)
-      .all<{ signature: string; block_time: number; finalized_slot: number | null }>();
-    for (const row of deferredRows.results ?? []) {
-      inWindow.add(row.signature);
-      const outcome = await classifyOneSignature(
-        row.signature,
-        Number(row.block_time),
-        row.finalized_slot === null ? null : Number(row.finalized_slot),
-      );
-      if (outcome === "swap") break;
+    // Phase A: Drain only as many previously deferred/errored in-window signatures as this
+    // tick's per-window transaction budget can actually fetch (bounded LIMIT, zero useless
+    // re-reads/re-inserts over deep backlogs). Any remaining persisted rows are still counted
+    // by the end-of-window unresolved check so completeness semantics are unchanged.
+    if (windowTxBudget > 0 && txsBudget > 0 && client.remainingCredits() > reserve) {
+      const retryLimit = Math.min(windowTxBudget, txsBudget);
+      const deferredRows = await db
+        .prepare(
+          `SELECT signature, block_time, finalized_slot
+             FROM indep_coverage_signatures
+            WHERE pool = ?1
+              AND block_time > ?2 AND block_time <= ?3
+              AND classification IN ('deferred', 'error')
+            ORDER BY block_time DESC
+            LIMIT ?4`,
+        )
+        .bind(target.pool, target.window_start, target.window_end, retryLimit)
+        .all<{ signature: string; block_time: number; finalized_slot: number | null }>();
+
+      const phaseAWrites: D1PreparedStatement[] = [];
+      for (const row of deferredRows.results ?? []) {
+        if (windowTxBudget <= 0 || txsBudget <= 0 || client.remainingCredits() <= reserve) {
+          deferred += 1;
+          lastError = lastError || "transaction_budget_deferred";
+          break;
+        }
+        inWindow.add(row.signature);
+        const outcome = await fetchAndClassify(
+          row.signature,
+          Number(row.block_time),
+          row.finalized_slot === null ? null : Number(row.finalized_slot),
+          phaseAWrites,
+        );
+        if (outcome === "swap") break;
+      }
+      const flushA = await flushD1Batches(db, phaseAWrites);
+      if (!flushA.ok) {
+        batchFailed = true;
+        witnessedPositive = false;
+        state.gaps += 1;
+        stats.gaps += 1;
+        lastError = flushA.error;
+      }
     }
 
     // Phase B: Paginate finalized signatures until `window_start` is crossed (bounded per tick).
@@ -625,6 +712,7 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
     );
     while (
       !witnessedPositive &&
+      !batchFailed &&
       !state.reached_start &&
       pagesThisTick < maxPagesAllowed
     ) {
@@ -652,13 +740,17 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
       stats.pages += 1;
       state.pages += 1;
       let lastBlockTime: number | null = null;
+      let pageReachedStart = false;
 
       // Empty page never proves a swap-free window unless prior signature history was observed.
       if (page.length === 0) {
-        if (seenThisWindow > 0) state.reached_start = true;
+        if (seenThisWindow > 0) pageReachedStart = true;
         else lastError = lastError || "no_signature_history_observed";
       }
 
+      // First pass in memory (zero D1 calls): collect deduplicated in-window candidates.
+      const candidates: { signature: string; blockTime: number; slot: number | null }[] = [];
+      const seenOnPage = new Set<string>();
       for (const entry of page) {
         const signature = typeof entry.signature === "string" ? entry.signature : null;
         if (!signature) continue;
@@ -675,31 +767,120 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
           continue;
         }
         if (blockTime <= target.window_start) {
-          state.reached_start = true;
+          pageReachedStart = true;
           break;
         }
         if (blockTime > target.window_end) continue;
         inWindow.add(signature);
         // A failed transaction cannot carry a qualifying swap instruction.
         if (entry.err !== null && entry.err !== undefined) continue;
-
-        const outcome = await classifyOneSignature(
+        if (seenOnPage.has(signature)) continue;
+        seenOnPage.add(signature);
+        candidates.push({
           signature,
           blockTime,
-          Number.isSafeInteger(slot) ? slot : null,
-        );
-        // Positive short-circuit: a finalized qualifying swap proves outcome=1 immediately.
-        if (outcome === "swap") break;
+          slot: Number.isSafeInteger(slot) ? slot : null,
+        });
+      }
+
+      // Second pass: evaluate candidates in bounded `IN (...)` lookup chunks and queue
+      // batched D1 writes. Stops early on swap witness or per-tick deferred persistence cap,
+      // preserving exact cursor position so no signature needed for completeness is skipped.
+      const phaseBWrites: D1PreparedStatement[] = [];
+      let truncatedAtSig: string | null = null;
+      let lastEvaluatedSig: string | null = null;
+
+      for (let i = 0; i < candidates.length && !witnessedPositive && !truncated; i += COVERAGE_D1_IN_CHUNK) {
+        const chunk = candidates.slice(i, i + COVERAGE_D1_IN_CHUNK);
+        const uncached = chunk
+          .map((c) => c.signature)
+          .filter((s) => !knownClassifications.has(s));
+        if (uncached.length > 0) {
+          const fetched = await lookupSignatureClassifications(db, target.pool, uncached);
+          for (const [sig, cls] of fetched.entries()) {
+            knownClassifications.set(sig, cls);
+          }
+        }
+
+        for (const cand of chunk) {
+          const existingCls = knownClassifications.get(cand.signature);
+          if (existingCls === "unsupported_version") {
+            unsupported = true;
+            state.gaps += 1;
+            stats.gaps += 1;
+            lastEvaluatedSig = cand.signature;
+            continue;
+          }
+          if (existingCls === "swap") {
+            stats.txs_reused += 1;
+            state.swaps_found = Math.max(1, state.swaps_found);
+            witnessedPositive = true;
+            phaseBWrites.push(buildWitnessInsert(cand.signature, cand.blockTime, cand.slot ?? 0));
+            lastEvaluatedSig = cand.signature;
+            break;
+          }
+          if (existingCls === "non_swap") {
+            stats.txs_reused += 1;
+            lastEvaluatedSig = cand.signature;
+            continue;
+          }
+
+          if (windowTxBudget > 0 && txsBudget > 0 && client.remainingCredits() > reserve) {
+            const outcome = await fetchAndClassify(
+              cand.signature,
+              cand.blockTime,
+              cand.slot,
+              phaseBWrites,
+            );
+            lastEvaluatedSig = cand.signature;
+            if (outcome === "swap") break;
+            continue;
+          }
+
+          // Budget exhausted for this tick: mark deferred without unbounded D1 writes.
+          deferred += 1;
+          lastError = lastError || "transaction_budget_deferred";
+          if (existingCls === "deferred" || existingCls === "error") {
+            // Already persisted durably in D1 — no duplicate write required.
+            lastEvaluatedSig = cand.signature;
+            continue;
+          }
+          if (newDeferredPersisted >= maxDeferredPersist) {
+            truncated = true;
+            truncatedAtSig = lastEvaluatedSig;
+            lastError = lastError || "signature_burst_deferred";
+            break;
+          }
+          newDeferredPersisted += 1;
+          knownClassifications.set(cand.signature, "deferred");
+          phaseBWrites.push(buildDeferredInsert(cand.signature, cand.blockTime, cand.slot));
+          lastEvaluatedSig = cand.signature;
+        }
+      }
+
+      const flushB = await flushD1Batches(db, phaseBWrites);
+      if (!flushB.ok) {
+        batchFailed = true;
+        witnessedPositive = false;
+        state.gaps += 1;
+        stats.gaps += 1;
+        lastError = flushB.error;
+        break;
       }
 
       if (!witnessedPositive) {
-        if (lastBlockTime !== null && lastBlockTime <= target.window_start) {
-          state.reached_start = true;
+        if (truncated) {
+          // Never advance past unpersisted signatures and never mark `reached_start`.
+          if (truncatedAtSig) state.cursor_before = truncatedAtSig;
+        } else {
+          if (pageReachedStart || (lastBlockTime !== null && lastBlockTime <= target.window_start)) {
+            state.reached_start = true;
+          }
+          const oldest = page[page.length - 1];
+          const oldestSig = typeof oldest?.signature === "string" ? oldest.signature : null;
+          if (oldestSig) state.cursor_before = oldestSig;
+          else if (seenThisWindow > 0) state.reached_start = true;
         }
-        const oldest = page[page.length - 1];
-        const oldestSig = typeof oldest?.signature === "string" ? oldest.signature : null;
-        if (oldestSig) state.cursor_before = oldestSig;
-        else if (seenThisWindow > 0) state.reached_start = true;
       }
     }
 
@@ -726,6 +907,8 @@ export async function runTransactionCoverage(opts: CoverageOptions): Promise<Cov
 
     const complete =
       !witnessedPositive &&
+      !truncated &&
+      !batchFailed &&
       state.reached_start &&
       state.gaps === 0 &&
       deferred === 0 &&
