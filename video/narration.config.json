@@ -1,0 +1,47 @@
+{
+  "active_provider": "openai",
+  "budget_cap_usd": 10.0,
+  "voice_direction": "Speak as a seasoned science documentary narrator — mature, intelligent, curious, and quietly authoritative. Conversational and unhurried rather than theatrical. Use natural breathing, intentional brief pauses at dashes and sentence boundaries, and subtle understated emphasis on analytical contrasts. Avoid hype, corporate enthusiasm, salesmanship, or upbeat promotional cadence. Pronounce CoinGecko (coin-GEK-oh), Solana (soh-LAH-nah), PumpSwap (pump-swahp), Devnet (DEV-net), GeckoTerminal (gek-oh-TER-mi-nal), Meteora (mee-tee-OR-ah), Raydium (RAY-dee-um), Merkle (MER-kul), and SPL Memo (S-P-L MEM-oh) clearly and naturally.",
+  "providers": {
+    "openai": {
+      "model": "gpt-4o-mini-tts",
+      "voice": "onyx",
+      "speed": 1.0,
+      "response_format": "wav",
+      "env_key": "OPENAI_API_KEY",
+      "pricing_note": "~$0.015/min estimated ($0.60/1M input text tokens + $12.00/1M audio output tokens)",
+      "audition_candidates": [
+        { "id": "openai-gpt4omini-cedar", "model": "gpt-4o-mini-tts", "voice": "cedar", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Cedar (steered documentary)" },
+        { "id": "openai-gpt4omini-onyx", "model": "gpt-4o-mini-tts", "voice": "onyx", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Onyx (steered deep baritone)" },
+        { "id": "openai-gpt4omini-ash", "model": "gpt-4o-mini-tts", "voice": "ash", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Ash (steered crisp analytical)" },
+        { "id": "openai-gpt4omini-sage", "model": "gpt-4o-mini-tts", "voice": "sage", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Sage (steered calm measured)" },
+        { "id": "openai-tts1hd-onyx", "model": "tts-1-hd", "voice": "onyx", "speed": 0.95, "label": "OpenAI tts-1-hd — Onyx (HD baseline comparison)" }
+      ]
+    },
+    "elevenlabs": {
+      "model": "eleven_multilingual_v2",
+      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+      "stability": 0.55,
+      "similarity_boost": 0.78,
+      "style": 0.15,
+      "env_key": "ELEVENLABS_API_KEY",
+      "pricing_note": "~$0.08–$0.10 per 1,000 characters (Starter $6/mo+ unlocks commercial rights)"
+    },
+    "xai": {
+      "model": "grok-voice-tts-1.0",
+      "voice": "Rex",
+      "env_key": "XAI_API_KEY",
+      "pricing_note": "$15.00 per 1M characters"
+    },
+    "macos": {
+      "voice": "Daniel",
+      "rate_wpm": 168,
+      "pricing_note": "Free local macOS speech synthesis (timing tests / fallback only)"
+    },
+    "human": {
+      "directory": "human-voice",
+      "filename_pattern": "{scene_id}.wav",
+      "pricing_note": "Drop-in human studio recordings per scene ID (no pipeline rewrite required)"
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "dead-reckoning-video-production",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reproducible hackathon demo video production pipeline for Dead Reckoning",
+  "scripts": {
+    "audition": "python3 scripts/tts_engine.py --audition",
+    "tts": "python3 scripts/tts_engine.py --render",
+    "capture": "python3 scripts/capture_site.py",
+    "music": "python3 scripts/generate_underscore.py",
+    "master": "python3 scripts/master_audio.py",
+    "render": "node scripts/render_video.mjs",
+    "qa": "python3 scripts/qa_verify.py",
+    "build:video": "npm run tts && npm run capture && npm run music && npm run master && npm run render && npm run qa"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.286",
+    "@remotion/cli": "4.0.286",
+    "@remotion/renderer": "4.0.286",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "remotion": "4.0.286"
+  },
+  "devDependencies": {
+    "@types/react": "19.0.0",
+    "typescript": "5.7.3"
+  }
+}

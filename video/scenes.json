@@ -1,0 +1,170 @@
+{
+  "project": "Dead Reckoning",
+  "subtitle": "The Solana Market Ecology Observatory",
+  "tagline": "Every token has a life expectancy. Every prediction has a receipt.",
+  "production_url": "https://deadreckoning.elasticbanana.com",
+  "repository_url": "https://github.com/hmarquardt/dead-reckoning",
+  "hackathon": "CoinGecko × Superteam Long Tail Solana Hackathon",
+  "track": "Long Tail: Analytics, Data & Media with CoinGecko Data",
+  "target_duration_s": 165,
+  "max_duration_s": 180,
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "audition_sample_text": "Thousands of tokens launch on Solana every day, and almost none are followed afterward. Dead Reckoning uses CoinGecko Analyst API and independent PumpSwap observations to measure pool survival, run a fair forecasting competition, and commit every prediction to Solana Devnet before the outcome window opens. Every token has a life expectancy. Every prediction has a receipt.",
+  "scenes": [
+    {
+      "id": "scene-01",
+      "index": 1,
+      "title": "What Happens After Launch?",
+      "chapter": "01 · THE QUESTION",
+      "target_window": "0:00–0:20",
+      "lead_in_s": 1.4,
+      "tail_pad_s": 0.9,
+      "capture_clip": "scene-01-observatory-intro.mp4",
+      "lower_third": {
+        "kicker": "ELASTIC BANANA / RESEARCH",
+        "title": "Dead Reckoning — Solana Market Ecology Observatory",
+        "detail": "deadreckoning.elasticbanana.com"
+      },
+      "attribution_badge": "Data by CoinGecko API · On-chain data by GeckoTerminal · Solana Devnet",
+      "callout": {
+        "show_from_pct": 0.45,
+        "show_to_pct": 0.92,
+        "label": "THE MISSING INSTRUMENT",
+        "text": "Price tickers rarely tell you whether a long-tail pool still holds liquidity a day later."
+      },
+      "narration": "Thousands of tokens launch on Solana every day, and almost none are followed afterward. Price charts rarely show whether liquidity survived the next afternoon. The simplest question in this market — does a new pool still exist? — rarely has an honest answer."
+    },
+    {
+      "id": "scene-02",
+      "index": 2,
+      "title": "Introducing Dead Reckoning",
+      "chapter": "02 · THE OBSERVATORY",
+      "target_window": "0:20–0:40",
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "capture_clip": "scene-02-about-observatory.mp4",
+      "lower_third": {
+        "kicker": "OPEN-SOURCE RESEARCH INSTRUMENT",
+        "title": "Prospective 15-Minute Observation · Explicit Uncertainty",
+        "detail": "No trading execution · No wallet connect · No fabricated charts"
+      },
+      "attribution_badge": "Independent research entry · CoinGecko × Superteam Long Tail Hackathon",
+      "callout": {
+        "show_from_pct": 0.35,
+        "show_to_pct": 0.88,
+        "label": "AUDIENCE",
+        "text": "Built for researchers, protocol engineers, and skeptical market analysts."
+      },
+      "narration": "Dead Reckoning is an open-source Solana market ecology observatory by Elastic Banana Research. Built for researchers, protocol engineers, and skeptical market analysts, it observes new pools every fifteen minutes — measuring survival, dormancy, and collapse while stating its own uncertainty."
+    },
+    {
+      "id": "scene-03",
+      "index": 3,
+      "title": "CoinGecko Market Ecology Research",
+      "chapter": "03 · COINGECKO ECOLOGY",
+      "target_window": "0:40–1:10",
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "capture_clip": "scene-03-coingecko-ecology.mp4",
+      "lower_third": {
+        "kicker": "LICENSED EVIDENCE LANE · COINGECKO ANALYST API",
+        "title": "Multi-DEX Discovery, Lifecycle States & DEX Concentration",
+        "detail": "Data by CoinGecko API · On-chain data provided by GeckoTerminal"
+      },
+      "attribution_badge": "Powered by CoinGecko · On-chain data provided by GeckoTerminal",
+      "callout": {
+        "show_from_pct": 0.52,
+        "show_to_pct": 0.94,
+        "label": "LIVE 24H WINDOW · 0 GAPS",
+        "text": "2,033 discovery-frame pools · 53,704 archived rows · Zero-liquidity failures retained"
+      },
+      "narration": "Market ecology begins with CoinGecko Analyst API and GeckoTerminal data. Every fifteen minutes, an isolated collector samples newly discovered Solana pools across Pump.fun, PumpSwap, Meteora, and Raydium — retaining zero-liquidity failures instead of hiding them. In the latest twenty-four-hour window, over two thousand pools entered the discovery frame with zero gaps: sixty percent stable, and over a quarter already dormant or distressed."
+    },
+    {
+      "id": "scene-04",
+      "index": 4,
+      "title": "Proof of Signal AI Competition",
+      "chapter": "04 · PROOF OF SIGNAL",
+      "target_window": "1:10–1:40",
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "capture_clip": "scene-04-proof-of-signal.mp4",
+      "lower_third": {
+        "kicker": "INDEPENDENT SOLANA LANE · ZERO COINGECKO CREDENTIALS",
+        "title": "5 Pinned AI Models vs. Statistical Baselines (1h · 6h · 24h · 72h)",
+        "detail": "Direct Solana Mainnet PumpSwap vaults · Rankings withheld until earned"
+      },
+      "attribution_badge": "Independent Solana Mainnet PumpSwap RPC · No CoinGecko data sent to AI models",
+      "callout": {
+        "show_from_pct": 0.58,
+        "show_to_pct": 0.95,
+        "label": "SCIENTIFIC RESTRAINT",
+        "text": "No model has demonstrated positive predictive skill over climatology — rankings stay withheld."
+      },
+      "narration": "Describing the past is only half the instrument. In a physically separate worker with zero CoinGecko credentials, Dead Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of Signal. Five pinned language models compete against statistical baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons. No model has shown predictive skill yet, so rankings stay withheld.",
+      "tts_text": "Describing the past is only half the instrument. In a physically separate worker with zero CoinGecko credentials, Dead Reckoning reads Pump Swap vaults directly from Solana Mainnet for Proof of Signal. Five pinned language models compete against statistical baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons. No model has shown predictive skill yet, so rankings stay withheld."
+    },
+    {
+      "id": "scene-05",
+      "index": 5,
+      "title": "Solana Devnet Receipt Verification",
+      "chapter": "05 · CRYPTOGRAPHIC RECEIPTS",
+      "target_window": "1:40–2:05",
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.8,
+      "capture_clip": "scene-05-devnet-receipts.mp4",
+      "lower_third": {
+        "kicker": "SOLANA DEVNET · SPL MEMO v2 ATTESTATION",
+        "title": "Pre-Registered Merkle Roots Verified on Solana Explorer",
+        "detail": "DR1|ai-1796733000-24h|320|... · Finalized 9m 20s before deadline"
+      },
+      "attribution_badge": "Solana Devnet Finalized Memo · SHA-256 Domain-Separated Merkle Batch",
+      "callout": {
+        "show_from_pct": 0.48,
+        "show_to_pct": 0.95,
+        "label": "LIVE DEVNET RECEIPT VERIFIED",
+        "text": "Round ai-1796733000-24h · 320 forecasts · Finalized 12:31:56 UTC < deadline 12:41:16 UTC"
+      },
+      "narration": "To prevent retroactive editing, every forecast batch is hashed into a Merkle root and committed to Solana Devnet as an SPL Memo before its outcome window opens. In the Receipt Book, anyone can inspect a live round — like this twenty-four-hour AI batch of three hundred twenty forecasts — on Solana Explorer and verify its timestamp precedes the deadline."
+    },
+    {
+      "id": "scene-06",
+      "index": 6,
+      "title": "The Daily Reckoning & Early Findings",
+      "chapter": "06 · THE DAILY RECKONING",
+      "target_window": "2:05–2:30",
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.8,
+      "capture_clip": "scene-06-daily-reckoning.mp4",
+      "lower_third": {
+        "kicker": "AUTONOMOUS DATED RESEARCH DISPATCH",
+        "title": "The Daily Reckoning — Bounded Aggregates & Explicit Limitations",
+        "detail": "Data by CoinGecko API · Independent Solana lane reported separately"
+      },
+      "attribution_badge": "Powered by CoinGecko · On-chain data by GeckoTerminal · Independent Solana RPC",
+      "callout": {
+        "show_from_pct": 0.42,
+        "show_to_pct": 0.94,
+        "label": "AUTHENTIC EARLY FINDINGS",
+        "text": "0% 24h recovery after >=50% collapse · Informative censoring · All models BSS < 0 vs climatology"
+      },
+      "narration": "Each day, Dead Reckoning publishes The Daily Reckoning — a dated, attributed dispatch pairing bounded CoinGecko aggregates with separate Solana chain measurements, never pooled together. Early findings show persistent drawdowns rarely recover within twenty-four hours, censoring concentrates in active pools, and every model still trails simple climatology — reported openly as a valid scientific outcome."
+    },
+    {
+      "id": "scene-07",
+      "index": 7,
+      "title": "Closing & Project Links",
+      "chapter": "07 · LIVE OBSERVATORY",
+      "target_window": "2:30–2:45",
+      "lead_in_s": 0.8,
+      "tail_pad_s": 2.4,
+      "capture_clip": "scene-07-closing-card.mp4",
+      "lower_third": null,
+      "attribution_badge": "Data by CoinGecko API · Powered by CoinGecko · GeckoTerminal · Solana Devnet",
+      "callout": null,
+      "narration": "Dead Reckoning is live at deadreckoning dot elasticbanana dot com, with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt."
+    }
+  ]
+}

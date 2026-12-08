@@ -1,0 +1,759 @@
+{
+  "generated_at_utc": "2026-12-08T14:58:29.189799+00:00",
+  "project": "Dead Reckoning",
+  "subtitle": "The Solana Market Ecology Observatory",
+  "tagline": "Every token has a life expectancy. Every prediction has a receipt.",
+  "production_url": "https://deadreckoning.elasticbanana.com",
+  "repository_url": "https://github.com/hmarquardt/dead-reckoning",
+  "hackathon": "CoinGecko \u00d7 Superteam Long Tail Solana Hackathon",
+  "track": "Long Tail: Analytics, Data & Media with CoinGecko Data",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "total_duration_s": 168.8,
+  "total_frames": 5064,
+  "max_duration_s": 180,
+  "audio_master": {
+    "generated_at_utc": "2026-12-08T14:58:29.188840+00:00",
+    "narration_wav": {
+      "input_lufs": -19.53,
+      "output_lufs": -14.02,
+      "output_true_peak_dbtp": -1.5,
+      "output_lra_lu": 4.1
+    },
+    "master_mix_wav": {
+      "input_lufs": -13.03,
+      "output_lufs": -13.99,
+      "output_true_peak_dbtp": -1.5,
+      "output_lra_lu": 4.1
+    },
+    "underscore_license": "Original procedural composition authored for Dead Reckoning (MIT / CC0)",
+    "provider": "openai",
+    "spend_ledger": {
+      "total_estimated_usd": 0.139543,
+      "entries": [
+        {
+          "timestamp_utc": "2026-12-08T14:46:00.310732+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 374,
+          "duration_s": 26.721,
+          "estimated_usd": 0.006736,
+          "cache_hash": "f774c87cfe72481f3177c80b",
+          "purpose": "audition:openai-gpt4omini-cedar"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:22.649271+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 374,
+          "duration_s": 26.04,
+          "estimated_usd": 0.006566,
+          "cache_hash": "6a915db5419deab723b70478",
+          "purpose": "audition:openai-gpt4omini-onyx"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:27.489235+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "ash",
+          "chars": 374,
+          "duration_s": 29.475,
+          "estimated_usd": 0.007425,
+          "cache_hash": "b316439f46df63ff8ea195ce",
+          "purpose": "audition:openai-gpt4omini-ash"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:32.488631+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "sage",
+          "chars": 374,
+          "duration_s": 29.22,
+          "estimated_usd": 0.007361,
+          "cache_hash": "5e92b4e1e7c2931383a768a2",
+          "purpose": "audition:openai-gpt4omini-sage"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:37.428981+00:00",
+          "provider": "openai",
+          "model": "tts-1-hd",
+          "voice": "onyx",
+          "chars": 374,
+          "duration_s": 24.632,
+          "estimated_usd": 0.01122,
+          "cache_hash": "1164064ad4a0c201233f10f2",
+          "purpose": "audition:openai-tts1hd-onyx"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:25.899782+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 272,
+          "duration_s": 19.065,
+          "estimated_usd": 0.004807,
+          "cache_hash": "73bb4b9aeb7a43055950ea97",
+          "purpose": "render:scene-01"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:29.968328+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 314,
+          "duration_s": 21.404,
+          "estimated_usd": 0.005398,
+          "cache_hash": "56c5dd16b0b5039e416a91c5",
+          "purpose": "render:scene-02"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:35.309137+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 529,
+          "duration_s": 36.876,
+          "estimated_usd": 0.009298,
+          "cache_hash": "f97e27d8ee54b3b26ce19eeb",
+          "purpose": "render:scene-03"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:40.675879+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 522,
+          "duration_s": 36.185,
+          "estimated_usd": 0.009125,
+          "cache_hash": "220a847bd590bd87152b86f1",
+          "purpose": "render:scene-04"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:44.661480+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 390,
+          "duration_s": 26.763,
+          "estimated_usd": 0.006749,
+          "cache_hash": "9e65fe91eb5ff7512c5e4b36",
+          "purpose": "render:scene-05"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:49.157348+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 461,
+          "duration_s": 32.186,
+          "estimated_usd": 0.008116,
+          "cache_hash": "a943bf7426933f19c569976f",
+          "purpose": "render:scene-06"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:52.004200+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 188,
+          "duration_s": 13.801,
+          "estimated_usd": 0.003478,
+          "cache_hash": "ec9f18b0d6b724ef6828272c",
+          "purpose": "render:scene-07"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:29.220641+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 258,
+          "duration_s": 16.55,
+          "estimated_usd": 0.004176,
+          "cache_hash": "195a04ea2a17c3840fed5d1c",
+          "purpose": "render:scene-01"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:32.849355+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 292,
+          "duration_s": 19.3,
+          "estimated_usd": 0.004869,
+          "cache_hash": "97ace651c31c4b46ca627e5c",
+          "purpose": "render:scene-02"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:37.987294+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 442,
+          "duration_s": 31.05,
+          "estimated_usd": 0.007829,
+          "cache_hash": "fd8fda2b434d60a69c122965",
+          "purpose": "render:scene-03"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:42.987221+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 424,
+          "duration_s": 28.4,
+          "estimated_usd": 0.007164,
+          "cache_hash": "335f9556dfd4557ee4d3eb3d",
+          "purpose": "render:scene-04"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:46.621518+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 354,
+          "duration_s": 22.2,
+          "estimated_usd": 0.005603,
+          "cache_hash": "ea66571f0247a753dd921c02",
+          "purpose": "render:scene-05"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:51.018852+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 404,
+          "duration_s": 27.3,
+          "estimated_usd": 0.006886,
+          "cache_hash": "4910e5ade214d2ec874f242a",
+          "purpose": "render:scene-06"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:53.093781+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 166,
+          "duration_s": 11.8,
+          "estimated_usd": 0.002975,
+          "cache_hash": "786c3f2982ac6a56685a00f7",
+          "purpose": "render:scene-07"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:53:24.075061+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 425,
+          "duration_s": 28.2,
+          "estimated_usd": 0.007114,
+          "cache_hash": "b4f3a8d5a764abb4ad9cca36",
+          "purpose": "render:scene-04"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:53:28.071801+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 405,
+          "duration_s": 26.35,
+          "estimated_usd": 0.006648,
+          "cache_hash": "caa0cc6bfe1b3813277e8904",
+          "purpose": "render:scene-06"
+        }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "scene-01",
+      "index": 1,
+      "title": "What Happens After Launch?",
+      "chapter": "01 \u00b7 THE QUESTION",
+      "target_window": "0:00\u20130:20",
+      "start_s": 0.0,
+      "end_s": 18.85,
+      "duration_s": 18.85,
+      "start_frame": 0,
+      "duration_frames": 566,
+      "speech_start_s": 1.4,
+      "speech_duration_s": 16.55,
+      "lead_in_s": 1.4,
+      "tail_pad_s": 0.9,
+      "narration": "Thousands of tokens launch on Solana every day, and almost none are followed afterward. Price charts rarely show whether liquidity survived the next afternoon. The simplest question in this market \u2014 does a new pool still exist? \u2014 rarely has an honest answer.",
+      "word_count": 43,
+      "wpm": 155.9,
+      "tts_provider": "openai",
+      "tts_model": "gpt-4o-mini-tts",
+      "tts_voice": "onyx",
+      "tts_cache_hash": "195a04ea2a17c3840fed5d1c",
+      "capture_clip": "scene-01-observatory-intro.mp4",
+      "capture_duration_s": 25.4,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/"
+      ],
+      "lower_third": {
+        "kicker": "ELASTIC BANANA / RESEARCH",
+        "title": "Dead Reckoning \u2014 Solana Market Ecology Observatory",
+        "detail": "deadreckoning.elasticbanana.com"
+      },
+      "attribution_badge": "Data by CoinGecko API \u00b7 On-chain data by GeckoTerminal \u00b7 Solana Devnet",
+      "callout": {
+        "show_from_pct": 0.45,
+        "show_to_pct": 0.92,
+        "label": "THE MISSING INSTRUMENT",
+        "text": "Price tickers rarely tell you whether a long-tail pool still holds liquidity a day later."
+      },
+      "captions": [
+        {
+          "start_s": 1.4,
+          "end_s": 6.312,
+          "text": "Thousands of tokens launch on Solana every day, and almost none are followed"
+        },
+        {
+          "start_s": 6.352,
+          "end_s": 6.964,
+          "text": "afterward."
+        },
+        {
+          "start_s": 7.004,
+          "end_s": 11.59,
+          "text": "Price charts rarely show whether liquidity survived the next afternoon."
+        },
+        {
+          "start_s": 11.63,
+          "end_s": 15.955,
+          "text": "The simplest question in this market \u2014 does a new pool still exist?"
+        },
+        {
+          "start_s": 15.995,
+          "end_s": 17.95,
+          "text": "\u2014 rarely has an honest answer."
+        }
+      ]
+    },
+    {
+      "id": "scene-02",
+      "index": 2,
+      "title": "Introducing Dead Reckoning",
+      "chapter": "02 \u00b7 THE OBSERVATORY",
+      "target_window": "0:20\u20130:40",
+      "start_s": 18.85,
+      "end_s": 39.75,
+      "duration_s": 20.9,
+      "start_frame": 566,
+      "duration_frames": 627,
+      "speech_start_s": 19.55,
+      "speech_duration_s": 19.3,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "narration": "Dead Reckoning is an open-source Solana market ecology observatory by Elastic Banana Research. Built for researchers, protocol engineers, and skeptical market analysts, it observes new pools every fifteen minutes \u2014 measuring survival, dormancy, and collapse while stating its own uncertainty.",
+      "word_count": 40,
+      "wpm": 124.4,
+      "tts_provider": "openai",
+      "tts_model": "gpt-4o-mini-tts",
+      "tts_voice": "onyx",
+      "tts_cache_hash": "97ace651c31c4b46ca627e5c",
+      "capture_clip": "scene-02-about-observatory.mp4",
+      "capture_duration_s": 28.967,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/",
+        "https://deadreckoning.elasticbanana.com/about"
+      ],
+      "lower_third": {
+        "kicker": "OPEN-SOURCE RESEARCH INSTRUMENT",
+        "title": "Prospective 15-Minute Observation \u00b7 Explicit Uncertainty",
+        "detail": "No trading execution \u00b7 No wallet connect \u00b7 No fabricated charts"
+      },
+      "attribution_badge": "Independent research entry \u00b7 CoinGecko \u00d7 Superteam Long Tail Hackathon",
+      "callout": {
+        "show_from_pct": 0.35,
+        "show_to_pct": 0.88,
+        "label": "AUDIENCE",
+        "text": "Built for researchers, protocol engineers, and skeptical market analysts."
+      },
+      "captions": [
+        {
+          "start_s": 19.55,
+          "end_s": 24.67,
+          "text": "Dead Reckoning is an open-source Solana market ecology observatory by Elastic"
+        },
+        {
+          "start_s": 24.71,
+          "end_s": 25.742,
+          "text": "Banana Research."
+        },
+        {
+          "start_s": 25.782,
+          "end_s": 30.835,
+          "text": "Built for researchers, protocol engineers, and skeptical market analysts, it"
+        },
+        {
+          "start_s": 30.875,
+          "end_s": 35.928,
+          "text": "observes new pools every fifteen minutes \u2014 measuring survival, dormancy, and"
+        },
+        {
+          "start_s": 35.968,
+          "end_s": 38.85,
+          "text": "collapse while stating its own uncertainty."
+        }
+      ]
+    },
+    {
+      "id": "scene-03",
+      "index": 3,
+      "title": "CoinGecko Market Ecology Research",
+      "chapter": "03 \u00b7 COINGECKO ECOLOGY",
+      "target_window": "0:40\u20131:10",
+      "start_s": 39.75,
+      "end_s": 72.4,
+      "duration_s": 32.65,
+      "start_frame": 1193,
+      "duration_frames": 980,
+      "speech_start_s": 40.45,
+      "speech_duration_s": 31.05,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "narration": "Market ecology begins with CoinGecko Analyst API and GeckoTerminal data. Every fifteen minutes, an isolated collector samples newly discovered Solana pools across Pump.fun, PumpSwap, Meteora, and Raydium \u2014 retaining zero-liquidity failures instead of hiding them. In the latest twenty-four-hour window, over two thousand pools entered the discovery frame with zero gaps: sixty percent stable, and over a quarter already dormant or distressed.",
+      "word_count": 62,
+      "wpm": 119.8,
+      "tts_provider": "openai",
+      "tts_model": "gpt-4o-mini-tts",
+      "tts_voice": "onyx",
+      "tts_cache_hash": "fd8fda2b434d60a69c122965",
+      "capture_clip": "scene-03-coingecko-ecology.mp4",
+      "capture_duration_s": 41.8,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/"
+      ],
+      "lower_third": {
+        "kicker": "LICENSED EVIDENCE LANE \u00b7 COINGECKO ANALYST API",
+        "title": "Multi-DEX Discovery, Lifecycle States & DEX Concentration",
+        "detail": "Data by CoinGecko API \u00b7 On-chain data provided by GeckoTerminal"
+      },
+      "attribution_badge": "Powered by CoinGecko \u00b7 On-chain data provided by GeckoTerminal",
+      "callout": {
+        "show_from_pct": 0.52,
+        "show_to_pct": 0.94,
+        "label": "LIVE 24H WINDOW \u00b7 0 GAPS",
+        "text": "2,033 discovery-frame pools \u00b7 53,704 archived rows \u00b7 Zero-liquidity failures retained"
+      },
+      "captions": [
+        {
+          "start_s": 40.45,
+          "end_s": 45.538,
+          "text": "Market ecology begins with CoinGecko Analyst API and GeckoTerminal data."
+        },
+        {
+          "start_s": 45.578,
+          "end_s": 50.95,
+          "text": "Every fifteen minutes, an isolated collector samples newly discovered Solana"
+        },
+        {
+          "start_s": 50.99,
+          "end_s": 55.579,
+          "text": "pools across Pump.fun, PumpSwap, Meteora, and Raydium \u2014 retaining"
+        },
+        {
+          "start_s": 55.619,
+          "end_s": 58.926,
+          "text": "zero-liquidity failures instead of hiding them."
+        },
+        {
+          "start_s": 58.966,
+          "end_s": 64.196,
+          "text": "In the latest twenty-four-hour window, over two thousand pools entered the"
+        },
+        {
+          "start_s": 64.236,
+          "end_s": 69.324,
+          "text": "discovery frame with zero gaps: sixty percent stable, and over a quarter"
+        },
+        {
+          "start_s": 69.364,
+          "end_s": 71.5,
+          "text": "already dormant or distressed."
+        }
+      ]
+    },
+    {
+      "id": "scene-04",
+      "index": 4,
+      "title": "Proof of Signal AI Competition",
+      "chapter": "04 \u00b7 PROOF OF SIGNAL",
+      "target_window": "1:10\u20131:40",
+      "start_s": 72.4,
+      "end_s": 102.2,
+      "duration_s": 29.8,
+      "start_frame": 2173,
+      "duration_frames": 894,
+      "speech_start_s": 73.1,
+      "speech_duration_s": 28.2,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "narration": "Describing the past is only half the instrument. In a physically separate worker with zero CoinGecko credentials, Dead Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of Signal. Five pinned language models compete against statistical baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons. No model has shown predictive skill yet, so rankings stay withheld.",
+      "word_count": 61,
+      "wpm": 129.8,
+      "tts_provider": "openai",
+      "tts_model": "gpt-4o-mini-tts",
+      "tts_voice": "onyx",
+      "tts_cache_hash": "b4f3a8d5a764abb4ad9cca36",
+      "capture_clip": "scene-04-proof-of-signal.mp4",
+      "capture_duration_s": 35.867,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/",
+        "https://deadreckoning.elasticbanana.com/proof-of-signal"
+      ],
+      "lower_third": {
+        "kicker": "INDEPENDENT SOLANA LANE \u00b7 ZERO COINGECKO CREDENTIALS",
+        "title": "5 Pinned AI Models vs. Statistical Baselines (1h \u00b7 6h \u00b7 24h \u00b7 72h)",
+        "detail": "Direct Solana Mainnet PumpSwap vaults \u00b7 Rankings withheld until earned"
+      },
+      "attribution_badge": "Independent Solana Mainnet PumpSwap RPC \u00b7 No CoinGecko data sent to AI models",
+      "callout": {
+        "show_from_pct": 0.58,
+        "show_to_pct": 0.95,
+        "label": "SCIENTIFIC RESTRAINT",
+        "text": "No model has demonstrated positive predictive skill over climatology \u2014 rankings stay withheld."
+      },
+      "captions": [
+        {
+          "start_s": 73.1,
+          "end_s": 76.298,
+          "text": "Describing the past is only half the instrument."
+        },
+        {
+          "start_s": 76.338,
+          "end_s": 80.953,
+          "text": "In a physically separate worker with zero CoinGecko credentials, Dead"
+        },
+        {
+          "start_s": 80.993,
+          "end_s": 85.878,
+          "text": "Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of"
+        },
+        {
+          "start_s": 85.918,
+          "end_s": 86.35,
+          "text": "Signal."
+        },
+        {
+          "start_s": 86.39,
+          "end_s": 91.613,
+          "text": "Five pinned language models compete against statistical baselines on identical"
+        },
+        {
+          "start_s": 91.653,
+          "end_s": 96.74,
+          "text": "frozen evidence across one, six, twenty-four, and seventy-two hour horizons."
+        },
+        {
+          "start_s": 96.78,
+          "end_s": 101.3,
+          "text": "No model has shown predictive skill yet, so rankings stay withheld."
+        }
+      ]
+    },
+    {
+      "id": "scene-05",
+      "index": 5,
+      "title": "Solana Devnet Receipt Verification",
+      "chapter": "05 \u00b7 CRYPTOGRAPHIC RECEIPTS",
+      "target_window": "1:40\u20132:05",
+      "start_s": 102.2,
+      "end_s": 125.9,
+      "duration_s": 23.7,
+      "start_frame": 3067,
+      "duration_frames": 711,
+      "speech_start_s": 102.9,
+      "speech_duration_s": 22.2,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.8,
+      "narration": "To prevent retroactive editing, every forecast batch is hashed into a Merkle root and committed to Solana Devnet as an SPL Memo before its outcome window opens. In the Receipt Book, anyone can inspect a live round \u2014 like this twenty-four-hour AI batch of three hundred twenty forecasts \u2014 on Solana Explorer and verify its timestamp precedes the deadline.",
+      "word_count": 59,
+      "wpm": 159.5,
+      "tts_provider": "openai",
+      "tts_model": "gpt-4o-mini-tts",
+      "tts_voice": "onyx",
+      "tts_cache_hash": "ea66571f0247a753dd921c02",
+      "capture_clip": "scene-05-devnet-receipts.mp4",
+      "capture_duration_s": 31.033,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/receipts",
+        "https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet"
+      ],
+      "lower_third": {
+        "kicker": "SOLANA DEVNET \u00b7 SPL MEMO v2 ATTESTATION",
+        "title": "Pre-Registered Merkle Roots Verified on Solana Explorer",
+        "detail": "DR1|ai-1796733000-24h|320|... \u00b7 Finalized 9m 20s before deadline"
+      },
+      "attribution_badge": "Solana Devnet Finalized Memo \u00b7 SHA-256 Domain-Separated Merkle Batch",
+      "callout": {
+        "show_from_pct": 0.48,
+        "show_to_pct": 0.95,
+        "label": "LIVE DEVNET RECEIPT VERIFIED",
+        "text": "Round ai-1796733000-24h \u00b7 320 forecasts \u00b7 Finalized 12:31:56 UTC < deadline 12:41:16 UTC"
+      },
+      "captions": [
+        {
+          "start_s": 102.9,
+          "end_s": 107.694,
+          "text": "To prevent retroactive editing, every forecast batch is hashed into a Merkle"
+        },
+        {
+          "start_s": 107.734,
+          "end_s": 112.529,
+          "text": "root and committed to Solana Devnet as an SPL Memo before its outcome window"
+        },
+        {
+          "start_s": 112.569,
+          "end_s": 112.96900000000001,
+          "text": "opens."
+        },
+        {
+          "start_s": 112.95,
+          "end_s": 116.981,
+          "text": "In the Receipt Book, anyone can inspect a live round \u2014 like this"
+        },
+        {
+          "start_s": 117.021,
+          "end_s": 121.498,
+          "text": "twenty-four-hour AI batch of three hundred twenty forecasts \u2014 on Solana"
+        },
+        {
+          "start_s": 121.538,
+          "end_s": 125.1,
+          "text": "Explorer and verify its timestamp precedes the deadline."
+        }
+      ]
+    },
+    {
+      "id": "scene-06",
+      "index": 6,
+      "title": "The Daily Reckoning & Early Findings",
+      "chapter": "06 \u00b7 THE DAILY RECKONING",
+      "target_window": "2:05\u20132:30",
+      "start_s": 125.9,
+      "end_s": 153.75,
+      "duration_s": 27.85,
+      "start_frame": 3778,
+      "duration_frames": 836,
+      "speech_start_s": 126.6,
+      "speech_duration_s": 26.35,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.8,
+      "narration": "Each day, Dead Reckoning publishes The Daily Reckoning \u2014 a dated, attributed dispatch pairing bounded CoinGecko aggregates with separate Solana chain measurements, never pooled together. Early findings show persistent drawdowns rarely recover within twenty-four hours, censoring concentrates in active pools, and every model still trails simple climatology \u2014 reported openly as a valid scientific outcome.",
+      "word_count": 55,
+      "wpm": 125.2,
+      "tts_provider": "openai",
+      "tts_model": "gpt-4o-mini-tts",
+      "tts_voice": "onyx",
+      "tts_cache_hash": "caa0cc6bfe1b3813277e8904",
+      "capture_clip": "scene-06-daily-reckoning.mp4",
+      "capture_duration_s": 38.833,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/daily-reckoning"
+      ],
+      "lower_third": {
+        "kicker": "AUTONOMOUS DATED RESEARCH DISPATCH",
+        "title": "The Daily Reckoning \u2014 Bounded Aggregates & Explicit Limitations",
+        "detail": "Data by CoinGecko API \u00b7 Independent Solana lane reported separately"
+      },
+      "attribution_badge": "Powered by CoinGecko \u00b7 On-chain data by GeckoTerminal \u00b7 Independent Solana RPC",
+      "callout": {
+        "show_from_pct": 0.42,
+        "show_to_pct": 0.94,
+        "label": "AUTHENTIC EARLY FINDINGS",
+        "text": "0% 24h recovery after >=50% collapse \u00b7 Informative censoring \u00b7 All models BSS < 0 vs climatology"
+      },
+      "captions": [
+        {
+          "start_s": 126.6,
+          "end_s": 131.567,
+          "text": "Each day, Dead Reckoning publishes The Daily Reckoning \u2014 a dated, attributed"
+        },
+        {
+          "start_s": 131.607,
+          "end_s": 136.31,
+          "text": "dispatch pairing bounded CoinGecko aggregates with separate Solana chain"
+        },
+        {
+          "start_s": 136.35,
+          "end_s": 138.681,
+          "text": "measurements, never pooled together."
+        },
+        {
+          "start_s": 138.721,
+          "end_s": 143.556,
+          "text": "Early findings show persistent drawdowns rarely recover within twenty-four"
+        },
+        {
+          "start_s": 143.596,
+          "end_s": 148.496,
+          "text": "hours, censoring concentrates in active pools, and every model still trails"
+        },
+        {
+          "start_s": 148.536,
+          "end_s": 152.95,
+          "text": "simple climatology \u2014 reported openly as a valid scientific outcome."
+        }
+      ]
+    },
+    {
+      "id": "scene-07",
+      "index": 7,
+      "title": "Closing & Project Links",
+      "chapter": "07 \u00b7 LIVE OBSERVATORY",
+      "target_window": "2:30\u20132:45",
+      "start_s": 153.75,
+      "end_s": 168.75,
+      "duration_s": 15.0,
+      "start_frame": 4614,
+      "duration_frames": 450,
+      "speech_start_s": 154.55,
+      "speech_duration_s": 11.8,
+      "lead_in_s": 0.8,
+      "tail_pad_s": 2.4,
+      "narration": "Dead Reckoning is live at deadreckoning dot elasticbanana dot com, with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt.",
+      "word_count": 26,
+      "wpm": 132.2,
+      "tts_provider": "openai",
+      "tts_model": "gpt-4o-mini-tts",
+      "tts_voice": "onyx",
+      "tts_cache_hash": "786c3f2982ac6a56685a00f7",
+      "capture_clip": "scene-07-closing-card.mp4",
+      "capture_duration_s": 20.733,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/"
+      ],
+      "lower_third": null,
+      "attribution_badge": "Data by CoinGecko API \u00b7 Powered by CoinGecko \u00b7 GeckoTerminal \u00b7 Solana Devnet",
+      "callout": null,
+      "captions": [
+        {
+          "start_s": 154.55,
+          "end_s": 159.65,
+          "text": "Dead Reckoning is live at deadreckoning dot elasticbanana dot com, with"
+        },
+        {
+          "start_s": 159.69,
+          "end_s": 161.604,
+          "text": "open-source code on GitHub."
+        },
+        {
+          "start_s": 161.644,
+          "end_s": 164.066,
+          "text": "Every token has a life expectancy."
+        },
+        {
+          "start_s": 164.106,
+          "end_s": 166.35,
+          "text": "Every prediction has a receipt."
+        }
+      ]
+    }
+  ]
+}

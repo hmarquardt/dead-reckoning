@@ -1,0 +1,159 @@
+1
+00:00:01,400 --> 00:00:06,312
+Thousands of tokens launch on Solana every day, and almost none are followed
+
+2
+00:00:06,352 --> 00:00:06,964
+afterward.
+
+3
+00:00:07,004 --> 00:00:11,590
+Price charts rarely show whether liquidity survived the next afternoon.
+
+4
+00:00:11,630 --> 00:00:15,955
+The simplest question in this market — does a new pool still exist?
+
+5
+00:00:15,995 --> 00:00:17,950
+— rarely has an honest answer.
+
+6
+00:00:19,550 --> 00:00:24,670
+Dead Reckoning is an open-source Solana market ecology observatory by Elastic
+
+7
+00:00:24,710 --> 00:00:25,742
+Banana Research.
+
+8
+00:00:25,782 --> 00:00:30,835
+Built for researchers, protocol engineers, and skeptical market analysts, it
+
+9
+00:00:30,875 --> 00:00:35,928
+observes new pools every fifteen minutes — measuring survival, dormancy, and
+
+10
+00:00:35,968 --> 00:00:38,850
+collapse while stating its own uncertainty.
+
+11
+00:00:40,450 --> 00:00:45,538
+Market ecology begins with CoinGecko Analyst API and GeckoTerminal data.
+
+12
+00:00:45,578 --> 00:00:50,950
+Every fifteen minutes, an isolated collector samples newly discovered Solana
+
+13
+00:00:50,990 --> 00:00:55,579
+pools across Pump.fun, PumpSwap, Meteora, and Raydium — retaining
+
+14
+00:00:55,619 --> 00:00:58,926
+zero-liquidity failures instead of hiding them.
+
+15
+00:00:58,966 --> 00:01:04,196
+In the latest twenty-four-hour window, over two thousand pools entered the
+
+16
+00:01:04,236 --> 00:01:09,324
+discovery frame with zero gaps: sixty percent stable, and over a quarter
+
+17
+00:01:09,364 --> 00:01:11,500
+already dormant or distressed.
+
+18
+00:01:13,100 --> 00:01:16,298
+Describing the past is only half the instrument.
+
+19
+00:01:16,338 --> 00:01:20,953
+In a physically separate worker with zero CoinGecko credentials, Dead
+
+20
+00:01:20,993 --> 00:01:25,878
+Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of
+
+21
+00:01:25,918 --> 00:01:26,350
+Signal.
+
+22
+00:01:26,390 --> 00:01:31,613
+Five pinned language models compete against statistical baselines on identical
+
+23
+00:01:31,653 --> 00:01:36,740
+frozen evidence across one, six, twenty-four, and seventy-two hour horizons.
+
+24
+00:01:36,780 --> 00:01:41,300
+No model has shown predictive skill yet, so rankings stay withheld.
+
+25
+00:01:42,900 --> 00:01:47,694
+To prevent retroactive editing, every forecast batch is hashed into a Merkle
+
+26
+00:01:47,734 --> 00:01:52,529
+root and committed to Solana Devnet as an SPL Memo before its outcome window
+
+27
+00:01:52,569 --> 00:01:52,969
+opens.
+
+28
+00:01:52,950 --> 00:01:56,981
+In the Receipt Book, anyone can inspect a live round — like this
+
+29
+00:01:57,021 --> 00:02:01,498
+twenty-four-hour AI batch of three hundred twenty forecasts — on Solana
+
+30
+00:02:01,538 --> 00:02:05,100
+Explorer and verify its timestamp precedes the deadline.
+
+31
+00:02:06,600 --> 00:02:11,567
+Each day, Dead Reckoning publishes The Daily Reckoning — a dated, attributed
+
+32
+00:02:11,607 --> 00:02:16,310
+dispatch pairing bounded CoinGecko aggregates with separate Solana chain
+
+33
+00:02:16,350 --> 00:02:18,681
+measurements, never pooled together.
+
+34
+00:02:18,721 --> 00:02:23,556
+Early findings show persistent drawdowns rarely recover within twenty-four
+
+35
+00:02:23,596 --> 00:02:28,496
+hours, censoring concentrates in active pools, and every model still trails
+
+36
+00:02:28,536 --> 00:02:32,950
+simple climatology — reported openly as a valid scientific outcome.
+
+37
+00:02:34,550 --> 00:02:39,650
+Dead Reckoning is live at deadreckoning dot elasticbanana dot com, with
+
+38
+00:02:39,690 --> 00:02:41,604
+open-source code on GitHub.
+
+39
+00:02:41,644 --> 00:02:44,066
+Every token has a life expectancy.
+
+40
+00:02:44,106 --> 00:02:46,350
+Every prediction has a receipt.

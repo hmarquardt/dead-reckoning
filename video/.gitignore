@@ -1,0 +1,8 @@
+node_modules/
+captures/
+cache/
+out/
+human-voice/*.wav
+human-voice/*.mp3
+human-voice/*.m4a
+.DS_Store

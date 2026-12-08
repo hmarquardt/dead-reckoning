@@ -1,0 +1,192 @@
+{
+  "generated_at_utc": "2026-12-08T14:56:39.632029+00:00",
+  "production_url": "https://deadreckoning.elasticbanana.com",
+  "viewport": "1920x1080",
+  "color_scheme": "dark",
+  "live_snapshot": {
+    "snapshot_generated_at_utc": "2026-12-08T14:45:48.527Z",
+    "artifact_id": "independent-public-2026-12-08T14",
+    "presentation_mode": "live_authorized",
+    "featured_receipt": {
+      "attempts": 1,
+      "attestation_reason": "verified",
+      "block_time": 1796733116,
+      "cluster": "devnet",
+      "deadline_utc": 1796733676,
+      "explorer_url": "https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet",
+      "leaf_count": 320,
+      "memo_fields": {
+        "deadline_utc": 1796733676,
+        "leaf_count": 320,
+        "merkle_root": "63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96",
+        "round_id": "ai-1796733000-24h",
+        "version": "DR1"
+      },
+      "memo_payload": "DR1|ai-1796733000-24h|320|63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96|1796733676",
+      "merkle_root": "63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96",
+      "proof_scope": "Verifiable publicly: the Devnet memo transaction signature, its cluster, the committed memo text (round id, leaf count, Merkle root, deadline) and the finality slot/block time. Individual per-forecast inclusion proofs and reveal material are deliberately not published.",
+      "round_id": "ai-1796733000-24h",
+      "signature": "54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K",
+      "slot": 530823416,
+      "status": "verified",
+      "verification_command": "python3 ops/verify_devnet_attestation.py --signature 54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K --round-id ai-1796733000-24h",
+      "verified": true
+    }
+  },
+  "compliance": {
+    "genuine_production_footage_only": true,
+    "synthetic_dashboards_substituted": false,
+    "coingecko_attribution_preserved": true,
+    "secrets_or_private_endpoints_exposed": false,
+    "raw_licensed_observations_exposed": false
+  },
+  "clips": [
+    {
+      "clip": "scene-01-observatory-intro.mp4",
+      "path": "captures/scene-01-observatory-intro.mp4",
+      "duration_s": 25.4,
+      "viewport": "1920x1080",
+      "fps": 30,
+      "captured_start_utc": "2026-12-08T14:52:04.510082+00:00",
+      "captured_end_utc": "2026-12-08T14:52:36.860736+00:00",
+      "scene_id": "scene-01",
+      "urls": [
+        "https://deadreckoning.elasticbanana.com/"
+      ],
+      "interactions": [
+        "load /",
+        "dwell hero & PumpSwap status",
+        "smooth scroll into CoinGecko ecology"
+      ],
+      "attribution_visible": true
+    },
+    {
+      "clip": "scene-02-about-observatory.mp4",
+      "path": "captures/scene-02-about-observatory.mp4",
+      "duration_s": 28.967,
+      "viewport": "1920x1080",
+      "fps": 30,
+      "captured_start_utc": "2026-12-08T14:52:36.861404+00:00",
+      "captured_end_utc": "2026-12-08T14:53:13.671534+00:00",
+      "scene_id": "scene-02",
+      "urls": [
+        "https://deadreckoning.elasticbanana.com/",
+        "https://deadreckoning.elasticbanana.com/about"
+      ],
+      "interactions": [
+        "click About nav",
+        "scroll Why it exists",
+        "scroll Research questions & Scientific commitments"
+      ],
+      "attribution_visible": true
+    },
+    {
+      "clip": "scene-03-coingecko-ecology.mp4",
+      "path": "captures/scene-03-coingecko-ecology.mp4",
+      "duration_s": 41.8,
+      "viewport": "1920x1080",
+      "fps": 30,
+      "captured_start_utc": "2026-12-08T14:53:13.672122+00:00",
+      "captured_end_utc": "2026-12-08T14:54:03.466507+00:00",
+      "scene_id": "scene-03",
+      "urls": [
+        "https://deadreckoning.elasticbanana.com/"
+      ],
+      "interactions": [
+        "scroll CoinGecko Population Research",
+        "dwell Population & coverage (2,033 pools, 53,704 rows, 0 gaps)",
+        "scroll Lifecycle distribution bars",
+        "scroll DEX concentration (pump-fun, pumpswap, meteora, raydium)",
+        "scroll Cohorts & 1h/6h/24h/72h horizon evidence"
+      ],
+      "attribution_visible": true
+    },
+    {
+      "clip": "scene-04-proof-of-signal.mp4",
+      "path": "captures/scene-04-proof-of-signal.mp4",
+      "duration_s": 35.867,
+      "viewport": "1920x1080",
+      "fps": 30,
+      "captured_start_utc": "2026-12-08T14:54:03.467141+00:00",
+      "captured_end_utc": "2026-12-08T14:54:47.425021+00:00",
+      "scene_id": "scene-04",
+      "urls": [
+        "https://deadreckoning.elasticbanana.com/",
+        "https://deadreckoning.elasticbanana.com/proof-of-signal"
+      ],
+      "interactions": [
+        "click Proof of Signal nav",
+        "dwell prospective forecasts KPIs & rankings withheld notice",
+        "scroll AI competition panel (5 pinned models, 60 rounds, 11,480 probabilities)",
+        "scroll Research status (independent Solana evidence only, no predictive advantage claimed)"
+      ],
+      "attribution_visible": true
+    },
+    {
+      "clip": "scene-05-devnet-receipts.mp4",
+      "path": "captures/scene-05-devnet-receipts.mp4",
+      "duration_s": 31.033,
+      "viewport": "1920x1080",
+      "fps": 30,
+      "captured_start_utc": "2026-12-08T14:54:47.425522+00:00",
+      "captured_end_utc": "2026-12-08T14:55:24.577208+00:00",
+      "scene_id": "scene-05",
+      "urls": [
+        "https://deadreckoning.elasticbanana.com/receipts",
+        "https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet"
+      ],
+      "verified_round_id": "ai-1796733000-24h",
+      "verified_signature": "54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K",
+      "verified_merkle_root": "63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96",
+      "verified_memo_payload": "DR1|ai-1796733000-24h|320|63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96|1796733676",
+      "verified_slot": 530823416,
+      "verified_block_time": 1796733116,
+      "verified_deadline_utc": 1796733676,
+      "headroom_seconds": 560,
+      "interactions": [
+        "load /receipts",
+        "hover & click Devnet transaction for ai-1796733000-24h",
+        "inspect Finalized Solana Devnet summary (slot & timestamp)",
+        "scroll to Memo Program UTF-8 DR1|... Merkle root payload"
+      ],
+      "attribution_visible": true
+    },
+    {
+      "clip": "scene-06-daily-reckoning.mp4",
+      "path": "captures/scene-06-daily-reckoning.mp4",
+      "duration_s": 38.833,
+      "viewport": "1920x1080",
+      "fps": 30,
+      "captured_start_utc": "2026-12-08T14:55:24.577810+00:00",
+      "captured_end_utc": "2026-12-08T14:56:12.030192+00:00",
+      "scene_id": "scene-06",
+      "urls": [
+        "https://deadreckoning.elasticbanana.com/daily-reckoning"
+      ],
+      "interactions": [
+        "load /daily-reckoning live edition",
+        "scroll Findings #1-#2 (CoinGecko lane paired halvings & distress)",
+        "scroll Findings #3-#4 (Independent Solana lane reserve immobility & persistent collapse)",
+        "scroll Findings #5-#6 & Evaluation status (no skill claimed)"
+      ],
+      "attribution_visible": true
+    },
+    {
+      "clip": "scene-07-closing-card.mp4",
+      "path": "captures/scene-07-closing-card.mp4",
+      "duration_s": 20.733,
+      "viewport": "1920x1080",
+      "fps": 30,
+      "captured_start_utc": "2026-12-08T14:56:12.030691+00:00",
+      "captured_end_utc": "2026-12-08T14:56:39.596520+00:00",
+      "scene_id": "scene-07",
+      "urls": [
+        "https://deadreckoning.elasticbanana.com/"
+      ],
+      "interactions": [
+        "gentle ambient Observatory drift for closing title card"
+      ],
+      "attribution_visible": true
+    }
+  ]
+}
