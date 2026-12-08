@@ -12,8 +12,9 @@ price; they rarely show whether a pool still holds liquidity a day later, whethe
 whether it ever came back. Dead Reckoning observes a bounded cohort of newly discovered pools every fifteen
 minutes and publishes survival and lifecycle statistics that state their own uncertainty. In parallel it
 runs a forecasting competition: statistical baselines and large language models predict the same events
-from the same frozen evidence, and every prediction is committed to Solana Devnet before its outcome window
-opens.
+from the same frozen evidence, with forecast batches scheduled for Solana Devnet commitment before their outcome window
+opens (historical failed or expired attestations remain documented, and only eligible verified commitments establish
+prospective blockchain accountability).
 
 The point is not confident-sounding predictions. It is to make the measurement auditable — including the
 possibility that it shows nothing useful at all.
