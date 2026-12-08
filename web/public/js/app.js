@@ -14,6 +14,7 @@ import {
   renderSurvivalSvg,
   renderTransitionMatrixTable,
 } from "./charts.js";
+import { mapAiCompetitionRows } from "./ai_competition.js";
 import { verifyReceiptLocally } from "./crypto.js";
 
 const state = {
@@ -864,20 +865,20 @@ function renderAiCompetition(bundle) {
 
       <div class="table-wrap">
         <table class="data-table">
-          <thead><tr><th>Family</th><th>Pinned model</th><th class="num">Requests</th><th class="num">OK</th><th class="num">Failed</th><th class="num">Mean latency</th></tr></thead>
+          <thead><tr><th>Family</th><th>Pinned model</th><th class="num">Requests</th><th class="num">OK</th><th class="num">Failed</th><th class="num">Predictions</th><th class="num">Mean latency</th></tr></thead>
           <tbody>
-            ${roster
-              .map((r) => {
-                const m = models.find((x) => x.model_id && x.model_id.includes(r.slot)) || {};
-                return `<tr>
-                  <td>${esc(r.family)}</td>
-                  <td class="mono" style="font-size:0.75rem">${esc(r.model_id)}</td>
+            ${mapAiCompetitionRows(roster, models)
+              .map(
+                (m) => `<tr>
+                  <td>${esc(m.family)}</td>
+                  <td class="mono" style="font-size:0.75rem">${esc(m.model_id)}</td>
                   <td class="num">${fmtNum(m.requests)}</td>
                   <td class="num">${fmtNum(m.ok)}</td>
                   <td class="num">${fmtNum(m.failed)}</td>
+                  <td class="num">${fmtNum(m.predictions)}</td>
                   <td class="num">${m.mean_latency_ms === null || m.mean_latency_ms === undefined ? "—" : fmtNum(m.mean_latency_ms, 0) + " ms"}</td>
-                </tr>`;
-              })
+                </tr>`,
+              )
               .join("")}
           </tbody>
         </table>
