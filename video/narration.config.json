@@ -18,20 +18,26 @@
         { "id": "openai-tts1hd-onyx", "model": "tts-1-hd", "voice": "onyx", "speed": 0.95, "label": "OpenAI tts-1-hd — Onyx (HD baseline)" }
       ]
     },
-    "elevenlabs": {
-      "model": "eleven_multilingual_v2",
-      "voice_id": "JBFqnCBsd6RMkjVDRZzb",
-      "stability": 0.55,
-      "similarity_boost": 0.78,
-      "style": 0.15,
-      "env_key": "ELEVENLABS_API_KEY",
-      "pricing_note": "Estimated ~$0.08-$0.10 per 1,000 characters (Starter $6/mo+ unlocks commercial rights)"
+    "openai_realtime": {
+      "model": "gpt-realtime-2.1-mini",
+      "voice": "cedar",
+      "speed": 1.0,
+      "env_key": "OPENAI_API_KEY",
+      "pricing_note": "Estimated from published OpenAI Realtime 2.1 rates (mini: $0.60/1M text in + $20/1M audio out; flagship 2.1: $4/1M text in + $64/1M audio out)"
     },
-    "xai": {
-      "model": "grok-voice-tts-1.0",
-      "voice": "Rex",
-      "env_key": "XAI_API_KEY",
-      "pricing_note": "Estimated $15.00 per 1M characters"
+    "openai_audio": {
+      "model": "gpt-audio-1.5",
+      "voice": "cedar",
+      "speed": 1.0,
+      "env_key": "OPENAI_API_KEY",
+      "pricing_note": "Estimated from published OpenAI Chat Completions audio rates ($2.50/1M text in + $80/1M audio out)"
+    },
+    "gemini_tts": {
+      "model": "gemini-3.8-flash-tts",
+      "voice": "Charon",
+      "speed": 1.0,
+      "env_key": "GEMINI_API_KEY",
+      "pricing_note": "Estimated Paid Tier ~$0.0135/min through Dec 31, 2026 ($0.50/1M text in + $9/1M audio out); requires Paid Tier Google Cloud billing for clean commercial rights; embeds SynthID watermark"
     },
     "macos": {
       "voice": "Daniel",

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Cached, budget-enforced multi-provider narration synthesis engine.
 
-Supports:
-- openai     (gpt-4o-mini-tts with natural-language instructions, tts-1-hd, tts-1)
-- elevenlabs (eleven_multilingual_v2 / eleven_v3 via ELEVENLABS_API_KEY)
-- xai        (grok-voice-tts-1.0 via XAI_API_KEY)
-- macos      (local `say` for free timing tests or fallback)
-- human      (drop-in WAV recordings in video/human-voice/<scene_id>.wav)
+Supported providers (all interchangeable via video/narration.config.json):
+- openai          (/v1/audio/speech: gpt-4o-mini-tts, gpt-4o-mini-tts-2025-12-15, tts-1-hd, tts-1)
+- openai_realtime (WebSocket GA wss://api.openai.com/v1/realtime: gpt-realtime-2.1-mini, gpt-realtime-2.1)
+- openai_audio    (/v1/chat/completions audio output: gpt-audio-1.5, gpt-audio-mini)
+- gemini_tts      (Google Gemini dedicated TTS: gemini-3.8-flash-tts, gemini-3.8-flash-lite-tts)
+- macos           (local `say` for free timing tests or offline fallback)
+- human           (drop-in WAV recordings in video/human-voice/<scene_id>.wav)
 
 Every synthesis call is content-addressed by (provider, model, voice, speed,
 voice_direction, text) so repeat runs incur $0.00.
@@ -15,6 +16,8 @@ voice_direction, text) so repeat runs incur $0.00.
 from __future__ import annotations
 
 import argparse
+import asyncio
+import base64
 import hashlib
 import json
 import os
@@ -51,12 +54,13 @@ def load_ledger() -> dict:
 
 
 def normalize_wav_header(path: Path) -> None:
-    """Rewrite streaming WAVs (which often have 0xFFFFFFFF data length) into clean 48kHz PCM WAV."""
+    """Convert any WAV/PCM stream into standard 48 kHz mono 16-bit PCM WAV."""
     tmp = path.with_suffix(".norm.wav")
     subprocess.run(
         [
             "ffmpeg",
             "-y",
+            "-hide_banner",
             "-i",
             str(path),
             "-ar",
@@ -72,6 +76,18 @@ def normalize_wav_header(path: Path) -> None:
         stderr=subprocess.DEVNULL,
     )
     tmp.replace(path)
+
+
+def pcm16_to_wav(pcm_bytes: bytes, sample_rate: int, out_wav: Path) -> None:
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    raw_wav = out_wav.with_suffix(".raw24.wav")
+    with wave.open(str(raw_wav), "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+    normalize_wav_header(raw_wav)
+    raw_wav.replace(out_wav)
 
 
 def wav_duration_seconds(path: Path) -> float:
@@ -113,19 +129,68 @@ def cache_key(
     return hashlib.sha256(payload).hexdigest()[:24]
 
 
-def estimate_cost_usd(provider: str, model: str, text: str) -> float:
+def estimate_cost_usd(
+    provider: str,
+    model: str,
+    text: str,
+    duration_s: float | None = None,
+    usage: dict | None = None,
+) -> float:
     chars = len(text)
     if provider == "openai":
-        if model == "tts-1-hd":
+        if model.startswith("tts-1-hd"):
             return round((chars / 1_000_000) * 30.0, 6)
-        if model == "tts-1":
+        if model.startswith("tts-1"):
             return round((chars / 1_000_000) * 15.0, 6)
-        # gpt-4o-mini-tts: ~$0.015/min; ~900 chars/min => ~$0.0167 per 1000 chars
+        if duration_s is not None:
+            return round((duration_s / 60.0) * 0.015 + (chars / 4_000_000) * 0.60, 6)
         return round((chars / 1_000) * 0.017, 6)
-    if provider == "elevenlabs":
-        return round((chars / 1_000) * 0.10, 6)
-    if provider == "xai":
-        return round((chars / 1_000_000) * 15.0, 6)
+
+    if provider == "openai_realtime":
+        # Published 2026 rates: gpt-realtime-2.1-mini ($0.60/1M text in, $20/1M audio out);
+        # gpt-realtime-2.1 ($4/1M text in, $64/1M audio out)
+        is_mini = "mini" in model
+        text_in_rate = 0.60 if is_mini else 4.00
+        audio_out_rate = 20.00 if is_mini else 64.00
+        text_out_rate = 2.40 if is_mini else 16.00
+        if usage:
+            in_det = usage.get("input_token_details", {})
+            out_det = usage.get("output_token_details", {})
+            t_in = int(in_det.get("text_tokens", usage.get("input_tokens", 0)))
+            a_out = int(out_det.get("audio_tokens", 0))
+            t_out = int(out_det.get("text_tokens", 0))
+            return round(
+                (t_in / 1_000_000) * text_in_rate
+                + (a_out / 1_000_000) * audio_out_rate
+                + (t_out / 1_000_000) * text_out_rate,
+                6,
+            )
+        # Rough pre-call estimate (~25 audio tokens/sec, ~15 chars/sec)
+        est_s = duration_s if duration_s is not None else max(5.0, chars / 14.0)
+        return round(((est_s * 25.0) / 1_000_000) * audio_out_rate + 0.001, 6)
+
+    if provider == "openai_audio":
+        # Published Chat Completions audio rates: gpt-audio-mini ($0.60 in / $20 audio out),
+        # gpt-audio-1.5 ($2.50 in / $80 audio out)
+        is_mini = "mini" in model
+        text_in_rate = 0.60 if is_mini else 2.50
+        audio_out_rate = 20.00 if is_mini else 80.00
+        if usage:
+            t_in = int(usage.get("prompt_tokens", 0))
+            comp_det = usage.get("completion_tokens_details", {})
+            a_out = int(comp_det.get("audio_tokens", usage.get("completion_tokens", 0)))
+            return round(
+                (t_in / 1_000_000) * text_in_rate + (a_out / 1_000_000) * audio_out_rate,
+                6,
+            )
+        est_s = duration_s if duration_s is not None else max(5.0, chars / 14.0)
+        return round(((est_s * 25.0) / 1_000_000) * audio_out_rate + 0.001, 6)
+
+    if provider == "gemini_tts":
+        # Published 2026 paid tier (through Dec 31, 2026): $0.50/1M text in, $9.00/1M audio out (~$0.0135/min)
+        est_s = duration_s if duration_s is not None else max(5.0, chars / 14.0)
+        return round((est_s / 60.0) * 0.0135 + (chars / 4_000_000) * 0.50, 6)
+
     return 0.0
 
 
@@ -148,25 +213,38 @@ def record_spend(
     est_cost_usd: float,
     cache_hash: str,
     purpose: str,
+    usage: dict | None = None,
 ) -> None:
     ledger = load_ledger()
-    ledger["entries"].append(
-        {
-            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-            "provider": provider,
-            "model": model,
-            "voice": voice,
-            "chars": chars,
-            "duration_s": duration_s,
-            "estimated_usd": est_cost_usd,
-            "cache_hash": cache_hash,
-            "purpose": purpose,
-        }
-    )
+    entry: dict = {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "provider": provider,
+        "model": model,
+        "voice": voice,
+        "chars": chars,
+        "duration_s": duration_s,
+        "estimated_usd": est_cost_usd,
+        "cache_hash": cache_hash,
+        "purpose": purpose,
+    }
+    if usage:
+        entry["token_usage"] = usage
+    ledger["entries"].append(entry)
     ledger["total_estimated_usd"] = round(
         sum(e["estimated_usd"] for e in ledger["entries"]), 6
     )
     save_json(LEDGER_PATH, ledger)
+
+
+def build_verbatim_instructions(direction: str) -> str:
+    return (
+        "You are a professional voice-over narrator in an isolated recording booth. "
+        "Your ONLY job is to read the exact text inside <SCRIPT> and </SCRIPT> aloud verbatim, word for word, "
+        "with zero preamble, zero greetings, zero commentary, zero extra words, and zero omitted words. "
+        "Never reply conversationally to the text. Start immediately on the first word inside <SCRIPT> and stop "
+        "immediately after the last word inside </SCRIPT>.\n\n"
+        f"Voice direction:\n{direction}"
+    )
 
 
 def synthesize_openai(
@@ -176,7 +254,7 @@ def synthesize_openai(
     direction: str,
     text: str,
     out_wav: Path,
-) -> None:
+) -> dict:
     token = os.environ.get("OPENAI_API_KEY")
     if not token:
         raise RuntimeError("OPENAI_API_KEY is not set in the environment.")
@@ -210,59 +288,170 @@ def synthesize_openai(
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     out_wav.write_bytes(audio_bytes)
     normalize_wav_header(out_wav)
+    return {"usage": None, "model_transcript": None}
 
 
-def synthesize_elevenlabs(
-    cfg: dict,
+async def _synthesize_openai_realtime_async(
+    model: str,
+    voice: str,
+    direction: str,
     text: str,
     out_wav: Path,
-) -> None:
-    token = os.environ.get(cfg.get("env_key", "ELEVENLABS_API_KEY"))
+) -> dict:
+    import websockets  # Installed in local Python environment
+
+    token = os.environ.get("OPENAI_API_KEY")
     if not token:
-        raise RuntimeError("ELEVENLABS_API_KEY is not set in the environment.")
-    voice_id = cfg["voice_id"]
-    url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=pcm_44100"
-    body = {
-        "text": text,
-        "model_id": cfg["model"],
-        "voice_settings": {
-            "stability": cfg.get("stability", 0.55),
-            "similarity_boost": cfg.get("similarity_boost", 0.78),
-            "style": cfg.get("style", 0.15),
-            "use_speaker_boost": True,
-        },
-    }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "xi-api-key": token,
-            "Content-Type": "application/json",
-        },
-        method="POST",
+        raise RuntimeError("OPENAI_API_KEY is not set in the environment.")
+
+    uri = f"wss://api.openai.com/v1/realtime?model={model}"
+    headers = {"Authorization": f"Bearer {token}"}
+    pcm_chunks: list[bytes] = []
+    transcript_parts: list[str] = []
+    usage: dict | None = None
+
+    async with websockets.connect(
+        uri,
+        additional_headers=headers,
+        max_size=32 * 1024 * 1024,
+        open_timeout=30,
+        close_timeout=10,
+    ) as ws:
+        # 1. Wait for initial session.created
+        raw_init = await asyncio.wait_for(ws.recv(), timeout=20)
+        init_evt = json.loads(raw_init)
+        if init_evt.get("type") == "error":
+            raise RuntimeError(f"Realtime session error: {init_evt}")
+
+        # 2. Configure GA Realtime session with strict verbatim instructions + PCM16 24 kHz output
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "session.update",
+                    "session": {
+                        "type": "realtime",
+                        "model": model,
+                        "output_modalities": ["audio"],
+                        "instructions": build_verbatim_instructions(direction),
+                        "audio": {
+                            "output": {
+                                "format": {"type": "audio/pcm", "rate": 24000},
+                                "voice": voice,
+                            }
+                        },
+                    },
+                }
+            )
+        )
+
+        # Wait for session.updated (or surface schema error immediately)
+        while True:
+            evt = json.loads(await asyncio.wait_for(ws.recv(), timeout=20))
+            etype = evt.get("type")
+            if etype == "error":
+                raise RuntimeError(f"Realtime session.update error: {evt}")
+            if etype == "session.updated":
+                break
+
+        # 3. Send exact script wrapped in <SCRIPT> tags and trigger audio-only response
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "conversation.item.create",
+                    "item": {
+                        "type": "message",
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "input_text",
+                                "text": f"Read the following script aloud verbatim:\n<SCRIPT>\n{text}\n</SCRIPT>",
+                            }
+                        ],
+                    },
+                }
+            )
+        )
+        await ws.send(
+            json.dumps(
+                {
+                    "type": "response.create",
+                    "response": {
+                        "output_modalities": ["audio"],
+                    },
+                }
+            )
+        )
+
+        # 4. Collect audio deltas until response.done
+        while True:
+            evt = json.loads(await asyncio.wait_for(ws.recv(), timeout=90))
+            etype = evt.get("type")
+            if etype == "error":
+                raise RuntimeError(f"Realtime response error: {evt}")
+            if etype in ("response.output_audio.delta", "response.audio.delta"):
+                b64 = evt.get("delta")
+                if b64:
+                    pcm_chunks.append(base64.b64decode(b64))
+            elif etype in (
+                "response.output_audio_transcript.delta",
+                "response.audio_transcript.delta",
+            ):
+                delta = evt.get("delta")
+                if delta:
+                    transcript_parts.append(delta)
+            elif etype == "response.done":
+                resp_obj = evt.get("response", {})
+                status = resp_obj.get("status")
+                if status and status != "completed":
+                    raise RuntimeError(f"Realtime response status={status}: {resp_obj.get('status_details')}")
+                usage = resp_obj.get("usage")
+                break
+
+    pcm_data = b"".join(pcm_chunks)
+    if len(pcm_data) < 2000:
+        raise RuntimeError(f"Realtime returned unexpectedly short audio ({len(pcm_data)} bytes)")
+
+    pcm16_to_wav(pcm_data, 24000, out_wav)
+    return {"usage": usage, "model_transcript": "".join(transcript_parts).strip() or None}
+
+
+def synthesize_openai_realtime(
+    model: str,
+    voice: str,
+    direction: str,
+    text: str,
+    out_wav: Path,
+) -> dict:
+    return asyncio.run(
+        _synthesize_openai_realtime_async(model, voice, direction, text, out_wav)
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        pcm = resp.read()
-    out_wav.parent.mkdir(parents=True, exist_ok=True)
-    with wave.open(str(out_wav), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(44100)
-        wf.writeframes(pcm)
 
 
-def synthesize_xai(cfg: dict, text: str, out_wav: Path) -> None:
-    token = os.environ.get(cfg.get("env_key", "XAI_API_KEY"))
+def synthesize_openai_audio(
+    model: str,
+    voice: str,
+    direction: str,
+    text: str,
+    out_wav: Path,
+) -> dict:
+    token = os.environ.get("OPENAI_API_KEY")
     if not token:
-        raise RuntimeError("XAI_API_KEY is not set in the environment.")
+        raise RuntimeError("OPENAI_API_KEY is not set in the environment.")
+
     body = {
-        "model": cfg["model"],
-        "voice": cfg["voice"],
-        "input": text,
-        "response_format": "wav",
+        "model": model,
+        "modalities": ["text", "audio"],
+        "audio": {"voice": voice, "format": "wav"},
+        "messages": [
+            {"role": "system", "content": build_verbatim_instructions(direction)},
+            {
+                "role": "user",
+                "content": f"Read the following script aloud verbatim:\n<SCRIPT>\n{text}\n</SCRIPT>",
+            },
+        ],
     }
     req = urllib.request.Request(
-        "https://api.x.ai/v1/audio/speech",
+        "https://api.openai.com/v1/chat/completions",
         data=json.dumps(body).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {token}",
@@ -270,12 +459,85 @@ def synthesize_xai(cfg: dict, text: str, out_wav: Path) -> None:
         },
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=90) as resp:
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"OpenAI Audio HTTP {exc.code}: {err_body}") from exc
+
+    msg = data["choices"][0]["message"]
+    audio_obj = msg.get("audio") or {}
+    b64 = audio_obj.get("data")
+    if not b64:
+        raise RuntimeError(f"OpenAI Audio response missing audio.data: {msg}")
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    out_wav.write_bytes(base64.b64decode(b64))
+    normalize_wav_header(out_wav)
+    return {
+        "usage": data.get("usage"),
+        "model_transcript": audio_obj.get("transcript") or msg.get("content"),
+    }
+
+
+def synthesize_gemini_tts(
+    model: str,
+    voice: str,
+    direction: str,
+    text: str,
+    out_wav: Path,
+) -> dict:
+    token = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not token:
+        raise RuntimeError("GEMINI_API_KEY is not set (or empty) in the environment.")
+
+    prompt = (
+        f"Style direction: {direction}\n\n"
+        f"Read the following narration script aloud verbatim without adding or omitting any words:\n{text}"
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={token}"
+    body = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": voice,
+                    }
+                }
+            },
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Gemini TTS HTTP {exc.code}: {err_body}") from exc
+
+    parts = data["candidates"][0]["content"]["parts"]
+    inline = next((p["inlineData"] for p in parts if "inlineData" in p), None)
+    if not inline:
+        raise RuntimeError("Gemini TTS response contained no inlineData audio")
+    raw_bytes = base64.b64decode(inline["data"])
+    mime = inline.get("mimeType", "")
+    if "L16" in mime or "pcm" in mime.lower():
+        pcm16_to_wav(raw_bytes, 24000, out_wav)
+    else:
         out_wav.parent.mkdir(parents=True, exist_ok=True)
-        out_wav.write_bytes(resp.read())
+        out_wav.write_bytes(raw_bytes)
+        normalize_wav_header(out_wav)
+    return {"usage": data.get("usageMetadata"), "model_transcript": None}
 
 
-def synthesize_macos(cfg: dict, text: str, out_wav: Path) -> None:
+def synthesize_macos(cfg: dict, text: str, out_wav: Path) -> dict:
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     aiff = out_wav.with_suffix(".aiff")
     subprocess.run(
@@ -295,6 +557,7 @@ def synthesize_macos(cfg: dict, text: str, out_wav: Path) -> None:
         [
             "ffmpeg",
             "-y",
+            "-hide_banner",
             "-i",
             str(aiff),
             "-ar",
@@ -310,6 +573,7 @@ def synthesize_macos(cfg: dict, text: str, out_wav: Path) -> None:
         stderr=subprocess.DEVNULL,
     )
     aiff.unlink(missing_ok=True)
+    return {"usage": None, "model_transcript": None}
 
 
 def synthesize_cached(
@@ -322,31 +586,38 @@ def synthesize_cached(
     provider_cfg: dict,
     cap_usd: float,
     purpose: str,
-) -> tuple[Path, str, bool, float]:
+) -> tuple[Path, str, bool, float, dict]:
     h = cache_key(provider, model, voice, speed, direction, text)
-    cached_wav = CACHE_DIR / f"{provider}-{model}-{voice}-{h}.wav"
+    safe_model = model.replace("/", "_")
+    cached_wav = CACHE_DIR / f"{provider}-{safe_model}-{voice}-{h}.wav"
+    meta_path = CACHE_DIR / f"{provider}-{safe_model}-{voice}-{h}.meta.json"
     if cached_wav.exists() and cached_wav.stat().st_size > 1000:
-        return cached_wav, h, True, wav_duration_seconds(cached_wav)
+        meta = load_json(meta_path) if meta_path.exists() else {}
+        return cached_wav, h, True, wav_duration_seconds(cached_wav), meta
 
     est = estimate_cost_usd(provider, model, text)
     check_budget(cap_usd, est)
 
     if provider == "openai":
-        synthesize_openai(model, voice, speed, direction, text, cached_wav)
-    elif provider == "elevenlabs":
-        synthesize_elevenlabs(provider_cfg, text, cached_wav)
-    elif provider == "xai":
-        synthesize_xai(provider_cfg, text, cached_wav)
+        meta = synthesize_openai(model, voice, speed, direction, text, cached_wav)
+    elif provider == "openai_realtime":
+        meta = synthesize_openai_realtime(model, voice, direction, text, cached_wav)
+    elif provider == "openai_audio":
+        meta = synthesize_openai_audio(model, voice, direction, text, cached_wav)
+    elif provider == "gemini_tts":
+        meta = synthesize_gemini_tts(model, voice, direction, text, cached_wav)
     elif provider == "macos":
-        synthesize_macos(provider_cfg, text, cached_wav)
+        meta = synthesize_macos(provider_cfg, text, cached_wav)
     else:
         raise ValueError(f"Unsupported provider: {provider}")
 
     dur = wav_duration_seconds(cached_wav)
-    # Refine OpenAI gpt-4o-mini-tts cost estimate with actual audio duration
-    actual_est = est
-    if provider == "openai" and model.startswith("gpt-4o"):
-        actual_est = round((dur / 60.0) * 0.015 + (len(text) / 4_000_000) * 0.60, 6)
+    actual_est = estimate_cost_usd(
+        provider, model, text, duration_s=dur, usage=meta.get("usage")
+    )
+    meta["duration_s"] = dur
+    meta["estimated_usd"] = actual_est
+    save_json(meta_path, meta)
 
     record_spend(
         provider=provider,
@@ -357,8 +628,9 @@ def synthesize_cached(
         est_cost_usd=actual_est,
         cache_hash=h,
         purpose=purpose,
+        usage=meta.get("usage"),
     )
-    return cached_wav, h, False, dur
+    return cached_wav, h, False, dur, meta
 
 
 def run_auditions(cfg: dict, scenes: dict) -> None:
@@ -372,7 +644,7 @@ def run_auditions(cfg: dict, scenes: dict) -> None:
     for cand in openai_cfg["audition_candidates"]:
         print(f"[audition] {cand['label']} ...")
         try:
-            wav_path, h, hit, dur = synthesize_cached(
+            wav_path, h, hit, dur, _ = synthesize_cached(
                 provider="openai",
                 model=cand["model"],
                 voice=cand["voice"],
@@ -403,14 +675,7 @@ def run_auditions(cfg: dict, scenes: dict) -> None:
             print(f"  -> {dur:.2f}s (cache_hit={hit}) saved to {dest.name}")
         except Exception as exc:
             print(f"  -> FAILED: {exc}")
-            results.append(
-                {
-                    "id": cand["id"],
-                    "label": cand["label"],
-                    "status": "failed",
-                    "error": str(exc),
-                }
-            )
+            results.append({"id": cand["id"], "label": cand["label"], "status": "failed", "error": str(exc)})
 
     save_json(
         AUDITIONS_DIR / "auditions-manifest.json",
@@ -455,12 +720,18 @@ def run_render(cfg: dict, scenes: dict, voice_override: str | None = None) -> No
             model = p_cfg.get("model", provider)
             voice = voice_override or p_cfg.get("voice", p_cfg.get("voice_id", "default"))
             speed = float(p_cfg.get("speed", 1.0))
-            wav_path, h, hit, dur = synthesize_cached(
+            use_dir = (
+                direction
+                if provider in ("openai_realtime", "openai_audio", "gemini_tts")
+                or (provider == "openai" and model.startswith("gpt-4o"))
+                else ""
+            )
+            wav_path, h, hit, dur, _ = synthesize_cached(
                 provider=provider,
                 model=model,
                 voice=voice,
                 speed=speed,
-                direction=direction if (provider == "openai" and model.startswith("gpt-4o")) else "",
+                direction=use_dir,
                 text=tts_text,
                 provider_cfg=p_cfg,
                 cap_usd=cap,

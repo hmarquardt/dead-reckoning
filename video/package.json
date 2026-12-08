@@ -7,6 +7,7 @@
     "evidence:lock": "python3 scripts/evidence_lock.py --sync",
     "evidence:check": "python3 scripts/evidence_lock.py --check",
     "audition": "python3 scripts/tts_engine.py --audition",
+    "bakeoff:v2": "python3 scripts/bakeoff_v2.py",
     "tts": "python3 scripts/tts_engine.py --render",
     "capture": "python3 scripts/capture_site.py",
     "music": "python3 scripts/generate_underscore.py",

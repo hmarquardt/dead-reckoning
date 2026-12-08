@@ -42,23 +42,38 @@ cd /Users/hmarquardt/dead-reckoning-video/video
 npm run build:video
 ```
 
+## Blind Narration Bake-Off v2
+
+To run or extend the randomized blind narration bake-off (without altering the protected Cedar v2 production video or `narration.config.json` default):
+
+```sh
+cd /Users/hmarquardt/dead-reckoning-video/video
+npm run bakeoff:v2
+```
+
+This generates loudness-matched (`-14.0 LUFS`) blind audition WAVs (`candidate-A.wav`…), clean and underscore-mixed blind reels, Whisper STT alignment metrics, and a separate answer key under `video/out/auditions-v2/`. If `GEMINI_API_KEY` (Paid Tier) is exported in the shell, Google `gemini-3.8-flash-tts` (`Charon` and `Orus`) is included automatically. See `video/NARRATION_BAKEOFF_V2.md` for full technical findings.
+
 ## Switching Narrator or Dropping In Human Recordings
 
+- **Protected Baseline Archive:** The verified Cedar v2 cut (`166.05 s`) is archived intact in `video/out/archive/cedar-v2-2026-12-08/` before any narrator switch.
 - **Human voice drop-in:** place `scene-01.wav` … `scene-07.wav` in `video/human-voice/`, set `"active_provider": "human"` in `video/narration.config.json`, and run `npm run tts && npm run music && npm run master && npm run render && npm run qa`.
-- **Provider switch:** edit `active_provider` in `video/narration.config.json` (`openai`, `elevenlabs`, `xai`, `macos`, `human`).
+- **Provider switch:** after choosing a narrator from the blind bake-off, update `active_provider` (and `model`/`voice` if needed) in `video/narration.config.json` (`openai`, `openai_audio`, `openai_realtime`, `gemini_tts`, `macos`, `human`), then run `npm run tts && npm run music && npm run master && npm run render && npm run qa`.
 
 ## Key Deliverables
 
 | Artifact | Path | Tracked in Git? |
 | --- | --- | --- |
 | Final Cedar demo video (`1920×1080`, `30 fps`, H.264/AAC) | `video/out/dead-reckoning-demo.mp4` | Gitignored |
+| Protected Cedar v2 baseline archive | `video/out/archive/cedar-v2-2026-12-08/` | Gitignored |
 | Archived Onyx v1 cut (for owner comparison) | `video/out/archive/dead-reckoning-demo-onyx-v1.mp4` | Gitignored |
 | Clean mastered Cedar narration (`-14 LUFS`) | `video/out/narration.wav` | Gitignored |
 | Evidence-synced YouTube thumbnail (`1280×720` PNG) | `video/out/youtube-thumbnail.png` | Gitignored |
-| 5 voice auditions | `video/out/auditions/*.wav` | Gitignored |
+| Blind Bake-Off v2 WAVs, reels & answer key | `video/out/auditions-v2/` | Gitignored |
+| Phase 3 initial auditions | `video/out/auditions/*.wav` | Gitignored |
 | Evidence-lock manifest | `video/evidence-lock-manifest.json` | Tracked |
 | Synchronized captions | `video/captions.srt` | Tracked |
 | Screenplay & storyboard | `video/SCRIPT.md`, `video/STORYBOARD.md` | Tracked |
 | Scene & capture manifests | `video/scene-manifest.json`, `video/capture-manifest.json` | Tracked |
 | YouTube description (with AI narration disclosure) | `video/YOUTUBE_DESCRIPTION.md` | Tracked |
+| Bake-Off v2 technical report | `video/NARRATION_BAKEOFF_V2.md` | Tracked |
 | Audio production & rights reports | `video/AUDIO_PRODUCTION.md`, `video/RIGHTS_AND_GOVERNANCE.md` | Tracked |
