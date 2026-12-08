@@ -12,8 +12,9 @@ price; they rarely show whether a pool still holds liquidity a day later, whethe
 whether it ever came back. Dead Reckoning observes a bounded cohort of newly discovered pools every fifteen
 minutes and publishes survival and lifecycle statistics that state their own uncertainty. In parallel it
 runs a forecasting competition: statistical baselines and large language models predict the same events
-from the same frozen evidence, and every prediction is committed to Solana Devnet before its outcome window
-opens.
+from the same frozen evidence, with forecast batches scheduled for Solana Devnet commitment before their outcome window
+opens (historical failed or expired attestations remain documented, and only eligible verified commitments establish
+prospective blockchain accountability).
 
 The point is not confident-sounding predictions. It is to make the measurement auditable — including the
 possibility that it shows nothing useful at all.
@@ -26,7 +27,7 @@ possibility that it shows nothing useful at all.
 | Organisers | CoinGecko API and Superteam (listing hosted on Superteam Earn) |
 | Build window | 1–15 December 2026 |
 | Results | 22 December 2026, as scheduled by the sponsor |
-| Prize pool | $100,000+ across four tracks and 20 winners (five per track) |
+| Prize pool | $125,000+ across five tracks and 25 winners (five per track) |
 | This track | Long Tail: Analytics, Data & Media with CoinGecko Data |
 | Track prizes | 1st $8,988 · 2nd $7,988 · 3rd $7,238 · 4th $1,548 · 5th $1,548 (USDC + one-year API plan; USDC to 1st–3rd only) |
 | API access | Complimentary Analyst plan until 31 December 2026; key may not be shared, sold or published; no resale of CoinGecko data |
@@ -48,8 +49,10 @@ specify:
    statistics, or an AI agent, can predict the next step, and commits each forecast to Devnet before the
    window opens.
 
-The 7/30-day question is answered at the horizon the evidence supports: 1 h, 6 h and 24 h outcomes are
-resolvable today; 72 h outcomes are not yet, and the publication says so instead of projecting.
+The 7/30-day question is answered only at horizons the evidence actually supports: as of 8 December 2026,
+1 h, 6 h, 24 h and 72 h horizons are all active and resolving as cohorts mature (~165+ hours archived in
+the CoinGecko lane and verified 1 h/6 h/24 h/72 h rounds in the independent Solana lane), while 30-day
+horizons lie outside the 15-day build window and are never projected.
 
 ## Research questions
 
