@@ -11,19 +11,38 @@ Dead Reckoning is an open-source **Solana Market Ecology Observatory** and **Pro
 
 ---
 
-## Hackathon Submission Overview
+## Quick Start for Judges
 
 | Submission Item | Link / Status |
 | --- | --- |
-| **Track** | [Long Tail: Analytics, Data & Media with CoinGecko Data](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data) |
-| **Live Production App** | [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com) (7 public routes + dated *Daily Reckoning* editions) |
+| **Live Production App** | [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com) (no login or wallet required; 7 public routes + dated *Daily Reckoning* editions) |
+| **Track & Event** | [Long Tail: Analytics, Data & Media with CoinGecko Data](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data) · [Long Tail Hackathon](https://superteam.fun/earn/hackathon/long-tail) (`$125,000+` prize pool · 5 tracks · 25 winners) |
 | **Public Repository** | [`https://github.com/hmarquardt/dead-reckoning`](https://github.com/hmarquardt/dead-reckoning) |
-| **Demo Video (≤ 3 min)** | *Public YouTube/Loom link to be inserted upon owner upload prior to December 15, 2026* |
-| **Built From 1 Dec 2026** | Entire codebase, three Cloudflare Workers, Python observatory, live pipeline, and research editions built from scratch starting December 1, 2026 |
-| **Non-Commercial Scope** | No trading execution, no wallet connections, no financial advice, and no fabricated charts |
-| **Quick Judge Navigation** | [How CoinGecko API Is Used](#how-coingecko-api-is-used) · [How Solana Is Used](#how-solana-is-used) · [Production Screenshots](#production-screenshots-captured-2026-12-08) · [Local Setup & Verification](#local-setup--verification) |
+| **Submission Package** | [`HACKATHON_SUBMISSION.md`](HACKATHON_SUBMISSION.md) (eligibility checklist, dated findings, refresh & manual-action checklist) |
+| **Demo Video (≤ 3 min)** | **[DEMO VIDEO LINK — PENDING FINAL UPLOAD]** *(Final narrated demo will be uploaded to YouTube/Loom after the December 13 evidence refresh and prior to the December 15, 2026 23:59:59 UTC deadline)* |
+| **Environment Reference** | [`.env.example`](.env.example) *(all credential values intentionally empty/nonfunctional; **zero API keys required** to run tests or the local synthetic demo)* |
+| **Build-Window Provenance** | **Built from scratch during December 1–15, 2026** (commit history begins `2026-12-01` — entire Python observatory, three Cloudflare Workers, PumpSwap RPC decoder, Devnet attestation protocol, public Observatory UI, and dated research dispatches) |
+| **Jump Directly To** | [How CoinGecko API Is Used](#how-coingecko-api-is-used) · [How Solana Is Used](#how-solana-is-used) · [Production Screenshots](#production-screenshots-captured-2026-12-08) · [Local Setup & Verification](#local-setup--verification) |
 
-**Production & scientific status (December 8, 2026):** the Public Observatory is **live** at [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com), serving CoinGecko-attributed aggregate population dispatches, validated independent PumpSwap on-chain evidence, multi-horizon (`1h`, `6h`, `24h`, `72h`) Devnet-attested Proof of Signal rounds, and dated *Daily Reckoning* editions under the recorded CoinGecko support ticket `#26850` owner-approved interpretation. **Predictive-skill claims remain strictly withheld** — no evaluated model has demonstrated positive predictive skill over climatology. The historical [Phase 4 independent audit](PHASE_4_AUDIT.md), [readiness decisions](DEPLOYMENT_READINESS.md), and [December 7 stabilization report](DECEMBER_7_STABILIZATION_REPORT.md) remain preserved for record.
+### 60-Second Guided Tour of the Live App
+
+1. **Observatory ([`/`](https://deadreckoning.elasticbanana.com/)):** Inspect live independent Solana Mainnet PumpSwap telemetry (`20` tracked pools) and the dated CoinGecko Population Research summary (bounded aggregates only, with CoinGecko API & GeckoTerminal attribution).
+2. **Lifecycle Atlas ([`/atlas`](https://deadreckoning.elasticbanana.com/atlas)):** Switch to **Synthetic Demo** in the top-right header (persistent amber banner) to explore interactive Kaplan–Meier survival curves, age-conditioned survival, and `lifecycle/v1.1` transition matrices computed by the real Python engine on seeded fixtures *(synthetic demo data is explicitly labeled and never presented as live research)*.
+3. **Proof of Signal ([`/proof-of-signal`](https://deadreckoning.elasticbanana.com/proof-of-signal)):** Review prospective multi-horizon (`1h`, `6h`, `24h`, `72h`) forecasts from 5 pinned AI models and statistical baselines on identical frozen Solana evidence — with explicit censoring/abstention accounting and rankings strictly withheld until positive skill is demonstrated.
+4. **Receipt Book ([`/receipts`](https://deadreckoning.elasticbanana.com/receipts)):** Click any live Solana Devnet transaction link to inspect finalized `DR1|...` SPL Memo v2 Merkle commitments on Solana Explorer, or switch to **Synthetic Demo** to run the zero-server-trust browser Web Crypto SHA-256 & tamper-detection verifier.
+5. **The Daily Reckoning ([`/daily-reckoning`](https://deadreckoning.elasticbanana.com/daily-reckoning)):** Read dated research dispatches (e.g., [`/daily-reckoning/2026-12-08`](https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-08)) pairing bounded CoinGecko-lane aggregates with separately reported independent Solana findings, plus RSS ([`/rss.xml`](https://deadreckoning.elasticbanana.com/rss.xml)).
+
+### 2-Minute Credential-Free Local Setup (Fresh Clone, Zero API Keys)
+
+```sh
+git clone https://github.com/hmarquardt/dead-reckoning.git
+cd dead-reckoning
+uv sync --locked && uv run --locked pytest -q
+(cd web && npm ci && npm run test && npm run dev:offline)
+# Open http://127.0.0.1:8787 and click "Synthetic Demo" (100% offline, zero Cloudflare/API credentials)
+```
+
+**Production & scientific status (as of December 8, 2026):** the Public Observatory is **live** at [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com), serving CoinGecko-attributed aggregate population dispatches (`165.75 h` archived span; `1h`/`6h`/`24h`/`72h` horizons active), validated independent PumpSwap on-chain evidence (`31,326` prospective forecasts across `250` rounds; `244` verified Devnet commitments), and dated *Daily Reckoning* editions under the recorded CoinGecko support ticket `#26850` owner-approved interpretation (`explicit_written_approval_claimed: false`). **Predictive-skill claims remain strictly withheld** — no evaluated model has demonstrated positive predictive skill over climatology. Historical records ([Phase 4 audit](PHASE_4_AUDIT.md), [readiness decisions](DEPLOYMENT_READINESS.md), [December 7 stabilization report](DECEMBER_7_STABILIZATION_REPORT.md)) are preserved unchanged.
 
 ---
 
@@ -51,10 +70,10 @@ CoinGecko API (Analyst plan hackathon entitlement + GeckoTerminal on-chain DEX s
   - Uses seeded stratified sampling to select a bounded monitored cohort (~60–63 pools at a time) from the much larger 24-hour discovery frame (~2,000+ pools), **explicitly retaining zero-liquidity and null-reserve observations** rather than filtering out failed pools.
   - Classifies each monitored pool into gap-safe lifecycle states (`stable`, `expanding`, `contracting`, `distressed`, `dormant`, `unclassified`) and measures DEX concentration and paired end-to-end liquidity ratios without survivorship bias.
 - **Attribution & Strict Licensing Boundaries:**
-  - Every public surface displaying CoinGecko-derived aggregates carries explicit attribution: *Data by Coingecko API · Powered by Coingecko · On-chain data provided by GeckoTerminal*.
+  - Every public surface displaying CoinGecko-derived aggregates carries visible, linked attribution per the [CoinGecko Attribution Guide](https://brand.coingecko.com/resources/attribution-guide): *Data provided by [CoinGecko API](https://www.coingecko.com/en/api) · [On-chain data provided by GeckoTerminal](https://www.geckoterminal.com)*.
   - Enforces a **6-hour raw / 24-hour normalized** operational working-store TTL in private D1 (`dead-reckoning-ingest`) plus a write-once SHA-256-verified private longitudinal archive in R2 under the recorded support ticket `#26850` owner-approved interpretation (`explicit_written_approval_claimed: false`; see [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md)).
   - **Zero raw data redistribution:** no raw CoinGecko payloads, bulk exports, or base58 pool/mint identifiers cross the publication boundary.
-  - **Physical AI & on-chain isolation:** `forecast-worker/` and `web/` hold **zero CoinGecko credentials or bindings**; licensed CoinGecko observations are never sent to external AI models and never committed to Solana.
+  - **Physical AI & on-chain isolation:** `forecast-worker/` and `web/` hold **zero CoinGecko credentials or bindings**; licensed CoinGecko observations are never sent to external AI models and never committed to Solana. Entitlement expiry automatically suspends licensed collection and deletion workflows remain active (`observatory/deletion.py`, `worker/src/archive.ts`).
 
 ---
 
@@ -80,27 +99,27 @@ Solana is integral to both **independent on-chain market observation (Mainnet)**
 
 ## Production Screenshots (Captured 2026-12-08)
 
-All screenshots below are authentic, unedited captures from the live production Observatory (`https://deadreckoning.elasticbanana.com`) and Solana Explorer Devnet taken on **December 8, 2026**. Screenshots 1–3 depict `independently_sourced_evidence` and public Solana Devnet data exclusively; Screenshot 4 depicts the dated, attributed `2026-12-08` *Daily Reckoning* research dispatch (bounded aggregates only, zero raw observations or entity IDs, published under the recorded ticket `#26850` research-report exception).
+All four representative screenshots below are authentic, unedited captures from the live production Observatory (`https://deadreckoning.elasticbanana.com`) taken on **December 8, 2026**, with visible attribution and zero exposure of credentials or raw licensed records. (An additional Solana Explorer Devnet transaction capture is archived at [`docs/screenshots/submission-03-solana-explorer-memo-2026-12-08.png`](docs/screenshots/submission-03-solana-explorer-memo-2026-12-08.png).)
 
-### 1. Proof of Signal Forecasting Benchmark (`/proof-of-signal`, `2026-12-08`)
-*Independent Solana Mainnet PumpSwap evidence (`30,006` prospective forecasts across `241` rounds, explicit censoring & abstention accounting, and withheld rankings pending demonstrated skill).*
+### 1. Live Observatory (`/`, `2026-12-08`)
+*Live Authorized Observatory header showing independent Solana Mainnet PumpSwap telemetry (`20` tracked pools, `12,593` finalized snapshots), Live/Synthetic mode toggle, and the attributed CoinGecko Population Research header.*
+
+![Dead Reckoning Live Observatory — 2026-12-08](docs/screenshots/submission-01-live-observatory-2026-12-08.png)
+
+### 2. Substantive CoinGecko-Driven Research — *The Daily Reckoning* (`/daily-reckoning/2026-12-08`, `2026-12-08`)
+*Dated, attributed research dispatch pairing bounded CoinGecko-lane aggregates (Data provided by [CoinGecko API](https://www.coingecko.com/en/api) · [On-chain data provided by GeckoTerminal](https://www.geckoterminal.com); published under the recorded ticket `#26850` research-report exception) with separately reported independent Solana PumpSwap findings.*
+
+![The Daily Reckoning — Edition 2026-12-08](docs/screenshots/submission-04-daily-reckoning-2026-12-08.png)
+
+### 3. Proof of Signal AI Forecasting Competition (`/proof-of-signal`, `2026-12-08`)
+*Independent Solana Mainnet PumpSwap evidence (`30,006` prospective forecasts at capture time across `241` rounds, explicit censoring & abstention accounting, and withheld rankings pending demonstrated skill).*
 
 ![Proof of Signal Live Observatory — 2026-12-08](docs/screenshots/submission-01-proof-of-signal-2026-12-08.png)
 
-### 2. Cryptographic Receipt Book (`/receipts`, `2026-12-08`)
-*Recent verified Solana Devnet Merkle batch commitments across `1h`, `6h`, and `24h` conventional (`60` leaves) and AI (`320` leaves) rounds with direct Explorer links.*
+### 4. Receipt Book — Cryptographic Accountability (`/receipts`, `2026-12-08`)
+*Recent verified Solana Devnet SPL Memo v2 Merkle batch commitments across `1h`, `6h`, and `24h` conventional (`60` leaves) and AI (`320` leaves) rounds with direct Solana Explorer links.*
 
 ![Receipt Book — Live Solana Devnet Commitments — 2026-12-08](docs/screenshots/submission-02-receipt-book-devnet-2026-12-08.png)
-
-### 3. Live Solana Devnet SPL Memo v2 Verification (`Solana Explorer`, `2026-12-08`)
-*Finalized Devnet transaction for round `ai-1796733000-24h` (`320` forecasts, Slot `530,823,416`, finalized `560 s` before deadline) showing the `DR1|...` Memo Program payload and logs.*
-
-![Solana Explorer Devnet Verified SPL Memo v2 Transaction — 2026-12-08](docs/screenshots/submission-03-solana-explorer-memo-2026-12-08.png)
-
-### 4. *The Daily Reckoning* — Dated Research Dispatch (`/daily-reckoning/2026-12-08`, `2026-12-08`)
-*Autonomous dated edition pairing bounded CoinGecko-lane aggregates (Data by Coingecko API · On-chain data provided by GeckoTerminal) with separately reported independent Solana PumpSwap findings.*
-
-![The Daily Reckoning — Edition 2026-12-08](docs/screenshots/submission-04-daily-reckoning-2026-12-08.png)
 
 ---
 
@@ -155,7 +174,7 @@ flowchart LR
 
 ## Local Setup & Verification
 
-> **For Hackathon Judges — Zero API Keys Required:** All **223 automated tests**, linters, security scans, and the local Public Observatory preview (`http://127.0.0.1:8787`) run **100% offline** with synthetic fixtures and cross-language parity vectors. You do not need a CoinGecko key, Solana RPC key, OpenRouter key, or Cloudflare account to verify or run the project locally.
+> **For Hackathon Judges — Zero API Keys Required:** All **225 automated tests**, linters, security scans, and the local Public Observatory preview (`http://127.0.0.1:8787`) run **100% offline** with synthetic fixtures and cross-language parity vectors. You do not need a CoinGecko key, Solana RPC key, OpenRouter key, or Cloudflare account to verify or run the project locally.
 
 ### Prerequisites
 
@@ -172,7 +191,7 @@ cd dead-reckoning
 cp .env.example .env
 ```
 
-### Step 2 — Run All 223 Automated Tests, Typechecks & Security Scans
+### Step 2 — Run All 225 Automated Tests, Typechecks & Security Scans
 
 ```sh
 # 1. Python environment, lint, format & 79 pytest tests
@@ -181,7 +200,7 @@ uvx ruff check .
 uvx ruff format --check .
 uv run --locked pytest -v
 
-# 2. Cloudflare Worker suites (38 ingest + 71 forecast + 35 public web = 144 tests)
+# 2. Cloudflare Worker suites (38 ingest + 71 forecast + 37 public web = 146 tests)
 (cd worker && npm ci && npm run typecheck && npm test)
 (cd forecast-worker && npm ci && npm run typecheck && npm test)
 (cd web && npm ci && npm run typecheck && npm test)
@@ -190,20 +209,22 @@ uv run --locked pytest -v
 python3 ops/scan.py --history
 ```
 
-### Step 3 — Run the Public Observatory Locally
+### Step 3 — Run the Public Observatory Locally (Credential-Free Synthetic Demo)
 
 ```sh
-# Optional: regenerate validated offline-safe live & synthetic demo bundles
+# Regenerate validated offline-safe live & synthetic demo bundles locally (zero API keys)
 uv run --locked python -m observatory.publish --out web/public/bundles
 
-# Start local Cloudflare Worker preview at http://127.0.0.1:8787
-(cd web && npm run dev)
+# Start 100% offline local Cloudflare Worker preview at http://127.0.0.1:8787
+# (sets empty PUBLICATION_ORIGIN so zero production Cloudflare/network calls are needed;
+#  use `npm run dev` instead to proxy live public bundles from the read-only publication origin)
+(cd web && npm run dev:offline)
 ```
 
 Open `http://127.0.0.1:8787` in your browser to:
-1. Inspect the **Live Authorized** structure and all 7 Observatory views (`/`, `/atlas`, `/proof-of-signal`, `/receipts`, `/daily-reckoning`, `/methodology`, `/about`).
-2. Click **Synthetic Demo** in the top-right header to explore interactive Kaplan–Meier survival curves, Murphy calibration reliability diagrams, and Brier cluster-CI charts computed by the Python engine on seeded fixtures.
-3. Open **Receipt Book** in Synthetic Demo mode to run the client-side Web Crypto SHA-256 & Merkle tamper-detection verifier directly in the browser.
+1. Confirm the explicit **Live vs. Synthetic** mode boundary (offline mode fails closed on stale live artifacts and invites you to switch to **Synthetic Demo** — synthetic data is always flagged with a persistent amber banner and never represented as live research).
+2. Click **Synthetic Demo** in the top-right header to explore interactive Kaplan–Meier survival curves (`/atlas`), Murphy calibration reliability diagrams (`/proof-of-signal`), Brier cluster-CI charts, and synthetic *Daily Reckoning* editions computed by the real Python engine on seeded fixtures.
+3. Open **Receipt Book** (`/receipts`) in Synthetic Demo mode to run the client-side Web Crypto SHA-256 & Merkle tamper-detection verifier (`+1 ppm` tamper test) directly in the browser.
 
 ### Private Deployment Configuration
 
@@ -232,6 +253,7 @@ Tracked `worker/wrangler.jsonc` and `forecast-worker/wrangler.jsonc` intentional
 
 | Document | Scope |
 | --- | --- |
+| [Hackathon Submission Package](HACKATHON_SUBMISSION.md) | Complete judge-ready submission brief, dated metrics, eligibility & Dec 13 refresh checklists |
 | [About & Charter](ABOUT.md) | Research questions Q1–Q6, scientific commitments, published corrections & independence |
 | [December 7 Stabilization Report](DECEMBER_7_STABILIZATION_REPORT.md) | Live production stabilization measurements, regression coverage & freeze directive |
 | [December 7 Research Brief](DECEMBER_7_RESEARCH_BRIEF.md) | Multi-horizon scoring analysis, informative censoring proof & operational scorecard |

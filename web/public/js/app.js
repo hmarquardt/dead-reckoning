@@ -352,7 +352,10 @@ function renderLicensedResearch(bundle) {
         ${modeBadge(panel.presentation_mode)}
       </div>
       <div class="panel-foot" style="margin-bottom:0.9rem">
-        <span>${esc(panel.attribution || "")}</span>
+        <span>
+          <strong>Data provided by <a href="https://www.coingecko.com/en/api" rel="noopener noreferrer">CoinGecko API</a></strong>
+          &middot; <a href="https://www.geckoterminal.com" rel="noopener noreferrer">On-chain data provided by GeckoTerminal</a>
+        </span>
         <span>Aggregate figures only — no raw observations, datasets or pool identities are published</span>
       </div>
 
@@ -482,7 +485,7 @@ function renderAtlas(bundle) {
         </div>
         ${renderSurvivalSvg(kmAll, kmByStratum, "km-main")}
         <div class="panel-foot">
-          <span>Estimator: Kaplan–Meier with Greenwood SE &amp; log-log 95% CI</span>
+          <span>Estimator: Kaplan–Meier with Greenwood SE &amp; log-log 95% CI &middot; ${atlas.presentation_mode === "synthetic_demo" ? "Synthetic fixture data — " : ""}Source attribution: <a href="https://www.coingecko.com/en/api" rel="noopener noreferrer">Data provided by CoinGecko API</a> &middot; <a href="https://www.geckoterminal.com" rel="noopener noreferrer">On-chain data provided by GeckoTerminal</a></span>
           <span>Sensitivity bounds (all-event / all-survive): <span class="mono">${fmtNum(kmAll?.sensitivity_bounds?.lower_all_censored_event, 3)} – ${fmtNum(kmAll?.sensitivity_bounds?.upper_all_censored_survive, 3)}</span></span>
         </div>
       </section>
@@ -787,6 +790,13 @@ function renderResearchDigest(bundle) {
           </div>
         </div>
       </div>
+      <div class="panel-foot" style="margin-bottom:0.85rem">
+        <span>
+          <strong>Data provided by <a href="https://www.coingecko.com/en/api" rel="noopener noreferrer">CoinGecko API</a></strong>
+          &middot; <a href="https://www.geckoterminal.com" rel="noopener noreferrer">On-chain data provided by GeckoTerminal</a>
+        </span>
+        <span>Independent Solana Mainnet PumpSwap lane reported separately — never pooled</span>
+      </div>
       ${(d.findings || [])
         .map(
           (f, i) => `
@@ -807,7 +817,7 @@ function renderResearchDigest(bundle) {
             .map(([k, v]) => `<li>${esc(k.replace(/_/g, " "))}: ${esc(v)}</li>`)
             .join("")}
         </ul>
-        <p class="panel-meta" style="margin:0.5rem 0 0">${esc(d.cross_lane_note)}</p>
+        <p class="panel-meta" style="margin:0.5rem 0 0">${esc(d.cross_lane_note)} &middot; Sources: <a href="https://www.coingecko.com/en/api" rel="noopener noreferrer">CoinGecko API</a> &middot; <a href="https://www.geckoterminal.com" rel="noopener noreferrer">GeckoTerminal</a></p>
       </div>
       <div class="notice notice-restricted" style="margin-top:0.9rem">
         <div class="notice-title">Evaluation status</div>
@@ -1048,7 +1058,13 @@ function renderAiEditionNote(bundle) {
 }
 
 function renderDailyReckoning(bundle) {
-  const dr = bundle.panels.daily_reckoning ?? { presentation_mode: "licensing_restricted", licensing_notice: "Publication of live CoinGecko-derived editions awaits written authorization." };
+  const hasLiveDigest = Boolean(bundle.panels?.licensed_research?.research_digest);
+  const dr = bundle.panels.daily_reckoning ?? {
+    presentation_mode: hasLiveDigest
+      ? (bundle.panels.licensed_research.presentation_mode || "live_authorized")
+      : "licensing_restricted",
+    licensing_notice: "Publication of live CoinGecko-derived editions awaits written authorization.",
+  };
   const editions = dr.editions || [];
   const slugMatch = state.route.match(/^\/daily-reckoning\/([^/]+)$/);
   const activeEdition = slugMatch
@@ -1107,7 +1123,7 @@ function renderDailyReckoning(bundle) {
           <pre>${esc(activeEdition.markdown)}</pre>
           <div class="panel-foot">
             <span>Revision History: ${(activeEdition.revisions || []).map((r) => `${r.version} (${r.at_utc})`).join(", ")}</span>
-            <span>Data by Coingecko API &middot; On-chain data provided by GeckoTerminal</span>
+            <span><a href="https://www.coingecko.com/en/api" rel="noopener noreferrer">Data provided by CoinGecko API</a> &middot; <a href="https://www.geckoterminal.com" rel="noopener noreferrer">On-chain data provided by GeckoTerminal</a></span>
           </div>
         </article>
       </div>
@@ -1180,11 +1196,11 @@ function renderMethodology(bundle) {
         <table class="data-table">
           <thead><tr><th>Capability</th><th>Status</th><th>Detail</th></tr></thead>
           <tbody>
-            <tr><td>CoinGecko 15m prospective ingestion</td><td><span class="badge badge-ok">Live</span></td><td>${fmtNum(h.ingest_service?.discovery_slots)} consecutive slots, ${fmtNum(h.ingest_service?.gap_rows)} gaps, strict 6h/24h TTL.</td></tr>
-            <tr><td>Independent PumpSwap Solana collector</td><td><span class="badge badge-live">Live / Isolated</span></td><td>Snapshot-first RPC budget reservation, round-robin fairness, PublicNode + mainnet-beta failover.</td></tr>
-            <tr><td>Solana Devnet Memo v2 attestation</td><td><span class="badge badge-insufficient">Awaiting Test SOL</span></td><td>Offline Ed25519 wire-tx &amp; browser Web Crypto Merkle verifier operational; Devnet RPC faucet closed (requires web faucet funding).</td></tr>
-            <tr><td>Tier 3 AI forecasting inference</td><td><span class="badge badge-restricted">Disabled ($0 Cap)</span></td><td>Adapters &amp; pre-request cost reservation tested; kept disabled until explicit daily/cumulative USD budget is approved.</td></tr>
-            <tr><td>CoinGecko derivatives &amp; Daily Reckoning</td><td><span class="badge badge-restricted">Licensing Gated</span></td><td>Written clarification requested from CoinGecko (Q#1–Q#7); live licensed derivatives withheld until authorization.</td></tr>
+            <tr><td>CoinGecko 15m prospective ingestion</td><td><span class="badge badge-ok">Live</span></td><td>${fmtNum(bundle.panels?.licensed_research?.data_quality?.windows_observed ?? h.ingest_service?.discovery_slots)} trailing windows, ${fmtNum(bundle.panels?.licensed_research?.data_quality?.recorded_gaps ?? h.ingest_service?.gap_rows ?? 0)} gaps, strict 6h raw / 24h normalized TTL plus private longitudinal archive.</td></tr>
+            <tr><td>Independent PumpSwap Solana collector</td><td><span class="badge badge-live">Live / Isolated</span></td><td>${fmtNum(bundle.panels?.observatory?.independent_pools)} pools, ${fmtNum(bundle.panels?.observatory?.independent_snapshots)} finalized snapshots; zero CoinGecko credentials or bindings.</td></tr>
+            <tr><td>Solana Devnet Memo v2 attestation</td><td>${(bundle.panels?.receipt_book?.verified_total || bundle.panels?.receipt_book?.verified_attestations || 0) > 0 ? '<span class="badge badge-ok">Live / Verified</span>' : '<span class="badge badge-insufficient">Offline / Synthetic</span>'}</td><td>${(bundle.panels?.receipt_book?.verified_total || bundle.panels?.receipt_book?.verified_attestations || 0) > 0 ? `${fmtNum(bundle.panels?.receipt_book?.verified_total ?? bundle.panels?.receipt_book?.verified_attestations)} verified Devnet SPL Memo v2 batch commitments across 1h, 6h, 24h and 72h horizons.` : 'Offline Ed25519 wire-tx &amp; browser Web Crypto Merkle verifier active.'}</td></tr>
+            <tr><td>Tier 3 AI forecasting inference</td><td>${bundle.panels?.ai_competition?.status === "running" ? '<span class="badge badge-ok">Live ($1/day &middot; $10 Cap)</span>' : '<span class="badge badge-restricted">Gated</span>'}</td><td>${bundle.panels?.ai_competition?.status === "running" ? `5 pinned models on independent Solana evidence only (${fmtNum(bundle.panels.ai_competition.rounds)} rounds, $${fmtNum(bundle.panels.ai_competition.budget?.spent_total_usd, 4)} spent of $${fmtNum(bundle.panels.ai_competition.budget?.authorized_cumulative_hackathon_usd, 2)} cap); rankings withheld pending skill.` : 'Adapters &amp; pre-request cost reservation tested; independent Solana evidence only.'}</td></tr>
+            <tr><td>CoinGecko bounded research &amp; Daily Reckoning</td><td>${bundle.panels?.licensed_research ? '<span class="badge badge-ok">Live (Ticket #26850)</span>' : '<span class="badge badge-restricted">Licensing Gated</span>'}</td><td>${bundle.panels?.licensed_research ? 'Published as dated, attributed aggregate research under the recorded owner-approved interpretation of CoinGecko support ticket #26850 (explicit_written_approval_claimed: false). Raw redistribution, external AI transfer and on-chain commitment of licensed data remain disabled.' : 'Bounded CoinGecko-attributed editions require live entitlement authorization.'}</td></tr>
           </tbody>
         </table>
       </div>
@@ -1360,8 +1376,7 @@ function renderAbout() {
       <p>
         <strong>Long Tail: a CoinGecko API Hackathon on Solana</strong> is described by its organisers as
         &ldquo;a two-week Solana hackathon by CoinGecko API and Superteam&rdquo;, with a prize pool worth
-        <strong>$100,000+</strong> — $25,000 in USDC plus one-year CoinGecko API plans worth $84,240 —
-        across <strong>four tracks</strong> and <strong>20 winners</strong> (five per track).
+        <strong>$125,000+</strong> across <strong>five tracks</strong> and <strong>25 winners</strong> (five per track).
       </p>
       <div class="table-wrap">
         <table class="data-table">
@@ -1390,7 +1405,7 @@ function renderAbout() {
         Sources:
         <a href="https://superteam.fun/earn/hackathon/long-tail" rel="noopener noreferrer">hackathon page</a> ·
         <a href="https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data" rel="noopener noreferrer">this track's listing</a>.
-        The official pages are authoritative; these figures were transcribed on 4 December 2026.
+        The official pages are authoritative; these figures were verified on 8 December 2026.
       </p>
     </section>
 
@@ -1407,9 +1422,10 @@ function renderAbout() {
         <li><strong>Forecasts with receipts.</strong> Survival statistics describe the past. The competition asks whether those statistics, or an AI agent, can predict the next step — and commits each forecast to Solana Devnet before the window opens.</li>
       </ul>
       <p style="margin-bottom:0">
-        The 7/30-day question is answered at the horizon the evidence can actually support. The archive now
-        holds roughly three days of continuous observation, so 1-hour, 6-hour and 24-hour outcomes are
-        resolvable while 72-hour outcomes are not yet — and the publication says so instead of projecting.
+        The 7/30-day question is answered only at horizons the evidence actually supports. As of 8 December 2026,
+        the CoinGecko archive spans roughly seven days and 1-hour, 6-hour, 24-hour and 72-hour horizons are all
+        active and resolving as cohorts mature, while 30-day horizons remain outside the 15-day build window and
+        are never projected.
       </p>
     </section>
 
@@ -1423,7 +1439,7 @@ function renderAbout() {
             <tr><td class="num">Q2</td><td>Do pools occupy distinguishable lifecycle states (emerging, expanding, established, contracting, distressed, dormant, reviving)?</td><td>Transition matrices statistically indistinguishable from one lumped state.</td></tr>
             <tr><td class="num">Q3</td><td>Is dormancy temporary or terminal, and how often does revival follow it?</td><td>Revival rates whose intervals include zero across a sufficient sample.</td></tr>
             <tr><td class="num">Q4</td><td>When USD liquidity falls, is that a withdrawal or a repricing of the quoted asset?</td><td>A decomposition that cannot separate price moves from reserve moves in the same panel.</td></tr>
-            <tr><td class="num">Q5</td><td>Do AI agents forecast these events better than conventional statistical baselines on identical evidence?</td><td>Matched-case intervals straddling zero — or, as today, a cohort with no positive outcomes at all.</td></tr>
+            <tr><td class="num">Q5</td><td>Do AI agents forecast these events better than conventional statistical baselines on identical evidence?</td><td>Matched-case intervals straddling zero — or all models failing to beat empirical climatology.</td></tr>
             <tr><td class="num">Q6</td><td>What is a forecast worth per unit of latency and dollars spent?</td><td>Cost per resolved forecast rising faster than any measured skill.</td></tr>
           </tbody>
         </table>
@@ -1511,8 +1527,8 @@ function renderAbout() {
         publishable finding about long-tail market forecasting — widely asserted, rarely tested. The
         observatory is built so that outcome is reportable without embarrassment: forecasts are committed
         before outcomes, censoring is disclosed, and nothing is re-scored after the fact. Today the honest
-        position is that <em>no model has demonstrated predictive skill</em>, because the attested cohort
-        contains no positive outcomes yet.
+        position is that <em>no model has demonstrated positive predictive skill over climatology</em>, so
+        rankings remain withheld.
       </p>
     </section>
 
@@ -1590,8 +1606,10 @@ function renderCurrentView(bundle) {
   if (state.error || !bundle) {
     main.innerHTML = `<div class="notice notice-danger">
       <div class="notice-title">Temporarily Unavailable</div>
-      <p style="margin:0">${esc(state.error || "Unable to load validated public snapshot.")}</p>
+      <p style="margin:0 0 0.65rem">${esc(state.error || "Unable to load validated public snapshot.")}</p>
+      ${state.mode === "live" ? '<button type="button" class="btn btn-amber" id="err-switch-demo">Open Credential-Free Synthetic Demo</button>' : ""}
     </div>`;
+    document.getElementById("err-switch-demo")?.addEventListener("click", () => switchMode("demo"));
     return;
   }
 

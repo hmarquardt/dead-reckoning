@@ -208,3 +208,49 @@ test("mapAiCompetitionRows preserves nulls when model summary store is unavailab
   assert.equal(missing?.requests, null);
   assert.equal(missing?.mean_latency_ms, null);
 });
+
+test("web worker serves every public ES module in web/public/js/ without HTML fallback", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { handleWebRequest } = await import("../src/index.ts");
+
+  const jsDir = join(import.meta.dirname, "../public/js");
+  const jsFiles = readdirSync(jsDir).filter((f) => f.endsWith(".js"));
+  assert.ok(jsFiles.includes("ai_competition.js"), "ai_competition.js must exist");
+
+  const env = {
+    ASSETS: {
+      async fetch(req: Request) {
+        const pathname = new URL(req.url).pathname;
+        if (pathname.startsWith("/js/")) {
+          const body = readFileSync(join(jsDir, pathname.slice(4)), "utf8");
+          return new Response(body, { status: 200, headers: { "Content-Type": "text/javascript; charset=utf-8" } });
+        }
+        return new Response("<!doctype html><html></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      },
+    },
+  } as unknown as Parameters<typeof handleWebRequest>[1];
+
+  for (const file of jsFiles) {
+    const res = await handleWebRequest(new Request(`https://deadreckoning.elasticbanana.com/js/${file}`), env);
+    assert.equal(res.status, 200, `Expected 200 for /js/${file}`);
+    assert.match(res.headers.get("Content-Type") || "", /javascript/, `/js/${file} must return JS MIME, not HTML`);
+  }
+});
+
+test("public About and attribution surfaces reflect current event facts and linked CoinGecko attribution", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const appJs = readFileSync(join(import.meta.dirname, "../public/js/app.js"), "utf8");
+
+  assert.match(appJs, /\$125,000\+/);
+  assert.match(appJs, /five tracks/i);
+  assert.match(appJs, /25 winners/i);
+  assert.doesNotMatch(appJs, /\$100,000\+/);
+  assert.doesNotMatch(appJs, /Awaiting Test SOL/);
+  assert.match(appJs, /href="https:\/\/www\.coingecko\.com\/en\/api"/);
+  assert.match(appJs, /href="https:\/\/www\.geckoterminal\.com"/);
+});

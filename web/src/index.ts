@@ -1026,7 +1026,7 @@ export async function handleWebRequest(request: Request, env: WebEnv): Promise<R
 
   // Static assets & SPA fallback with security headers. HTML is server-rendered per
   // route so crawlers see route-specific Open Graph / Twitter metadata.
-  const assetPaths = ["/styles.css", "/js/app.js", "/js/crypto.js", "/js/charts.js"];
+  const assetPaths = ["/styles.css", "/js/app.js", "/js/ai_competition.js", "/js/crypto.js", "/js/charts.js"];
   const isHtmlRoute =
     url.pathname === "/" ||
     ROUTE_META[url.pathname.replace(/\/+$/, "")] !== undefined ||
