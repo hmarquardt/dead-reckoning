@@ -14,8 +14,8 @@ Review conducted on **2026-12-08** against `DATA_GOVERNANCE.md`, CoinGecko API T
 | **`/proof-of-signal` (PumpSwap forecasts, AI competition, withheld rankings)** | `independently_sourced_evidence` | **Unambiguously cleared** | Direct Solana Mainnet PumpSwap RPC + project-authored forecasts. Zero CoinGecko credentials, fields, or derivatives. |
 | **`/receipts` & Solana Explorer Devnet SPL Memo v2 transaction** | `independently_sourced_evidence` + public Solana Devnet | **Unambiguously cleared** | Public Solana Devnet finality data (`DR1|...` Merkle roots over independent forecasts only). |
 | **`/daily-reckoning/2026-12-08` (*The Daily Reckoning* dated edition)** | `original_research` containing ≤12 bounded attributed aggregates | **Authorized under recorded owner-approved interpretation** | Relies on CoinGecko's published **research-report retention exception** for clearly dated, attributed research reports with original commentary and limited aggregate figures (`explicit_written_approval_claimed: false` for the promotional hackathon grant; ticket `#26850` Q#7). Zero raw observations or base58 entity IDs. |
-| **Scene 3 live `CoinGecko Population Research` panel on `/`** | Bounded aggregate display of `restricted_derivatives` / `licensed_observations` | **Requires explicit owner acceptance for permanent YouTube hosting post-Dec 31, 2026** | Displays bounded 24h cross-sectional aggregates (`2,037` frame, `60` monitored, lifecycle shares, DEX concentration) with prominent CoinGecko + GeckoTerminal attribution and zero raw rows or entity IDs. However, CoinGecko's written response in ticket `#26850` addressed active paid-plan archival and dated research reports (`explicit_written_approval_claimed: false` for promotional grant Q#2/Q#7 post-expiry retention). |
-| **Narration audio (OpenAI `gpt-4o-mini-tts` voice `cedar`)** | Project-generated media | **Cleared for commercial & public distribution** | OpenAI API Terms assign output rights to the customer; YouTube description explicitly discloses AI-generated narration. |
+| **Scene 3 (December 13 Final Refresh): `/methodology` + dated `/daily-reckoning/<date>`** | `original_research` + dated attributed research report | **Resolved per owner directive (`2026-12-08`)** | `video/scripts/capture_site.py` is pre-wired to replace live `/` `CoinGecko Population Research` dashboard panels with `/methodology` (100% `original_research`) and the dated, attributed *Daily Reckoning* dispatch (ticket `#26850` research-report exception). Scenes 1 & 7 also remain above live CoinGecko aggregate panels (`live_coingecko_dashboard_panels_excluded: true`). |
+| **Narration audio (Owner-approved final: OpenAI `gpt-realtime-2.1` voice `marin`; Dec 8 fallback: `gpt-4o-mini-tts` `cedar`)** | Project-generated media | **Cleared for commercial & public distribution** | OpenAI API Terms assign output rights to the customer; YouTube description explicitly discloses AI-generated narration. |
 | **Atmospheric documentary underscore (`generate_underscore.py`)** | `original_research` / original composition | **Unambiguously cleared (MIT / CC0)** | 100% original procedural synthesis authored for Dead Reckoning; zero third-party samples or sync-licensing encumbrances. |
 
 ---
@@ -30,8 +30,8 @@ Because GitHub repository commits persist permanently:
 
 ---
 
-## 3. Explicit Owner Decision Required Before Public Video Upload
+## 3. Owner Decision Recorded (`2026-12-08`)
 
-Before uploading `dead-reckoning-demo.mp4` publicly to YouTube / Loom / X:
-
-- **Confirm acceptance of Scene 3 (`0:39–1:12`) showing the dated, bounded `CoinGecko Population Research` aggregate panel** (full CoinGecko + GeckoTerminal attribution, zero raw rows, zero pool/mint IDs) as part of a dated hackathon demonstration video under the recorded owner-approved interpretation of support ticket `#26850` (`explicit_written_approval_claimed: false`), **or** instruct us to substitute `/daily-reckoning/2026-12-08` + `/methodology` visuals in Scene 3 if you prefer zero live-dashboard CoinGecko frames in permanent video hosting.
+Per owner directive on `2026-12-08`:
+- **Scene 3 Live-Dashboard Replacement Locked for December 13 Refresh:** `video/scripts/capture_site.py` now captures `/methodology` and the dated `/daily-reckoning/<date>` research publication for Scene 3 (and keeps Scenes 1 & 7 above live CoinGecko aggregate panels), ensuring **zero live `/` CoinGecko dashboard aggregate panels** enter the final published video.
+- The archived December 8 Cedar fallback (`video/out/archive/cedar-v2-2026-12-08/`) remains local-only and is not to be published publicly unless explicitly authorized.

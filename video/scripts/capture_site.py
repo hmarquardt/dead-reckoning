@@ -220,23 +220,28 @@ def fetch_json(url: str) -> dict:
 def fetch_live_snapshot_meta() -> dict:
     snap = fetch_json(f"{BASE_URL}/api/snapshot")
     rec = fetch_json(f"{BASE_URL}/api/receipts")
+    editions = fetch_json(f"{BASE_URL}/api/editions")
     commits = rec.get("receipt_book", {}).get("commitments", [])
-    # Honor evidence-lock-manifest.json featured receipt when present so footage & narration never diverge
+    # Honor evidence-lock-manifest.json featured receipt & dated edition when present
     lock_path = ROOT / "evidence-lock-manifest.json"
     pinned_sig = None
+    pinned_edition = None
     if lock_path.exists():
         lock = json.loads(lock_path.read_text(encoding="utf-8"))
         pinned_sig = lock.get("verified_devnet_receipt", {}).get("signature")
+        pinned_edition = lock.get("snapshot", {}).get("latest_edition_slug")
     preferred = (
         next((c for c in commits if pinned_sig and c.get("signature") == pinned_sig), None)
         or next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-") and str(c.get("round_id", "")).endswith("-24h")), None)
         or next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-")), None)
         or (commits[0] if commits else {})
     )
+    edition_slug = pinned_edition or (editions.get("edition_index", [{}])[0].get("slug") or "")
     return {
         "snapshot_generated_at_utc": snap.get("generated_at_utc"),
         "artifact_id": snap.get("artifact_id"),
         "presentation_mode": snap.get("presentation_mode"),
+        "latest_edition_slug": edition_slug,
         "featured_receipt": preferred,
     }
 
@@ -296,8 +301,11 @@ def main() -> int:
     receipt = live_meta["featured_receipt"]
     receipt_round = receipt.get("round_id", "")
     receipt_url = receipt.get("explorer_url", "")
+    edition_slug = live_meta.get("latest_edition_slug", "")
+    dated_edition_url = f"{BASE_URL}/daily-reckoning/{edition_slug}" if edition_slug else f"{BASE_URL}/daily-reckoning"
     print(
         f"[capture] Live artifact: {live_meta['artifact_id']} "
+        f"| Dated edition: {dated_edition_url} "
         f"| Featured Devnet receipt: {receipt_round} ({receipt.get('leaf_count')} leaves)"
     )
 
@@ -305,24 +313,25 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
 
-        # Scene 1: Observatory landing & initial overview
+        # Scene 1: Observatory landing hero & independent status (stays above live CoinGecko aggregate panels)
         def s1(page: Page) -> dict:
             page.goto(f"{BASE_URL}/", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1200)
             inject_cursor(page)
             page.wait_for_timeout(3200)
             move_cursor(page, 620, 320, 900, True)
-            page.wait_for_timeout(2800)
-            smooth_scroll(page, 420, 4800)
-            page.wait_for_timeout(3600)
-            smooth_scroll(page, 880, 4600)
+            page.wait_for_timeout(3200)
+            smooth_scroll(page, 260, 4800)
+            page.wait_for_timeout(3800)
+            smooth_scroll(page, 0, 4200)
             extra = max(2500, int((durs["scene-01"] + 3.0 - 18.0) * 1000))
             page.wait_for_timeout(extra)
             return {
                 "scene_id": "scene-01",
                 "urls": [f"{BASE_URL}/"],
-                "interactions": ["load /", "dwell hero & PumpSwap status", "smooth scroll into CoinGecko ecology"],
+                "interactions": ["load /", "dwell hero & independent PumpSwap observatory header", "gentle top-band scroll"],
                 "attribution_visible": True,
+                "live_coingecko_dashboard_panels_excluded": True,
             }
 
         records.append(record_clip(browser, "scene-01-observatory-intro.mp4", s1, trim_start_s=1.2))
@@ -351,35 +360,38 @@ def main() -> int:
 
         records.append(record_clip(browser, "scene-02-about-observatory.mp4", s2, trim_start_s=1.0))
 
-        # Scene 3: CoinGecko Market Ecology Research (live Observatory panels)
+        # Scene 3: Authorized Methodology + Dated Daily Reckoning Research Publication
+        # (Replaces live '/' CoinGecko aggregate dashboard panels per RIGHTS_AND_GOVERNANCE.md & owner Dec 8 directive)
         def s3(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/", wait_until="networkidle", timeout=30000)
+            page.goto(f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1200)
             inject_cursor(page)
-            scroll_to_heading(page, "CoinGecko Population Research", offset=-90, duration_ms=1400)
-            page.wait_for_timeout(4200)
-            move_cursor(page, 540, 290, 900, True)
+            page.wait_for_timeout(3200)
+            move_cursor(page, 560, 320, 900, True)
+            smooth_scroll(page, 640, 3400)
+            page.wait_for_timeout(4000)
+            smooth_scroll(page, 1380, 3400)
             page.wait_for_timeout(3600)
-            scroll_to_heading(page, "Lifecycle distribution", offset=-120, duration_ms=3400)
-            page.wait_for_timeout(5200)
-            move_cursor(page, 460, 420, 1000, True)
-            page.wait_for_timeout(3000)
-            scroll_to_heading(page, "DEX concentration", offset=-120, duration_ms=3400)
-            page.wait_for_timeout(5400)
-            scroll_to_heading(page, "Cohorts and horizon evidence", offset=-120, duration_ms=3200)
-            extra = max(4500, int((durs["scene-03"] + 3.0 - 30.0) * 1000))
+            # Transition cleanly to the dated, attributed Daily Reckoning research dispatch
+            page.goto(dated_edition_url, wait_until="networkidle", timeout=30000)
+            page.wait_for_timeout(1400)
+            inject_cursor(page)
+            move_cursor(page, 540, 340, 900, True)
+            page.wait_for_timeout(3600)
+            smooth_scroll(page, 580, 3600)
+            extra = max(4500, int((durs["scene-03"] + 3.0 - 27.0) * 1000))
             page.wait_for_timeout(extra)
             return {
                 "scene_id": "scene-03",
-                "urls": [f"{BASE_URL}/"],
+                "urls": [f"{BASE_URL}/methodology", dated_edition_url],
                 "interactions": [
-                    "scroll CoinGecko Population Research",
-                    "dwell Population & coverage (2,033 pools, 53,704 rows, 0 gaps)",
-                    "scroll Lifecycle distribution bars",
-                    "scroll DEX concentration (pump-fun, pumpswap, meteora, raydium)",
-                    "scroll Cohorts & 1h/6h/24h/72h horizon evidence",
+                    "load /methodology (15-minute CoinGecko discovery design, lane isolation & attribution)",
+                    "scroll methodology & data governance sections",
+                    f"navigate to dated attributed research dispatch ({dated_edition_url})",
+                    "dwell dated CoinGecko market ecology findings & attribution",
                 ],
                 "attribution_visible": True,
+                "live_coingecko_dashboard_panels_excluded": True,
             }
 
         records.append(record_clip(browser, "scene-03-coingecko-ecology.mp4", s3, trim_start_s=1.2))
@@ -500,19 +512,20 @@ def main() -> int:
 
         records.append(record_clip(browser, "scene-06-daily-reckoning.mp4", s6, trim_start_s=1.2))
 
-        # Scene 7: Observatory ambient backdrop for closing card
+        # Scene 7: Observatory ambient backdrop for closing card (top hero band only)
         def s7(page: Page) -> dict:
             page.goto(f"{BASE_URL}/", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1200)
-            smooth_scroll(page, 380, 7500)
+            smooth_scroll(page, 220, 7500)
             page.wait_for_timeout(2500)
             smooth_scroll(page, 0, 7500)
             page.wait_for_timeout(2000)
             return {
                 "scene_id": "scene-07",
                 "urls": [f"{BASE_URL}/"],
-                "interactions": ["gentle ambient Observatory drift for closing title card"],
+                "interactions": ["gentle top-band Observatory drift for closing title card"],
                 "attribution_visible": True,
+                "live_coingecko_dashboard_panels_excluded": True,
             }
 
         records.append(record_clip(browser, "scene-07-closing-card.mp4", s7, trim_start_s=1.2))
@@ -529,6 +542,7 @@ def main() -> int:
             "genuine_production_footage_only": True,
             "synthetic_dashboards_substituted": False,
             "coingecko_attribution_preserved": True,
+            "live_coingecko_dashboard_panels_excluded": True,
             "secrets_or_private_endpoints_exposed": False,
             "raw_licensed_observations_exposed": False,
         },

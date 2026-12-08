@@ -1,15 +1,15 @@
 # Dead Reckoning — Audio Production Report (`AUDIO_PRODUCTION.md`)
 
-## 1. Owner-Approved Production Narrator, Hackathon Fallback & Preserved Archives
+## 1. Locked Creative Selections, Creative Freeze & Preserved Fallbacks
 
-- **Owner-Approved Final Production Narrator (Bake-Off v2 Candidate A, Approved `2026-12-08`):** OpenAI **`openai_realtime`** · Model **`gpt-realtime-2.1`** · Voice **`marin`** · Speed `1.00`, gated by mandatory closed-loop independent STT verification (`video/scripts/narration_verifier.py`). **No further voice auditions are required.**
-- **Hackathon Fallback Narrator (Bake-Off v2 Candidate B):** OpenAI **`openai`** · Model **`gpt-4o-mini-tts-2025-12-15`** · Voice **`cedar`** · Speed `1.00` (invoke via `npm run tts:fallback:cedar` if Marin ever hits the 3-attempt manual-review gate on a tight deadline).
-- **Complete Marin Preview & Soundtrack Mix Auditions (`$0.00` additional API cost):**
-  - Verified clean narration (`7/7` scenes at **`0.0000` WER**, `174.70 s` projected current screenplay): `video/out/marin-preview/narration-marin.wav`
-  - Three loudness-matched soundtrack mix previews (`video/out/marin-preview/mix-auditions/`): `mix-A-control.wav` (existing control), `mix-B-plus4db.wav` (+4 dB base gain, dynamic 7-scene D-Dorian, gentle ducking), and `mix-C-plus7db.wav` (+7 dB base gain, dynamic 7-scene D-Dorian, gentle ducking). Full measured metrics in `mix-comparison-report.json`.
-- **December 13/14 Runtime Target (`165–170 s`):** Modest screenplay tightening (~18 words trimmed across Scenes 3–6 in `video/scripts/evidence_lock.py --sync`, preserving all dates, qualifications, and technical terms without artificial speech acceleration) brings the projected December 13/14 Marin render from `174.70 s` to **`~166.5 s`**.
-- **Preserved Production Video & Archives (Unchanged):**
-  - **Existing Cedar v2 Production Cut (`166.05 s`):** `video/out/dead-reckoning-demo.mp4`, `video/out/narration.wav`, `video/captions.srt`, `video/scene-manifest.json`, and `video/out/archive/cedar-v2-2026-12-08/` remain **100% untouched** pending owner mix selection and the December 13/14 refresh.
+- **Owner-Approved Final Narrator (Locked `2026-12-08`, Candidate A):** OpenAI **`openai_realtime`** · Model **`gpt-realtime-2.1`** · Voice **`marin`** · Speed `1.00`, gated by mandatory closed-loop independent STT verification (`video/scripts/narration_verifier.py`). **No further voice auditions are required.**
+- **Owner-Approved Final Soundtrack Mix (Locked `2026-12-08`, Mix C):** Preset **`mix_c_plus7db`** in `video/narration.config.json` — 7-scene dynamic D-Dorian underscore (`+7.0 dB` base gain vs. control, `2.2:1` gentle sidechain ducking, `-3.0 dB` `2400 Hz` speech-pocket EQ, measured **`-14.02 LUFS` / `-1.50 dBTP`**, `25.45 dB` voice-to-music delta). **No further mix auditions are required.**
+- **Creative Freeze Status:** Video development is **frozen** until the owner-initiated **December 13, 2026** final evidence refresh (see `video/DEC13_REFRESH_RUNBOOK.md`).
+- **Hackathon Fallback Narrator (Candidate B):** OpenAI **`openai`** · Model **`gpt-4o-mini-tts-2025-12-15`** · Voice **`cedar`** · Speed `1.00` (`npm run tts:fallback:cedar`).
+- **December 13 Runtime Target (`165–170 s`):** Modest screenplay tightening (~18 words trimmed across Scenes 3–6 in `video/scripts/evidence_lock.py --sync`, preserving all dates, qualifications, and technical terms without artificial speech acceleration) brings the projected December 13 Marin render to **`~166.5 s`**.
+- **Preserved December 8 Fallbacks (Unchanged):**
+  - **Cedar v2 Production Cut (`166.05 s`):** `video/out/dead-reckoning-demo.mp4`, `video/out/narration.wav`, `video/captions.srt`, `video/scene-manifest.json`, and `video/out/archive/cedar-v2-2026-12-08/` remain **100% untouched**.
+  - **Verified Marin Preview & Mix C Audio (`174.70 s`):** `video/out/marin-preview/` (`narration-marin.wav`, `mix-auditions/mix-C-plus7db.wav`, `scene-manifest-marin.json`) and verified SHA-256 accepted scenes in `video/cache/tts/` are preserved as fallbacks.
   - **Onyx v1 First-Cut Baseline:** Preserved untouched under `video/out/archive/dead-reckoning-demo-onyx-v1.mp4` (`narration-onyx-v1.wav`, `captions-onyx-v1.srt`).
 
 ---

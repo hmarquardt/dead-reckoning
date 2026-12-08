@@ -7,7 +7,11 @@ This isolated production pipeline (branch `feat/hackathon-video-production`, dir
 - **Node.js 22+** (Remotion bundler & renderer)
 - **Python 3.10+** with `playwright` (`chromium` installed)
 - **FFmpeg & FFprobe** (`brew install ffmpeg`)
-- **TTS credential:** `OPENAI_API_KEY` in shell environment (preferred narrator: OpenAI `openai_realtime` / `gpt-realtime-2.1` / **`marin`** with closed-loop `whisper-1` verification; hackathon fallback: `openai` / `gpt-4o-mini-tts-2025-12-15` / **`cedar`**)
+- **TTS & Soundtrack Configuration (Creative Freeze Locked `2026-12-08`):**
+  - **Owner-approved narrator:** OpenAI `openai_realtime` / `gpt-realtime-2.1` / **`marin`** (`speed: 1.0`, closed-loop `whisper-1` verified; requires `OPENAI_API_KEY`)
+  - **Owner-approved soundtrack mix:** **`mix_c_plus7db`** (7-scene dynamic D-Dorian, `+7.0 dB` base gain vs. control, `2.2:1` gentle ducking, `-14.0 LUFS` / `-1.5 dBTP`)
+  - **Hackathon fallback narrator:** `openai` / `gpt-4o-mini-tts-2025-12-15` / **`cedar`** (`npm run tts:fallback:cedar`)
+  - **Development frozen until December 13, 2026 owner-initiated final evidence refresh** — see `video/DEC13_REFRESH_RUNBOOK.md`.
 
 ## Anti-Contradiction Evidence-Lock & Closed-Loop Narration Verification
 
@@ -44,15 +48,7 @@ npm run tts:fallback:cedar && npm run music && npm run master && npm run render 
 
 ## Non-Destructive Marin Preview & Soundtrack Mix Auditions
 
-To regenerate the verified Marin preview track or render the three loudness-matched soundtrack mix auditions (`Mix A` control, `Mix B` +4 dB, `Mix C` +7 dB, `$0.00` API cost) without touching the existing Cedar production artifacts:
-
-```sh
-cd /Users/hmarquardt/dead-reckoning-video/video
-npm run tts:preview:marin
-npm run mix:auditions
-```
-
-Once you choose a soundtrack preset (`mix_a_control`, `mix_b_plus4db`, or `mix_c_plus7db`), set `soundtrack.active_preset` in `video/narration.config.json` before running `npm run refresh:final` on December 13/14 (which also applies modest ~18-word screenplay tightening in `evidence_lock.py` to target **`165–170 s`** naturally at `1.0x` speed).
+All creative selections (`marin` + `mix_c_plus7db`) are locked in `video/narration.config.json`; no further voice or soundtrack auditions are required. The December 8 verified Marin narration and Mix C preview remain preserved under `video/out/marin-preview/`, and the December 8 Cedar fallback video remains preserved under `video/out/archive/cedar-v2-2026-12-08/` and `video/out/dead-reckoning-demo.mp4`. Follow `video/DEC13_REFRESH_RUNBOOK.md` when initiating the December 13 final evidence refresh.
 
 ## Rebuilding Without Changing Locked Evidence
 
@@ -95,5 +91,6 @@ This generates loudness-matched (`-14.0 LUFS`) blind audition WAVs (`candidate-A
 | Screenplay & storyboard | `video/SCRIPT.md`, `video/STORYBOARD.md` | Tracked |
 | Scene & capture manifests | `video/scene-manifest.json`, `video/capture-manifest.json` | Tracked |
 | YouTube description (with AI narration disclosure) | `video/YOUTUBE_DESCRIPTION.md` | Tracked |
+| December 13 final refresh runbook | `video/DEC13_REFRESH_RUNBOOK.md` | Tracked |
 | Bake-Off v2 technical report | `video/NARRATION_BAKEOFF_V2.md` | Tracked |
 | Audio production & rights reports | `video/AUDIO_PRODUCTION.md`, `video/RIGHTS_AND_GOVERNANCE.md` | Tracked |

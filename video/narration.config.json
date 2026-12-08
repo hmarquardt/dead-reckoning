@@ -14,10 +14,31 @@
     "fallback_voice": "cedar",
     "no_further_voice_auditions": true
   },
+  "creative_freeze": {
+    "frozen": true,
+    "frozen_date": "2026-12-08",
+    "resume_event": "Owner-initiated December 13, 2026 final evidence refresh",
+    "target_duration_window_s": [165, 170],
+    "preserved_fallbacks": [
+      "video/out/archive/cedar-v2-2026-12-08/ (Dec 8 Cedar video & manifests)",
+      "video/out/marin-preview/ (Dec 8 verified Marin narration & Mix C preview)",
+      "video/cache/tts/ (verified Marin SHA-256 accepted scene cache)"
+    ]
+  },
   "budget_cap_usd": 10.0,
   "soundtrack": {
-    "active_preset": "mix_a_control",
-    "owner_mix_selection_pending": true,
+    "active_preset": "mix_c_plus7db",
+    "owner_mix_selection_pending": false,
+    "owner_approved_mix": {
+      "approved": true,
+      "approved_date": "2026-12-08",
+      "preset": "mix_c_plus7db",
+      "label": "Mix C — Dynamic 7-scene D-Dorian (+7 dB base gain vs. control, gentle 2.2:1 ducking, -3.0 dB vocal pocket EQ)",
+      "measured_final_lufs": -14.02,
+      "measured_true_peak_dbtp": -1.5,
+      "measured_voice_to_music_delta_db": 25.45,
+      "no_further_mix_auditions": true
+    },
     "target_integrated_lufs": -14.0,
     "target_true_peak_dbtp": -1.5,
     "target_lra_lu": 7.0,

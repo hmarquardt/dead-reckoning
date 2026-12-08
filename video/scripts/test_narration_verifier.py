@@ -214,6 +214,10 @@ class NarrationVerifierTests(unittest.TestCase):
         cfg = json.loads((Path(__file__).resolve().parent.parent / "narration.config.json").read_text(encoding="utf-8"))
         self.assertTrue(cfg["owner_approved_narrator"]["approved"])
         self.assertEqual(cfg["owner_approved_narrator"]["voice"], "marin")
+        self.assertEqual(cfg["soundtrack"]["active_preset"], "mix_c_plus7db")
+        self.assertFalse(cfg["soundtrack"]["owner_mix_selection_pending"])
+        self.assertTrue(cfg["soundtrack"]["owner_approved_mix"]["approved"])
+        self.assertTrue(cfg["creative_freeze"]["frozen"])
         for key in ("mix_a_control", "mix_b_plus4db", "mix_c_plus7db"):
             preset = cfg["soundtrack"]["presets"][key]
             flt = master_audio.build_soundtrack_mix_filter(166.5, preset)
