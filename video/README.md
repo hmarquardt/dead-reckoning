@@ -1,53 +1,64 @@
 # Dead Reckoning — Automated Demo Video Production Pipeline
 
-This isolated production pipeline (branch `feat/hackathon-video-production`, directory `video/`) builds the submission-ready 1920×1080, 30 fps H.264/AAC demo video for the **CoinGecko × Superteam Long Tail Solana Hackathon** without modifying any production application code, methodology, schedules, or deployment configuration.
+This isolated production pipeline (branch `feat/hackathon-video-production`, directory `video/`) builds the submission-ready `1920×1080`, `30 fps` H.264/AAC demo video for the **CoinGecko × Superteam Long Tail Solana Hackathon** without modifying production application code.
 
 ## Prerequisites
 
 - **Node.js 22+** (Remotion bundler & renderer)
 - **Python 3.10+** with `playwright` (`chromium` installed)
 - **FFmpeg & FFprobe** (`brew install ffmpeg`)
-- **TTS credential** (default `OPENAI_API_KEY` in shell environment; or switch to `elevenlabs`, `xai`, `macos`, or `human` in `narration.config.json`)
+- **TTS credential:** `OPENAI_API_KEY` in shell environment (active narrator: OpenAI `gpt-4o-mini-tts`, voice **`cedar`**)
 
-## One-Command Repeatable Build
+## Anti-Contradiction Evidence-Lock Workflow
+
+To prevent fresh browser footage from silently contradicting older narration, captions, or thumbnail figures, every build is gated by `scripts/evidence_lock.py`:
+
+- **`npm run evidence:lock`** fetches live `/api/snapshot`, `/api/receipts`, and `/api/editions` from `https://deadreckoning.elasticbanana.com`, independently verifies the featured Solana Devnet receipt against `https://api.devnet.solana.com` (`commitment: "finalized"`), writes `evidence-lock-manifest.json`, and updates `scenes.json` spoken text, callouts, and thumbnail inputs atomically.
+- **`npm run evidence:check`** runs fail-closed inside `npm run build:video` and `npm run qa` to verify that `scenes.json`, `capture-manifest.json`, `scene-manifest.json`, and `evidence-lock-manifest.json` all match the exact same snapshot ID, verified receipt signature, and narrated text.
+
+## Final-Cut Refresh Commands (December 13 or 14, 2026)
+
+To refresh live evidence, Cedar narration, browser footage, captions, thumbnail, and final MP4 consistently before the December 15 submission deadline:
 
 ```sh
-cd video
+cd /Users/hmarquardt/dead-reckoning-video/video
 npm ci
+
+# Optional: archive previous cut before overwriting
+mkdir -p out/archive
+cp -p out/dead-reckoning-demo.mp4 out/archive/dead-reckoning-demo-prev.mp4
+
+# Full atomic refresh: lock live snapshot + verify Devnet RPC + Cedar TTS +
+# fresh 1920x1080 captures + underscore + -14 LUFS master + Remotion render + QA
+npm run refresh:final
+```
+
+Estimated incremental OpenAI TTS cost for a December 13/14 refresh: **~$0.02–$0.04** (only scenes whose dated numbers changed re-synthesize; unchanged scenes hit `cache/tts/` at `$0.00`).
+
+## Rebuilding Without Changing Locked Evidence
+
+```sh
+cd /Users/hmarquardt/dead-reckoning-video/video
 npm run build:video
 ```
 
-This executes the complete 6-stage pipeline in sequence:
+## Switching Narrator or Dropping In Human Recordings
 
-1. `npm run tts` — Synthesizes per-scene narration (`scripts/tts_engine.py --render`) using SHA-256 content-hash caching (`cache/tts/`) and fail-closed budget enforcement (`$10.00` cap). Repeat runs with unchanged text incur **$0.00**.
-2. `npm run capture` — Captures genuine 1920×1080 dark-mode production browser footage of `https://deadreckoning.elasticbanana.com` and a live verified Solana Devnet receipt on `https://explorer.solana.com` (`scripts/capture_site.py`), writing `capture-manifest.json`.
-3. `npm run music` — Synthesizes the original D-Dorian documentary ambient underscore (`scripts/generate_underscore.py`, MIT / CC0).
-4. `npm run master` — Conditions voice narration, exports `out/narration.wav`, sidechain-ducks the underscore, runs two-pass EBU R128 loudness normalization (`-14.0 LUFS`, `<= -1.5 dBTP`), and writes `captions.srt` and `scene-manifest.json` (`scripts/master_audio.py`).
-5. `npm run render` — Renders the 1920×1080 30 fps Remotion composition + 1280×720 `out/youtube-thumbnail.png` and muxes H.264 + 192 kbps AAC with `+faststart` (`scripts/render_video.mjs`).
-6. `npm run qa` — Verifies resolution, fps, codecs, duration (`< 180 s`), loudness (`-14 LUFS`, `<= -1 dBTP`), zero secrets, and extracts 2 inspection PNG frames per scene (`scripts/qa_verify.py`).
+- **Human voice drop-in:** place `scene-01.wav` … `scene-07.wav` in `video/human-voice/`, set `"active_provider": "human"` in `video/narration.config.json`, and run `npm run tts && npm run music && npm run master && npm run render && npm run qa`.
+- **Provider switch:** edit `active_provider` in `video/narration.config.json` (`openai`, `elevenlabs`, `xai`, `macos`, `human`).
 
-## Replacing Narration (Provider Switch or Human Voice Recording)
+## Key Deliverables
 
-No pipeline code changes are required to switch narration sources:
-
-- **Switch OpenAI voice** (e.g., `onyx` → `cedar` or `sage`): edit `providers.openai.voice` in `video/narration.config.json` and re-run `npm run tts && npm run music && npm run master && npm run render && npm run qa`.
-- **Switch to ElevenLabs or xAI:** export `ELEVENLABS_API_KEY` or `XAI_API_KEY`, set `"active_provider": "elevenlabs"` (or `"xai"`) in `video/narration.config.json`, and run the same command.
-- **Drop in a human voice recording:** place per-scene WAV recordings (`scene-01.wav` … `scene-07.wav`) in `video/human-voice/`, set `"active_provider": "human"` in `video/narration.config.json`, and re-run `npm run tts && npm run music && npm run master && npm run render && npm run qa`. All scene durations, captions, underscore length, and visual pacing automatically re-synchronize to the human timing.
-- **Free offline timing test:** set `"active_provider": "macos"` to use local macOS `say` at `$0.00`.
-
-## Deliverables
-
-| Artifact | Location | Tracked in Git? |
+| Artifact | Path | Tracked in Git? |
 | --- | --- | --- |
-| Rendered demo video (`1920×1080`, 30 fps, H.264/AAC) | `video/out/dead-reckoning-demo.mp4` | Gitignored (large media) |
-| Mastered clean voice track (`-14 LUFS`, `-1.5 dBTP`) | `video/out/narration.wav` | Gitignored (large media) |
-| YouTube thumbnail (`1280×720` PNG) | `video/out/youtube-thumbnail.png` | Gitignored (large media) |
-| 5 comparative voice auditions | `video/out/auditions/*.wav` | Gitignored (large media) |
-| Synchronized captions | `video/captions.srt` (& `video/out/captions.srt`) | Tracked |
-| Narration screenplay | `video/SCRIPT.md` | Tracked |
-| Visual storyboard | `video/STORYBOARD.md` | Tracked |
-| Scene timing & metadata manifest | `video/scene-manifest.json` | Tracked |
-| Timestamped browser capture manifest | `video/capture-manifest.json` | Tracked |
-| YouTube upload description & chapters | `video/YOUTUBE_DESCRIPTION.md` | Tracked |
-| Audio production & expenditure report | `video/AUDIO_PRODUCTION.md` | Tracked |
-| Submission requirements audit | `video/SUBMISSION_AUDIT.md` | Tracked |
+| Final Cedar demo video (`1920×1080`, `30 fps`, H.264/AAC) | `video/out/dead-reckoning-demo.mp4` | Gitignored |
+| Archived Onyx v1 cut (for owner comparison) | `video/out/archive/dead-reckoning-demo-onyx-v1.mp4` | Gitignored |
+| Clean mastered Cedar narration (`-14 LUFS`) | `video/out/narration.wav` | Gitignored |
+| Evidence-synced YouTube thumbnail (`1280×720` PNG) | `video/out/youtube-thumbnail.png` | Gitignored |
+| 5 voice auditions | `video/out/auditions/*.wav` | Gitignored |
+| Evidence-lock manifest | `video/evidence-lock-manifest.json` | Tracked |
+| Synchronized captions | `video/captions.srt` | Tracked |
+| Screenplay & storyboard | `video/SCRIPT.md`, `video/STORYBOARD.md` | Tracked |
+| Scene & capture manifests | `video/scene-manifest.json`, `video/capture-manifest.json` | Tracked |
+| YouTube description (with AI narration disclosure) | `video/YOUTUBE_DESCRIPTION.md` | Tracked |
+| Audio production & rights reports | `video/AUDIO_PRODUCTION.md`, `video/RIGHTS_AND_GOVERNANCE.md` | Tracked |

@@ -221,13 +221,18 @@ def fetch_live_snapshot_meta() -> dict:
     snap = fetch_json(f"{BASE_URL}/api/snapshot")
     rec = fetch_json(f"{BASE_URL}/api/receipts")
     commits = rec.get("receipt_book", {}).get("commitments", [])
-    preferred = next(
-        (c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-") and str(c.get("round_id", "")).endswith("-24h")),
-        None,
-    ) or next(
-        (c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-")),
-        None,
-    ) or (commits[0] if commits else {})
+    # Honor evidence-lock-manifest.json featured receipt when present so footage & narration never diverge
+    lock_path = ROOT / "evidence-lock-manifest.json"
+    pinned_sig = None
+    if lock_path.exists():
+        lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        pinned_sig = lock.get("verified_devnet_receipt", {}).get("signature")
+    preferred = (
+        next((c for c in commits if pinned_sig and c.get("signature") == pinned_sig), None)
+        or next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-") and str(c.get("round_id", "")).endswith("-24h")), None)
+        or next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-")), None)
+        or (commits[0] if commits else {})
+    )
     return {
         "snapshot_generated_at_utc": snap.get("generated_at_utc"),
         "artifact_id": snap.get("artifact_id"),

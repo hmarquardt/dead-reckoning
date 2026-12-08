@@ -15,6 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const VIDEO_ROOT = path.resolve(__dirname, "..");
 const ENTRY = path.join(VIDEO_ROOT, "remotion", "src", "index.tsx");
 const MANIFEST_PATH = path.join(VIDEO_ROOT, "scene-manifest.json");
+const LOCK_PATH = path.join(VIDEO_ROOT, "evidence-lock-manifest.json");
 const OUT_DIR = path.join(VIDEO_ROOT, "out");
 const RAW_VIDEO_MP4 = path.join(VIDEO_ROOT, "cache", "remotion-video-only.mp4");
 const MASTER_MIX_WAV = path.join(VIDEO_ROOT, "cache", "master-mix.wav");
@@ -79,10 +80,34 @@ async function main() {
     publicDir,
   });
 
-  // 1. Render YouTube thumbnail (1280x720 PNG)
+  // 1. Render YouTube thumbnail (1280x720 PNG) synced to evidence-lock-manifest.json
+  let thumbProps = {
+    asOfDate: "2026-12-08",
+    discoveryFramePools: 2037,
+    monitoredPools: 60,
+    archivedRows: 54420,
+    recordedGaps: 0,
+    forecastsIssued: 30386,
+    verifiedReceipts: 237,
+  };
+  if (fs.existsSync(LOCK_PATH)) {
+    const lock = JSON.parse(fs.readFileSync(LOCK_PATH, "utf-8"));
+    const cg = lock.narrated_metrics.coingecko_licensed_lane;
+    const ind = lock.narrated_metrics.independent_solana_lane;
+    thumbProps = {
+      asOfDate: lock.as_of_date,
+      discoveryFramePools: cg.discovery_frame_pools_24h,
+      monitoredPools: cg.monitored_cohort_pools,
+      archivedRows: cg.archived_observations_total,
+      recordedGaps: cg.recorded_gaps_24h,
+      forecastsIssued: ind.proof_of_signal_forecasts_issued,
+      verifiedReceipts: ind.devnet_verified_total,
+    };
+  }
   const thumbComp = await selectComposition({
     serveUrl,
     id: "YoutubeThumbnail",
+    inputProps: thumbProps,
     ...browserOpts,
   });
   await renderStill({
@@ -90,9 +115,10 @@ async function main() {
     serveUrl,
     output: THUMB_PNG,
     imageFormat: "png",
+    inputProps: thumbProps,
     ...browserOpts,
   });
-  console.log(`[render] Rendered thumbnail -> ${THUMB_PNG}`);
+  console.log(`[render] Rendered thumbnail (as of ${thumbProps.asOfDate}) -> ${THUMB_PNG}`);
 
   // 2. Render 1920x1080 30fps H.264 video stream via Remotion
   const demoComp = await selectComposition({

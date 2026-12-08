@@ -1,0 +1,91 @@
+{
+  "locked_at_utc": "2026-12-08T16:26:00.174761+00:00",
+  "as_of_date": "2026-12-08",
+  "as_of_spoken": "December eighth",
+  "production_url": "https://deadreckoning.elasticbanana.com",
+  "source_urls": [
+    "https://deadreckoning.elasticbanana.com/",
+    "https://deadreckoning.elasticbanana.com/about",
+    "https://deadreckoning.elasticbanana.com/proof-of-signal",
+    "https://deadreckoning.elasticbanana.com/receipts",
+    "https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-08",
+    "https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet"
+  ],
+  "snapshot": {
+    "artifact_id": "independent-public-2026-12-08T16",
+    "generated_at_utc": "2026-12-08T16:15:48.561Z",
+    "presentation_mode": "live_authorized",
+    "methodology_version": "observatory/v2.1",
+    "latest_edition_slug": "2026-12-08"
+  },
+  "repository_commits": {
+    "origin_main": "13a2e54",
+    "submission_readiness_branch": "25a44d2",
+    "video_production_branch": "63327e1"
+  },
+  "narrated_metrics": {
+    "coingecko_licensed_lane": {
+      "observation_period": {
+        "start_utc": "2026-12-07T16:00:00.000Z",
+        "end_utc": "2026-12-08T15:45:00.000Z"
+      },
+      "discovery_frame_pools_24h": 2037,
+      "monitored_cohort_pools": 60,
+      "distinct_base_mints": 59,
+      "stable_pools": 38,
+      "stable_share_pct": 63.3,
+      "dormant_or_distressed_pools": 14,
+      "dormant_or_distressed_share_pct": 23.3,
+      "archived_observations_total": 54420,
+      "recorded_gaps_24h": 0,
+      "windows_observed_24h": 96,
+      "attribution": "Data by Coingecko API - On-chain data provided by GeckoTerminal"
+    },
+    "independent_solana_lane": {
+      "tracked_pumpswap_pools": 20,
+      "finalized_balance_snapshots": 12313,
+      "observed_50pct_drawdowns": 1,
+      "observed_80pct_recoveries": 0,
+      "proof_of_signal_rounds": 243,
+      "proof_of_signal_challenges": 6062,
+      "proof_of_signal_forecasts_issued": 30386,
+      "proof_of_signal_evaluation_status": "withheld",
+      "ai_rounds": 61,
+      "ai_cases": 2440,
+      "ai_forecasts_issued": 11680,
+      "ai_abstentions": 520,
+      "ai_spent_usd": 1.196067,
+      "devnet_commitments_total": 243,
+      "devnet_verified_total": 237
+    }
+  },
+  "verified_devnet_receipt": {
+    "verified_via_devnet_rpc": true,
+    "rpc_endpoint": "https://api.devnet.solana.com",
+    "genesis_hash": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+    "cluster": "devnet",
+    "commitment": "finalized",
+    "signature": "54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K",
+    "explorer_url": "https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet",
+    "signer": "6opBRnfeinTk5aeTErx59XPjNqZgof4pAtErQmUSTB48",
+    "round_id": "ai-1796733000-24h",
+    "leaf_count": 320,
+    "merkle_root": "63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96",
+    "memo_payload": "DR1|ai-1796733000-24h|320|63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96|1796733676",
+    "slot": 530823416,
+    "block_time_unix": 1796733116,
+    "block_time_utc": "2026-12-08T12:31:56Z",
+    "deadline_unix": 1796733676,
+    "deadline_utc": "2026-12-08T12:41:16Z",
+    "headroom_seconds": 560,
+    "precedes_deadline": true,
+    "semantic_qualification": "Proves temporal pre-registration of the forecast batch before the outcome window opened; does not prove forecast accuracy or predictive skill."
+  },
+  "scientific_qualifications": [
+    "Discovery-frame population (2,000+ newly discovered pools in 24h) is strictly distinct from the smaller actively monitored cohort (~60 pools) used for lifecycle shares.",
+    "No evaluated AI or conventional model has demonstrated positive predictive skill (BSS > 0) over empirical climatology; rankings remain withheld.",
+    "Solana Devnet SPL Memo v2 receipts prove temporal commitment prior to the outcome window; they never prove forecast accuracy.",
+    "Independent PumpSwap drawdown counts come from a 20-pool panel with small positive event counts (N_eff = 1 collapsing pool as of Dec 8); findings are early and small-sample, not population survival guarantees.",
+    "Licensed CoinGecko aggregates and independent Solana Mainnet PumpSwap measurements are collected by isolated Workers and never pooled."
+  ]
+}

@@ -4,14 +4,17 @@
   "private": true,
   "description": "Reproducible hackathon demo video production pipeline for Dead Reckoning",
   "scripts": {
+    "evidence:lock": "python3 scripts/evidence_lock.py --sync",
+    "evidence:check": "python3 scripts/evidence_lock.py --check",
     "audition": "python3 scripts/tts_engine.py --audition",
     "tts": "python3 scripts/tts_engine.py --render",
     "capture": "python3 scripts/capture_site.py",
     "music": "python3 scripts/generate_underscore.py",
     "master": "python3 scripts/master_audio.py",
     "render": "node scripts/render_video.mjs",
-    "qa": "python3 scripts/qa_verify.py",
-    "build:video": "npm run tts && npm run capture && npm run music && npm run master && npm run render && npm run qa"
+    "qa": "python3 scripts/evidence_lock.py --check && python3 scripts/qa_verify.py",
+    "build:video": "npm run evidence:check && npm run tts && npm run capture && npm run music && npm run master && npm run render && npm run qa",
+    "refresh:final": "npm run evidence:lock && npm run tts && npm run capture && npm run music && npm run master && npm run render && npm run qa"
   },
   "dependencies": {
     "@remotion/bundler": "4.0.286",

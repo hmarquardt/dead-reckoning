@@ -1,11 +1,11 @@
 {
-  "generated_at_utc": "2026-12-08T14:56:39.632029+00:00",
+  "generated_at_utc": "2026-12-08T16:32:10.387632+00:00",
   "production_url": "https://deadreckoning.elasticbanana.com",
   "viewport": "1920x1080",
   "color_scheme": "dark",
   "live_snapshot": {
-    "snapshot_generated_at_utc": "2026-12-08T14:45:48.527Z",
-    "artifact_id": "independent-public-2026-12-08T14",
+    "snapshot_generated_at_utc": "2026-12-08T16:15:48.561Z",
+    "artifact_id": "independent-public-2026-12-08T16",
     "presentation_mode": "live_authorized",
     "featured_receipt": {
       "attempts": 1,
@@ -44,11 +44,11 @@
     {
       "clip": "scene-01-observatory-intro.mp4",
       "path": "captures/scene-01-observatory-intro.mp4",
-      "duration_s": 25.4,
+      "duration_s": 24.767,
       "viewport": "1920x1080",
       "fps": 30,
-      "captured_start_utc": "2026-12-08T14:52:04.510082+00:00",
-      "captured_end_utc": "2026-12-08T14:52:36.860736+00:00",
+      "captured_start_utc": "2026-12-08T16:27:40.205407+00:00",
+      "captured_end_utc": "2026-12-08T16:28:10.538235+00:00",
       "scene_id": "scene-01",
       "urls": [
         "https://deadreckoning.elasticbanana.com/"
@@ -63,11 +63,11 @@
     {
       "clip": "scene-02-about-observatory.mp4",
       "path": "captures/scene-02-about-observatory.mp4",
-      "duration_s": 28.967,
+      "duration_s": 29.966,
       "viewport": "1920x1080",
       "fps": 30,
-      "captured_start_utc": "2026-12-08T14:52:36.861404+00:00",
-      "captured_end_utc": "2026-12-08T14:53:13.671534+00:00",
+      "captured_start_utc": "2026-12-08T16:28:10.538698+00:00",
+      "captured_end_utc": "2026-12-08T16:28:48.188593+00:00",
       "scene_id": "scene-02",
       "urls": [
         "https://deadreckoning.elasticbanana.com/",
@@ -83,11 +83,11 @@
     {
       "clip": "scene-03-coingecko-ecology.mp4",
       "path": "captures/scene-03-coingecko-ecology.mp4",
-      "duration_s": 41.8,
+      "duration_s": 40.267,
       "viewport": "1920x1080",
       "fps": 30,
-      "captured_start_utc": "2026-12-08T14:53:13.672122+00:00",
-      "captured_end_utc": "2026-12-08T14:54:03.466507+00:00",
+      "captured_start_utc": "2026-12-08T16:28:48.189180+00:00",
+      "captured_end_utc": "2026-12-08T16:29:37.054820+00:00",
       "scene_id": "scene-03",
       "urls": [
         "https://deadreckoning.elasticbanana.com/"
@@ -104,11 +104,11 @@
     {
       "clip": "scene-04-proof-of-signal.mp4",
       "path": "captures/scene-04-proof-of-signal.mp4",
-      "duration_s": 35.867,
+      "duration_s": 35.333,
       "viewport": "1920x1080",
       "fps": 30,
-      "captured_start_utc": "2026-12-08T14:54:03.467141+00:00",
-      "captured_end_utc": "2026-12-08T14:54:47.425021+00:00",
+      "captured_start_utc": "2026-12-08T16:29:37.055418+00:00",
+      "captured_end_utc": "2026-12-08T16:30:20.280735+00:00",
       "scene_id": "scene-04",
       "urls": [
         "https://deadreckoning.elasticbanana.com/",
@@ -125,11 +125,11 @@
     {
       "clip": "scene-05-devnet-receipts.mp4",
       "path": "captures/scene-05-devnet-receipts.mp4",
-      "duration_s": 31.033,
+      "duration_s": 30.867,
       "viewport": "1920x1080",
       "fps": 30,
-      "captured_start_utc": "2026-12-08T14:54:47.425522+00:00",
-      "captured_end_utc": "2026-12-08T14:55:24.577208+00:00",
+      "captured_start_utc": "2026-12-08T16:30:20.281252+00:00",
+      "captured_end_utc": "2026-12-08T16:30:57.176585+00:00",
       "scene_id": "scene-05",
       "urls": [
         "https://deadreckoning.elasticbanana.com/receipts",
@@ -154,11 +154,11 @@
     {
       "clip": "scene-06-daily-reckoning.mp4",
       "path": "captures/scene-06-daily-reckoning.mp4",
-      "duration_s": 38.833,
+      "duration_s": 36.667,
       "viewport": "1920x1080",
       "fps": 30,
-      "captured_start_utc": "2026-12-08T14:55:24.577810+00:00",
-      "captured_end_utc": "2026-12-08T14:56:12.030192+00:00",
+      "captured_start_utc": "2026-12-08T16:30:57.177140+00:00",
+      "captured_end_utc": "2026-12-08T16:31:43.484538+00:00",
       "scene_id": "scene-06",
       "urls": [
         "https://deadreckoning.elasticbanana.com/daily-reckoning"
@@ -174,11 +174,11 @@
     {
       "clip": "scene-07-closing-card.mp4",
       "path": "captures/scene-07-closing-card.mp4",
-      "duration_s": 20.733,
+      "duration_s": 21.2,
       "viewport": "1920x1080",
       "fps": 30,
-      "captured_start_utc": "2026-12-08T14:56:12.030691+00:00",
-      "captured_end_utc": "2026-12-08T14:56:39.596520+00:00",
+      "captured_start_utc": "2026-12-08T16:31:43.484975+00:00",
+      "captured_end_utc": "2026-12-08T16:32:10.352859+00:00",
       "scene_id": "scene-07",
       "urls": [
         "https://deadreckoning.elasticbanana.com/"

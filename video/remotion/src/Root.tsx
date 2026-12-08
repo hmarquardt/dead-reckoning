@@ -45,6 +45,15 @@ export const RemotionRoot: React.FC = () => {
         component={YoutubeThumbnail}
         width={1280}
         height={720}
+        defaultProps={{
+          asOfDate: "2026-12-08",
+          discoveryFramePools: 2037,
+          monitoredPools: 60,
+          archivedRows: 54420,
+          recordedGaps: 0,
+          forecastsIssued: 30386,
+          verifiedReceipts: 237,
+        }}
       />
     </>
   );

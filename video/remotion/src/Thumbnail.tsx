@@ -6,7 +6,25 @@ const FONT_SANS =
 const FONT_MONO =
   '"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace';
 
-export const YoutubeThumbnail: React.FC = () => {
+export interface ThumbnailProps {
+  asOfDate: string;
+  discoveryFramePools: number;
+  monitoredPools: number;
+  archivedRows: number;
+  recordedGaps: number;
+  forecastsIssued: number;
+  verifiedReceipts: number;
+}
+
+export const YoutubeThumbnail: React.FC<ThumbnailProps> = ({
+  asOfDate,
+  discoveryFramePools,
+  monitoredPools,
+  archivedRows,
+  recordedGaps,
+  forecastsIssued,
+  verifiedReceipts,
+}) => {
   return (
     <AbsoluteFill
       style={{
@@ -134,12 +152,12 @@ export const YoutubeThumbnail: React.FC = () => {
         </div>
       </div>
 
-      {/* Right authentic observatory telemetry card */}
+      {/* Right authentic observatory telemetry card (synchronized to evidence-lock) */}
       <div
         style={{
           position: "relative",
           zIndex: 2,
-          width: 440,
+          width: 448,
           background: "rgba(15, 24, 32, 0.94)",
           border: "1px solid rgba(148, 163, 184, 0.28)",
           borderRadius: 12,
@@ -176,25 +194,25 @@ export const YoutubeThumbnail: React.FC = () => {
               borderRadius: 4,
             }}
           >
-            DEC 2026
+            AS OF {asOfDate}
           </span>
         </div>
 
         {[
           {
-            label: "COINGECKO DISCOVERY FRAME (24H)",
-            value: "2,033 pools",
-            sub: "53,704 archived rows · 0 recorded gaps",
+            label: "COINGECKO 24H FRAME · MONITORED COHORT",
+            value: `${discoveryFramePools.toLocaleString()} / ${monitoredPools}`,
+            sub: `${archivedRows.toLocaleString()} archived rows · ${recordedGaps} recorded gaps`,
           },
           {
             label: "PROOF OF SIGNAL BENCHMARK",
-            value: "29,946 forecasts",
+            value: `${forecastsIssued.toLocaleString()} forecasts`,
             sub: "1h · 6h · 24h · 72h horizons · Rankings withheld",
           },
           {
             label: "SOLANA DEVNET ATTESTATIONS",
-            value: "234 verified",
-            sub: "SPL Memo v2 Merkle roots before deadline",
+            value: `${verifiedReceipts.toLocaleString()} verified`,
+            sub: "Pre-window commitments · Proof of timing, not skill",
           },
         ].map((item) => (
           <div
@@ -232,15 +250,15 @@ export const YoutubeThumbnail: React.FC = () => {
         ))}
 
         {/* Stylized survival step curve icon */}
-        <svg width="380" height="72" viewBox="0 0 380 72" style={{ marginTop: 4 }}>
+        <svg width="388" height="72" viewBox="0 0 388 72" style={{ marginTop: 4 }}>
           <path
-            d="M 0 10 L 65 10 L 65 20 L 130 20 L 130 34 L 210 34 L 210 46 L 295 46 L 295 56 L 380 56"
+            d="M 0 10 L 66 10 L 66 20 L 132 20 L 132 34 L 214 34 L 214 46 L 300 46 L 300 56 L 388 56"
             fill="none"
             stroke="#14b8a6"
             strokeWidth="3"
           />
           <path
-            d="M 0 10 L 65 10 L 65 20 L 130 20 L 130 34 L 210 34 L 210 46 L 295 46 L 295 56 L 380 56 L 380 72 L 0 72 Z"
+            d="M 0 10 L 66 10 L 66 20 L 132 20 L 132 34 L 214 34 L 214 46 L 300 46 L 300 56 L 388 56 L 388 72 L 0 72 Z"
             fill="rgba(20, 184, 166, 0.14)"
           />
         </svg>
