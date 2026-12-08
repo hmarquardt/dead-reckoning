@@ -1,29 +1,48 @@
 {
-  "active_provider": "openai",
+  "active_provider": "openai_realtime",
+  "fallback_provider": "openai",
   "budget_cap_usd": 10.0,
-  "voice_direction": "Speak as a seasoned science documentary narrator — warm, mature, intelligent, curious, and quietly authoritative. Conversational and unhurried rather than theatrical. Use natural breathing, intentional brief pauses at dashes and sentence boundaries, and subtle understated emphasis on analytical contrasts. Avoid hype, corporate enthusiasm, salesmanship, or promotional cadence. Pronounce CoinGecko (coin-GEK-oh), Solana (soh-LAH-nah), PumpSwap (pump-swahp), Devnet (DEV-net), GeckoTerminal (gek-oh-TER-mi-nal), Meteora (mee-tee-OR-ah), Raydium (RAY-dee-um), Merkle (MER-kul), and SPL Memo (S-P-L MEM-oh) clearly and naturally.",
+  "voice_direction": "Speak as a seasoned science documentary narrator — warm, mature, intelligent, curious, and quietly authoritative. Conversational and unhurried rather than theatrical. Use natural breathing, intentional brief pauses at dashes and sentence boundaries, and subtle understated emphasis on analytical contrasts. Avoid hype, corporate enthusiasm, salesmanship, or promotional cadence. Read every single word verbatim with crisp articulation, especially plural endings like recoveries (re-KUV-er-eez), token (TOH-ken, never 'taken'), quote-reserve (kwoht re-ZURV), CoinGecko (coin-GEK-oh), Solana (soh-LAH-nah), Pump.fun (pump dot fun), PumpSwap (pump-swahp), Mainnet (MAIN-net), Devnet (DEV-net), GeckoTerminal (gek-oh-TER-mi-nal), Meteora (mee-tee-OR-ah), Raydium (RAY-dee-um), Merkle (MER-kul), SPL Memo (S-P-L MEM-oh), and deadreckoning dot elasticbanana dot com.",
+  "verification": {
+    "enabled": true,
+    "stt_model": "whisper-1",
+    "max_attempts": 3,
+    "require_manual_review_on_exhaustion": true,
+    "strict_zero_omissions": true,
+    "strict_zero_insertions": true,
+    "strict_zero_substitutions": true,
+    "validate_technical_terms": true,
+    "validate_numerical_findings": true,
+    "validate_closing_tagline": true,
+    "required_tagline_sentences": [
+      "Every token has a life expectancy.",
+      "Every prediction has a receipt."
+    ]
+  },
   "providers": {
+    "openai_realtime": {
+      "model": "gpt-realtime-2.1",
+      "voice": "marin",
+      "speed": 1.0,
+      "env_key": "OPENAI_API_KEY",
+      "role": "Preferred production narrator (Bake-Off v2 Candidate A)",
+      "pricing_note": "Estimated from published OpenAI Realtime 2.1 rates (flagship 2.1: $4/1M text in + $64/1M audio out + $16/1M text out; mini: $0.60/1M text in + $20/1M audio out)"
+    },
     "openai": {
-      "model": "gpt-4o-mini-tts",
+      "model": "gpt-4o-mini-tts-2025-12-15",
       "voice": "cedar",
       "speed": 1.0,
       "response_format": "wav",
       "env_key": "OPENAI_API_KEY",
+      "role": "Hackathon fallback narrator (Bake-Off v2 Candidate B — pinned snapshot; family retires Jan 6, 2027)",
       "pricing_note": "Estimated ~$0.015/min from published OpenAI rates ($0.60/1M input text tokens + $12.00/1M audio output tokens); not directly invoice-reconciled when api.usage.read scope is absent",
       "audition_candidates": [
-        { "id": "openai-gpt4omini-cedar", "model": "gpt-4o-mini-tts", "voice": "cedar", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Cedar (owner-approved narrator)" },
+        { "id": "openai-gpt4omini-cedar", "model": "gpt-4o-mini-tts", "voice": "cedar", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Cedar (archived v2 baseline)" },
         { "id": "openai-gpt4omini-onyx", "model": "gpt-4o-mini-tts", "voice": "onyx", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Onyx (v1 archived baseline)" },
         { "id": "openai-gpt4omini-ash", "model": "gpt-4o-mini-tts", "voice": "ash", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Ash" },
         { "id": "openai-gpt4omini-sage", "model": "gpt-4o-mini-tts", "voice": "sage", "speed": 0.96, "label": "OpenAI gpt-4o-mini-tts — Sage" },
         { "id": "openai-tts1hd-onyx", "model": "tts-1-hd", "voice": "onyx", "speed": 0.95, "label": "OpenAI tts-1-hd — Onyx (HD baseline)" }
       ]
-    },
-    "openai_realtime": {
-      "model": "gpt-realtime-2.1-mini",
-      "voice": "cedar",
-      "speed": 1.0,
-      "env_key": "OPENAI_API_KEY",
-      "pricing_note": "Estimated from published OpenAI Realtime 2.1 rates (mini: $0.60/1M text in + $20/1M audio out; flagship 2.1: $4/1M text in + $64/1M audio out)"
     },
     "openai_audio": {
       "model": "gpt-audio-1.5",

@@ -7,33 +7,51 @@ This isolated production pipeline (branch `feat/hackathon-video-production`, dir
 - **Node.js 22+** (Remotion bundler & renderer)
 - **Python 3.10+** with `playwright` (`chromium` installed)
 - **FFmpeg & FFprobe** (`brew install ffmpeg`)
-- **TTS credential:** `OPENAI_API_KEY` in shell environment (active narrator: OpenAI `gpt-4o-mini-tts`, voice **`cedar`**)
+- **TTS credential:** `OPENAI_API_KEY` in shell environment (preferred narrator: OpenAI `openai_realtime` / `gpt-realtime-2.1` / **`marin`** with closed-loop `whisper-1` verification; hackathon fallback: `openai` / `gpt-4o-mini-tts-2025-12-15` / **`cedar`**)
 
-## Anti-Contradiction Evidence-Lock Workflow
+## Anti-Contradiction Evidence-Lock & Closed-Loop Narration Verification
 
-To prevent fresh browser footage from silently contradicting older narration, captions, or thumbnail figures, every build is gated by `scripts/evidence_lock.py`:
+To prevent fresh browser footage from silently contradicting narration — and to prevent conversational TTS drift — every production build is gated by two fail-closed checks:
 
-- **`npm run evidence:lock`** fetches live `/api/snapshot`, `/api/receipts`, and `/api/editions` from `https://deadreckoning.elasticbanana.com`, independently verifies the featured Solana Devnet receipt against `https://api.devnet.solana.com` (`commitment: "finalized"`), writes `evidence-lock-manifest.json`, and updates `scenes.json` spoken text, callouts, and thumbnail inputs atomically.
-- **`npm run evidence:check`** runs fail-closed inside `npm run build:video` and `npm run qa` to verify that `scenes.json`, `capture-manifest.json`, `scene-manifest.json`, and `evidence-lock-manifest.json` all match the exact same snapshot ID, verified receipt signature, and narrated text.
+- **`npm run evidence:lock` / `npm run evidence:check`** (`scripts/evidence_lock.py`): locks live `/api/snapshot`, `/api/receipts`, and `/api/editions` from `https://deadreckoning.elasticbanana.com`, independently verifies the featured Solana Devnet receipt against `https://api.devnet.solana.com` (`commitment: "finalized"`), updates `scenes.json` atomically, and enforces exact manifest consistency.
+- **Closed-loop STT verification** (`scripts/narration_verifier.py` + `scripts/tts_engine.py`): transcribes every rendered scene WAV independently with `whisper-1` (never trusting the synthesis model's self-reported transcript), rejects omissions, insertions, substitutions, unauthorized commentary, and consequential pronunciation slips, explicitly checks technical terms, numerical findings, and both closing tagline sentences, retries failed scenes selectively (max 3 attempts before halting for manual review), caches **only** accepted audio with SHA-256 checks, and records full verification results/retries/costs/hashes in `scene-manifest.json`. Run `npm run test:verifier` to verify the test suite locally.
 
-## Final-Cut Refresh Commands (December 13 or 14, 2026)
+## Final-Cut Refresh Commands (Owner-Initiated December 13 or 14, 2026)
 
-To refresh live evidence, Cedar narration, browser footage, captions, thumbnail, and final MP4 consistently before the December 15 submission deadline:
+To refresh live evidence, verified Marin narration, browser footage, captions, thumbnail, and final MP4 consistently before the December 15 submission deadline:
 
 ```sh
 cd /Users/hmarquardt/dead-reckoning-video/video
 npm ci
+npm run test:verifier
 
-# Optional: archive previous cut before overwriting
+# Optional: archive previous cut before overwriting (Cedar v2 is already archived in out/archive/cedar-v2-2026-12-08/)
 mkdir -p out/archive
 cp -p out/dead-reckoning-demo.mp4 out/archive/dead-reckoning-demo-prev.mp4
 
-# Full atomic refresh: lock live snapshot + verify Devnet RPC + Cedar TTS +
+# Full atomic refresh: lock live snapshot + verify Devnet RPC + closed-loop verified Marin TTS +
 # fresh 1920x1080 captures + underscore + -14 LUFS master + Remotion render + QA
 npm run refresh:final
 ```
 
-Estimated incremental OpenAI TTS cost for a December 13/14 refresh: **~$0.02–$0.04** (only scenes whose dated numbers changed re-synthesize; unchanged scenes hit `cache/tts/` at `$0.00`).
+Estimated incremental OpenAI TTS + Whisper STT cost for a December 13/14 refresh with Marin: **~$0.15–$0.35** (unchanged verified scenes — Scenes 1, 2, 7 — hit `cache/tts/` at `$0.00`; only scenes whose dated numbers changed re-synthesize and re-verify).
+
+If Marin ever hits the 3-attempt manual-review gate on a tight deadline, invoke the pinned **Candidate B Cedar fallback** (`gpt-4o-mini-tts-2025-12-15` / `cedar`):
+
+```sh
+npm run tts:fallback:cedar && npm run music && npm run master && npm run render && npm run qa
+```
+
+## Non-Destructive Marin Preview Track
+
+To regenerate or inspect the verified Marin preview track without overwriting the existing Cedar `out/dead-reckoning-demo.mp4` or `out/narration.wav`:
+
+```sh
+cd /Users/hmarquardt/dead-reckoning-video/video
+npm run tts:preview:marin
+```
+
+Outputs are written exclusively under `video/out/marin-preview/` (`narration-marin.wav`, `narration-marin-with-underscore.wav`, `captions-marin.srt`, `scene-manifest-marin.json`).
 
 ## Rebuilding Without Changing Locked Evidence
 
@@ -63,8 +81,9 @@ This generates loudness-matched (`-14.0 LUFS`) blind audition WAVs (`candidate-A
 
 | Artifact | Path | Tracked in Git? |
 | --- | --- | --- |
-| Final Cedar demo video (`1920×1080`, `30 fps`, H.264/AAC) | `video/out/dead-reckoning-demo.mp4` | Gitignored |
+| Final Cedar demo video (`1920×1080`, `30 fps`, H.264/AAC, preserved) | `video/out/dead-reckoning-demo.mp4` | Gitignored |
 | Protected Cedar v2 baseline archive | `video/out/archive/cedar-v2-2026-12-08/` | Gitignored |
+| Verified Marin preview track, underscore mix & manifest | `video/out/marin-preview/` | Gitignored |
 | Archived Onyx v1 cut (for owner comparison) | `video/out/archive/dead-reckoning-demo-onyx-v1.mp4` | Gitignored |
 | Clean mastered Cedar narration (`-14 LUFS`) | `video/out/narration.wav` | Gitignored |
 | Evidence-synced YouTube thumbnail (`1280×720` PNG) | `video/out/youtube-thumbnail.png` | Gitignored |

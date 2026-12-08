@@ -11,6 +11,7 @@ Broadcast mastering targets:
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import shutil
@@ -149,18 +150,52 @@ def build_scene_captions(scene_start_s: float, lead_in_s: float, speech_dur_s: f
 
 
 def main() -> int:
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--preview-dir",
+        default=None,
+        help="Optional directory (relative to video/) for non-destructive narration preview mastering.",
+    )
+    args = parser.parse_args()
+
+    preview_dir = (ROOT / args.preview_dir) if args.preview_dir else None
+    if preview_dir is not None:
+        preview_dir.mkdir(parents=True, exist_ok=True)
+        work_dir = preview_dir / "work"
+        work_dir.mkdir(parents=True, exist_ok=True)
+        timings_path = preview_dir / "render-timings.json"
+        voice_tag = None  # resolved after reading timings
+    else:
+        OUT_DIR.mkdir(parents=True, exist_ok=True)
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        work_dir = CACHE_DIR
+        timings_path = TIMINGS_PATH
 
     scenes_cfg = json.loads(SCENES_PATH.read_text(encoding="utf-8"))
     narration_cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    timings = json.loads(TIMINGS_PATH.read_text(encoding="utf-8"))
+    timings = json.loads(timings_path.read_text(encoding="utf-8"))
     capture_manifest = (
         json.loads(CAPTURE_MANIFEST_PATH.read_text(encoding="utf-8"))
         if CAPTURE_MANIFEST_PATH.exists()
         else {"clips": []}
     )
     clips_by_scene = {c["scene_id"]: c for c in capture_manifest.get("clips", [])}
+
+    if preview_dir is not None:
+        voice_tag = str(timings.get("voice") or "preview").lower()
+        master_voice_wav = preview_dir / f"narration-{voice_tag}.wav"
+        master_mix_wav = preview_dir / f"narration-{voice_tag}-with-underscore.wav"
+        captions_out_srt = preview_dir / f"captions-{voice_tag}.srt"
+        captions_tracked_srt = None
+        scene_manifest_out = preview_dir / f"scene-manifest-{voice_tag}.json"
+        audio_metrics_out = preview_dir / f"audio-master-metrics-{voice_tag}.json"
+    else:
+        master_voice_wav = MASTER_VOICE_WAV
+        master_mix_wav = MASTER_MIX_WAV
+        captions_out_srt = CAPTIONS_OUT_SRT
+        captions_tracked_srt = CAPTIONS_TRACKED_SRT
+        scene_manifest_out = SCENE_MANIFEST_PATH
+        audio_metrics_out = AUDIO_METRICS_PATH
 
     # 1. Assemble full-timeline clean voice WAV with exact lead-in / tail-pad silence
     total_s = float(timings["total_timeline_s"])
@@ -187,7 +222,7 @@ def main() -> int:
         )
         mix_labels.append(f"[v{idx}]")
 
-    raw_voice_timeline = CACHE_DIR / "voice-timeline-raw.wav"
+    raw_voice_timeline = work_dir / "voice-timeline-raw.wav"
     n_scenes = len(scenes_cfg["scenes"])
     filter_complex = (
         ";".join(filter_parts)
@@ -212,10 +247,10 @@ def main() -> int:
         ]
     )
 
-    # 2. Export clean mastered narration.wav (-14 LUFS, <= -1.5 dBTP)
-    voice_metrics = two_pass_loudnorm(raw_voice_timeline, MASTER_VOICE_WAV)
+    # 2. Export clean mastered narration WAV (-14 LUFS, <= -1.5 dBTP)
+    voice_metrics = two_pass_loudnorm(raw_voice_timeline, master_voice_wav)
     print(
-        f"[master] narration.wav -> {voice_metrics['output_lufs']:.2f} LUFS | "
+        f"[master] {master_voice_wav.name} -> {voice_metrics['output_lufs']:.2f} LUFS | "
         f"TP {voice_metrics['output_true_peak_dbtp']:.2f} dBTP | LRA {voice_metrics['output_lra_lu']:.2f} LU"
     )
 
@@ -223,11 +258,11 @@ def main() -> int:
     if not UNDERSCORE_WAV.exists():
         raise FileNotFoundError(f"Missing underscore WAV: {UNDERSCORE_WAV}. Run generate_underscore.py first.")
 
-    pre_norm_mix = CACHE_DIR / "master-mix-prenorm.wav"
+    pre_norm_mix = work_dir / "master-mix-prenorm.wav"
     # Voice drives sidechaincompress on underscore so underscore sits ~-24dB in pauses and ducks ~7dB under speech
     mix_filter = (
         f"[0:a]asplit=2[voice_main][voice_sc];"
-        f"[1:a]atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS,volume=-18dB[music_base];"
+        f"[1:a]aloop=loop=-1:size=9000000,atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS,volume=-18dB[music_base];"
         f"[music_base][voice_sc]sidechaincompress=threshold=0.015:ratio=4.5:attack=160:release=680:makeup=1[music_ducked];"
         f"[voice_main][music_ducked]amix=inputs=2:duration=first:weights=1 0.85:normalize=0,"
         f"alimiter=limit=0.89:attack=5:release=60[mixout]"
@@ -238,7 +273,7 @@ def main() -> int:
             "-y",
             "-hide_banner",
             "-i",
-            str(MASTER_VOICE_WAV),
+            str(master_voice_wav),
             "-i",
             str(UNDERSCORE_WAV),
             "-filter_complex",
@@ -255,13 +290,13 @@ def main() -> int:
         ]
     )
 
-    mix_metrics = two_pass_loudnorm(pre_norm_mix, MASTER_MIX_WAV)
+    mix_metrics = two_pass_loudnorm(pre_norm_mix, master_mix_wav)
     print(
-        f"[master] master-mix.wav -> {mix_metrics['output_lufs']:.2f} LUFS | "
+        f"[master] {master_mix_wav.name} -> {mix_metrics['output_lufs']:.2f} LUFS | "
         f"TP {mix_metrics['output_true_peak_dbtp']:.2f} dBTP | LRA {mix_metrics['output_lra_lu']:.2f} LU"
     )
 
-    # 4. Build synchronized captions.srt + scene-manifest.json
+    # 4. Build synchronized captions + scene manifest (including verification, retries, costs, accepted hashes)
     fps = int(scenes_cfg["fps"])
     all_cues: list[dict] = []
     manifest_scenes: list[dict] = []
@@ -279,38 +314,47 @@ def main() -> int:
 
         duration_frames = int(round(tinfo["scene_duration_s"] * fps))
         cap_info = clips_by_scene.get(sc["id"], {})
-        manifest_scenes.append(
-            {
-                "id": sc["id"],
-                "index": sc["index"],
-                "title": sc["title"],
-                "chapter": sc["chapter"],
-                "target_window": sc["target_window"],
-                "start_s": tinfo["start_s"],
-                "end_s": tinfo["end_s"],
-                "duration_s": tinfo["scene_duration_s"],
-                "start_frame": cursor_frame,
-                "duration_frames": duration_frames,
-                "speech_start_s": round(tinfo["start_s"] + tinfo["lead_in_s"], 3),
-                "speech_duration_s": tinfo["speech_duration_s"],
-                "lead_in_s": tinfo["lead_in_s"],
-                "tail_pad_s": tinfo["tail_pad_s"],
-                "narration": sc["narration"],
-                "word_count": tinfo["word_count"],
-                "wpm": tinfo["wpm"],
-                "tts_provider": tinfo["provider"],
-                "tts_model": tinfo["model"],
-                "tts_voice": tinfo["voice"],
-                "tts_cache_hash": tinfo["cache_hash"],
-                "capture_clip": sc["capture_clip"],
-                "capture_duration_s": cap_info.get("duration_s"),
-                "capture_urls": cap_info.get("urls", []),
-                "lower_third": sc.get("lower_third"),
-                "attribution_badge": sc.get("attribution_badge"),
-                "callout": sc.get("callout"),
-                "captions": cues,
-            }
-        )
+        scene_entry = {
+            "id": sc["id"],
+            "index": sc["index"],
+            "title": sc["title"],
+            "chapter": sc["chapter"],
+            "target_window": sc["target_window"],
+            "start_s": tinfo["start_s"],
+            "end_s": tinfo["end_s"],
+            "duration_s": tinfo["scene_duration_s"],
+            "start_frame": cursor_frame,
+            "duration_frames": duration_frames,
+            "speech_start_s": round(tinfo["start_s"] + tinfo["lead_in_s"], 3),
+            "speech_duration_s": tinfo["speech_duration_s"],
+            "lead_in_s": tinfo["lead_in_s"],
+            "tail_pad_s": tinfo["tail_pad_s"],
+            "narration": sc["narration"],
+            "word_count": tinfo["word_count"],
+            "wpm": tinfo["wpm"],
+            "tts_provider": tinfo["provider"],
+            "tts_model": tinfo["model"],
+            "tts_voice": tinfo["voice"],
+            "tts_cache_hash": tinfo["cache_hash"],
+            "accepted_audio_sha256": tinfo.get("accepted_audio_sha256"),
+            "tts_attempts": tinfo.get("attempts", 1),
+            "tts_retries": tinfo.get("retries", 0),
+            "tts_costs_estimated_usd": {
+                "synthesis_usd": tinfo.get("tts_estimated_usd", 0.0),
+                "verification_stt_usd": tinfo.get("stt_estimated_usd", 0.0),
+                "total_usd": tinfo.get("total_scene_cost_usd", 0.0),
+            },
+            "tts_verification": tinfo.get("verification"),
+            "tts_attempt_history": tinfo.get("attempt_history", []),
+            "capture_clip": sc["capture_clip"],
+            "capture_duration_s": cap_info.get("duration_s"),
+            "capture_urls": cap_info.get("urls", []),
+            "lower_third": sc.get("lower_third"),
+            "attribution_badge": sc.get("attribution_badge"),
+            "callout": sc.get("callout"),
+            "captions": cues,
+        }
+        manifest_scenes.append(scene_entry)
         cursor_frame += duration_frames
 
     # Write SRT
@@ -321,22 +365,29 @@ def main() -> int:
         srt_lines.append(cue["text"])
         srt_lines.append("")
     srt_text = "\n".join(srt_lines)
-    CAPTIONS_OUT_SRT.write_text(srt_text, encoding="utf-8")
-    CAPTIONS_TRACKED_SRT.write_text(srt_text, encoding="utf-8")
+    captions_out_srt.write_text(srt_text, encoding="utf-8")
+    if captions_tracked_srt is not None:
+        captions_tracked_srt.write_text(srt_text, encoding="utf-8")
 
-    # Save audio metrics + scene-manifest.json
+    # Save audio metrics + scene manifest
     audio_metrics = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "narration_wav": voice_metrics,
         "master_mix_wav": mix_metrics,
         "underscore_license": "Original procedural composition authored for Dead Reckoning (MIT / CC0)",
-        "provider": narration_cfg["active_provider"],
+        "provider": timings.get("provider", narration_cfg["active_provider"]),
+        "model": timings.get("model"),
+        "voice": timings.get("voice"),
         "spend_ledger": timings.get("spend_ledger", {}),
     }
-    AUDIO_METRICS_PATH.write_text(json.dumps(audio_metrics, indent=2) + "\n", encoding="utf-8")
+    audio_metrics_out.write_text(json.dumps(audio_metrics, indent=2) + "\n", encoding="utf-8")
 
+    total_duration_s = round(cursor_frame / fps, 3)
     scene_manifest = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "preview_mode": preview_dir is not None,
+        "evidence_lock_snapshot_id": scenes_cfg.get("evidence_lock_snapshot_id"),
+        "evidence_lock_as_of_date": scenes_cfg.get("evidence_lock_as_of_date"),
         "project": scenes_cfg["project"],
         "subtitle": scenes_cfg["subtitle"],
         "tagline": scenes_cfg["tagline"],
@@ -347,16 +398,18 @@ def main() -> int:
         "fps": fps,
         "width": scenes_cfg["width"],
         "height": scenes_cfg["height"],
-        "total_duration_s": round(cursor_frame / fps, 3),
+        "total_duration_s": total_duration_s,
         "total_frames": cursor_frame,
         "max_duration_s": scenes_cfg["max_duration_s"],
+        "under_180s": total_duration_s < float(scenes_cfg["max_duration_s"]),
+        "narration_verification": timings.get("narration_verification"),
         "audio_master": audio_metrics,
         "scenes": manifest_scenes,
     }
-    SCENE_MANIFEST_PATH.write_text(json.dumps(scene_manifest, indent=2) + "\n", encoding="utf-8")
+    scene_manifest_out.write_text(json.dumps(scene_manifest, indent=2) + "\n", encoding="utf-8")
     print(
-        f"[master] Wrote {SCENE_MANIFEST_PATH.name} ({cursor_frame} frames = {cursor_frame / fps:.2f}s) "
-        f"and {len(all_cues)} caption cues -> captions.srt"
+        f"[master] Wrote {scene_manifest_out.name} ({cursor_frame} frames = {total_duration_s:.2f}s, "
+        f"under_180s={scene_manifest['under_180s']}) and {len(all_cues)} caption cues -> {captions_out_srt.name}"
     )
     return 0
 

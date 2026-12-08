@@ -144,6 +144,11 @@ def main() -> int:
 
     # Extract 2 frames from every scene for visual inspection
     manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    nv = manifest.get("narration_verification")
+    if isinstance(nv, dict) and nv.get("enabled"):
+        checks["narration_verification_passed"] = bool(
+            nv.get("all_passed") and nv.get("closing_tagline_verified")
+        )
     QA_FRAMES_DIR.mkdir(parents=True, exist_ok=True)
     extracted = []
     for sc in manifest["scenes"]:
