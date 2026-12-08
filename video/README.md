@@ -42,16 +42,17 @@ If Marin ever hits the 3-attempt manual-review gate on a tight deadline, invoke 
 npm run tts:fallback:cedar && npm run music && npm run master && npm run render && npm run qa
 ```
 
-## Non-Destructive Marin Preview Track
+## Non-Destructive Marin Preview & Soundtrack Mix Auditions
 
-To regenerate or inspect the verified Marin preview track without overwriting the existing Cedar `out/dead-reckoning-demo.mp4` or `out/narration.wav`:
+To regenerate the verified Marin preview track or render the three loudness-matched soundtrack mix auditions (`Mix A` control, `Mix B` +4 dB, `Mix C` +7 dB, `$0.00` API cost) without touching the existing Cedar production artifacts:
 
 ```sh
 cd /Users/hmarquardt/dead-reckoning-video/video
 npm run tts:preview:marin
+npm run mix:auditions
 ```
 
-Outputs are written exclusively under `video/out/marin-preview/` (`narration-marin.wav`, `narration-marin-with-underscore.wav`, `captions-marin.srt`, `scene-manifest-marin.json`).
+Once you choose a soundtrack preset (`mix_a_control`, `mix_b_plus4db`, or `mix_c_plus7db`), set `soundtrack.active_preset` in `video/narration.config.json` before running `npm run refresh:final` on December 13/14 (which also applies modest ~18-word screenplay tightening in `evidence_lock.py` to target **`165–170 s`** naturally at `1.0x` speed).
 
 ## Rebuilding Without Changing Locked Evidence
 

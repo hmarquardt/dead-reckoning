@@ -1,12 +1,15 @@
 # Dead Reckoning — Audio Production Report (`AUDIO_PRODUCTION.md`)
 
-## 1. Selected Production Narrator, Hackathon Fallback & Preserved Archives
+## 1. Owner-Approved Production Narrator, Hackathon Fallback & Preserved Archives
 
-- **Owner-Selected Preferred Production Narrator (Bake-Off v2 Candidate A):** OpenAI **`openai_realtime`** · Model **`gpt-realtime-2.1`** · Voice **`marin`** · Speed `1.00`, gated by mandatory closed-loop independent STT verification (`video/scripts/narration_verifier.py`).
+- **Owner-Approved Final Production Narrator (Bake-Off v2 Candidate A, Approved `2026-12-08`):** OpenAI **`openai_realtime`** · Model **`gpt-realtime-2.1`** · Voice **`marin`** · Speed `1.00`, gated by mandatory closed-loop independent STT verification (`video/scripts/narration_verifier.py`). **No further voice auditions are required.**
 - **Hackathon Fallback Narrator (Bake-Off v2 Candidate B):** OpenAI **`openai`** · Model **`gpt-4o-mini-tts-2025-12-15`** · Voice **`cedar`** · Speed `1.00` (invoke via `npm run tts:fallback:cedar` if Marin ever hits the 3-attempt manual-review gate on a tight deadline).
-- **Complete Marin Preview Track (Pending Owner Listening Approval):** Mastered non-destructively into `video/out/marin-preview/` (`narration-marin.wav`, `narration-marin-with-underscore.wav`, `captions-marin.srt`, `scene-manifest-marin.json`), verified `7/7` scenes at **`0.0000` WER**, projected assembled video duration **`174.70 s`** (`< 180 s` limit).
+- **Complete Marin Preview & Soundtrack Mix Auditions (`$0.00` additional API cost):**
+  - Verified clean narration (`7/7` scenes at **`0.0000` WER**, `174.70 s` projected current screenplay): `video/out/marin-preview/narration-marin.wav`
+  - Three loudness-matched soundtrack mix previews (`video/out/marin-preview/mix-auditions/`): `mix-A-control.wav` (existing control), `mix-B-plus4db.wav` (+4 dB base gain, dynamic 7-scene D-Dorian, gentle ducking), and `mix-C-plus7db.wav` (+7 dB base gain, dynamic 7-scene D-Dorian, gentle ducking). Full measured metrics in `mix-comparison-report.json`.
+- **December 13/14 Runtime Target (`165–170 s`):** Modest screenplay tightening (~18 words trimmed across Scenes 3–6 in `video/scripts/evidence_lock.py --sync`, preserving all dates, qualifications, and technical terms without artificial speech acceleration) brings the projected December 13/14 Marin render from `174.70 s` to **`~166.5 s`**.
 - **Preserved Production Video & Archives (Unchanged):**
-  - **Existing Cedar v2 Production Cut (`166.05 s`):** `video/out/dead-reckoning-demo.mp4`, `video/out/narration.wav`, `video/captions.srt`, `video/scene-manifest.json`, and `video/out/archive/cedar-v2-2026-12-08/` remain **100% untouched** pending owner approval and the Dec 13/14 refresh.
+  - **Existing Cedar v2 Production Cut (`166.05 s`):** `video/out/dead-reckoning-demo.mp4`, `video/out/narration.wav`, `video/captions.srt`, `video/scene-manifest.json`, and `video/out/archive/cedar-v2-2026-12-08/` remain **100% untouched** pending owner mix selection and the December 13/14 refresh.
   - **Onyx v1 First-Cut Baseline:** Preserved untouched under `video/out/archive/dead-reckoning-demo-onyx-v1.mp4` (`narration-onyx-v1.wav`, `captions-onyx-v1.srt`).
 
 ---
@@ -61,12 +64,18 @@ All accepted API calls are SHA-256 content-addressed in `video/cache/tts/` so un
 
 ---
 
-## 5. Audio Mastering & Underscore Licensing
+## 5. Audio Mastering, Dynamic 7-Scene Underscore & Configurable Mix Presets
 
 - **Narration Conditioning:** `75 Hz` high-pass filter, gentle `220 Hz` low-mid cleanup (`-1.2 dB`), `3.2 kHz` presence clarity (`+1.4 dB`), soft `2.2:1` compression (`-20 dB` threshold, `12 ms` attack, `140 ms` release).
-- **Clean Narration Export (`video/out/narration.wav`):** `48 kHz` 16-bit stereo PCM WAV, two-pass EBU R128 normalized to **`~-14.0 LUFS`**, True Peak **`<= -1.4 dBTP`**.
-- **Atmospheric Underscore (`video/scripts/generate_underscore.py`):** 100% original procedural D-Dorian harmonic pad + subtle felt pulse notes authored for Dead Reckoning (**MIT / CC0** — zero third-party samples or licensing risk).
-- **Full Master Mix (`video/cache/master-mix.wav` → `192 kbps` AAC in `dead-reckoning-demo.mp4`):** Sidechain-ducked underscore (`sidechaincompress`, `160 ms` attack, `680 ms` release), two-pass EBU R128 normalized to **`~-14.0 LUFS`**, True Peak **`<= -1.4 dBTP`**, zero distracting sound effects.
+- **Clean Narration Export (`video/out/narration.wav` / `video/out/marin-preview/narration-marin.wav`):** `48 kHz` 16-bit stereo PCM WAV, two-pass EBU R128 normalized to **`~-14.0 LUFS`**, True Peak **`<= -1.4 dBTP`**.
+- **Dynamic 7-Scene Atmospheric Underscore (`video/scripts/generate_underscore.py`):** 100% original procedural D-Dorian harmonic pad + felt-piano motifs authored for Dead Reckoning (**MIT / CC0** — zero third-party samples or licensing risk). Shaped across the 7 scene boundaries: stronger warm opening (Scene 1, `-21.14 LUFS`), restrained research cushion (Scenes 2–4, `-24.5` to `-25.5 LUFS`), subtle rhythmic & harmonic development during Solana Devnet receipt verification (Scene 5, `-21.18 LUFS`), grounded reflection (Scene 6, `-24.16 LUFS`), and a satisfying D-add9 closing resolution (Scene 7, `-20.02 LUFS`). Warm `2400 Hz` low-pass ensures translation on laptop and mobile speakers, while a subtle `2400 Hz` speech-pocket EQ dip (`-2.5` to `-3.0 dB`) on the music bus preserves Marin's vocal intelligibility.
+- **Configurable Mix Presets (`video/narration.config.json` → `soundtrack.presets`):** Intensity, sidechain ducking (`threshold`, `ratio`, `attack`, `release`), music weight, and speech-pocket EQ are all config-driven (overridable via `master_audio.py --mix-preset <name>`). Measured Marin mix auditions (`$0.00` API cost, `npm run mix:auditions`):
+
+| Mix Preview | Preset Key | Final Mix LUFS / TP | Pre-Duck Music LUFS | Post-Duck Music LUFS | Effective Ducking | Voice-to-Music Delta |
+| --- | --- | :---: | ---: | ---: | ---: | ---: |
+| **Mix A (Control)** | `mix_a_control` | `-14.01 LUFS` / `-1.50 dBTP` | `-44.43 LUFS` | `-53.31 LUFS` | `8.88 dB` | `39.30 dB` |
+| **Mix B (+4 dB)** | `mix_b_plus4db` | `-14.01 LUFS` / `-1.50 dBTP` | `-36.96 LUFS` | `-42.20 LUFS` | `5.24 dB` | `28.19 dB` |
+| **Mix C (+7 dB)** | `mix_c_plus7db` | `-14.02 LUFS` / `-1.50 dBTP` | `-33.96 LUFS` | `-39.46 LUFS` | `5.50 dB` | `25.45 dB` |
 
 ---
 

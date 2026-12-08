@@ -149,12 +149,186 @@ def build_scene_captions(scene_start_s: float, lead_in_s: float, speech_dur_s: f
     return cues
 
 
+def build_soundtrack_mix_filter(
+    total_s: float,
+    preset: dict,
+    *,
+    stem_only: bool = False,
+) -> str:
+    """Build FFmpeg filtergraph from configurable soundtrack intensity & ducking parameters."""
+    base_gain_db = float(preset.get("base_gain_db", -18.0))
+    eq_hz = int(preset.get("speech_pocket_eq_hz", 2400))
+    eq_db = float(preset.get("speech_pocket_eq_db", 0.0))
+    thresh = float(preset.get("duck_threshold", 0.015))
+    ratio = float(preset.get("duck_ratio", 4.5))
+    attack = float(preset.get("duck_attack_ms", 160))
+    release = float(preset.get("duck_release_ms", 680))
+    makeup = float(preset.get("duck_makeup", 1.0))
+    weight = float(preset.get("music_weight", 0.85))
+
+    eq_clause = f",equalizer=f={eq_hz}:t=q:w=1.1:g={eq_db:.2f}" if abs(eq_db) > 0.01 else ""
+    music_chain = (
+        f"[1:a]aloop=loop=-1:size=9000000,atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS"
+        f"{eq_clause},volume={base_gain_db:.2f}dB[music_base];"
+        f"[music_base][voice_sc]sidechaincompress="
+        f"threshold={thresh}:ratio={ratio}:attack={attack}:release={release}:makeup={makeup}"
+    )
+    if stem_only:
+        return (
+            f"[0:a]acopy[voice_sc];"
+            f"{music_chain},volume={weight:.3f}[mixout]"
+        )
+    return (
+        f"[0:a]asplit=2[voice_main][voice_sc];"
+        f"{music_chain}[music_ducked];"
+        f"[voice_main][music_ducked]amix=inputs=2:duration=first:weights=1 {weight:.3f}:normalize=0,"
+        f"alimiter=limit=0.89:attack=5:release=60[mixout]"
+    )
+
+
+def mix_narration_with_soundtrack(
+    *,
+    voice_wav: Path,
+    underscore_wav: Path,
+    out_wav: Path,
+    work_dir: Path,
+    total_s: float,
+    preset: dict,
+    target_lufs: float = -14.0,
+    target_tp: float = -1.5,
+    target_lra: float = 7.0,
+    measure_stems: bool = True,
+) -> dict:
+    """Mix mastered narration with underscore using configurable preset and measure exact deltas."""
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+
+    pre_norm_mix = work_dir / f"{out_wav.stem}-prenorm.wav"
+    mix_filter = build_soundtrack_mix_filter(total_s, preset, stem_only=False)
+    run(
+        [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(voice_wav),
+            "-i",
+            str(underscore_wav),
+            "-filter_complex",
+            mix_filter,
+            "-map",
+            "[mixout]",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            str(pre_norm_mix),
+        ]
+    )
+    mix_metrics = two_pass_loudnorm(
+        pre_norm_mix,
+        out_wav,
+        target_i=target_lufs,
+        target_tp=target_tp,
+        target_lra=target_lra,
+    )
+    pre_norm_mix.unlink(missing_ok=True)
+
+    if measure_stems:
+        voice_stats = measure_loudness(voice_wav)
+        voice_lufs = float(voice_stats["input_i"])
+
+        # Measure pre-ducked music stem (with base gain + speech-pocket EQ + weight)
+        pre_duck_wav = work_dir / f"{out_wav.stem}-music-preduck.wav"
+        eq_hz = int(preset.get("speech_pocket_eq_hz", 2400))
+        eq_db = float(preset.get("speech_pocket_eq_db", 0.0))
+        eq_clause = f",equalizer=f={eq_hz}:t=q:w=1.1:g={eq_db:.2f}" if abs(eq_db) > 0.01 else ""
+        base_gain_db = float(preset.get("base_gain_db", -18.0))
+        weight = float(preset.get("music_weight", 0.85))
+        run(
+            [
+                "ffmpeg",
+                "-y",
+                "-hide_banner",
+                "-i",
+                str(underscore_wav),
+                "-af",
+                f"aloop=loop=-1:size=9000000,atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS"
+                f"{eq_clause},volume={base_gain_db:.2f}dB,volume={weight:.3f}",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-c:a",
+                "pcm_s16le",
+                str(pre_duck_wav),
+            ]
+        )
+        pre_duck_stats = measure_loudness(pre_duck_wav)
+        pre_duck_lufs = float(pre_duck_stats["input_i"])
+        pre_duck_wav.unlink(missing_ok=True)
+
+        # Measure post-ducked music stem (exact music contribution under Marin's voice)
+        post_duck_wav = work_dir / f"{out_wav.stem}-music-postduck.wav"
+        stem_filter = build_soundtrack_mix_filter(total_s, preset, stem_only=True)
+        run(
+            [
+                "ffmpeg",
+                "-y",
+                "-hide_banner",
+                "-i",
+                str(voice_wav),
+                "-i",
+                str(underscore_wav),
+                "-filter_complex",
+                stem_filter,
+                "-map",
+                "[mixout]",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-c:a",
+                "pcm_s16le",
+                str(post_duck_wav),
+            ]
+        )
+        post_duck_stats = measure_loudness(post_duck_wav)
+        post_duck_lufs = float(post_duck_stats["input_i"])
+        post_duck_tp = float(post_duck_stats["input_tp"])
+        post_duck_lra = float(post_duck_stats["input_lra"])
+        post_duck_wav.unlink(missing_ok=True)
+
+        mix_metrics["narration_stem_lufs"] = voice_lufs
+        mix_metrics["music_pre_duck_lufs"] = pre_duck_lufs
+        mix_metrics["music_post_duck_lufs"] = post_duck_lufs
+        mix_metrics["music_post_duck_true_peak_dbtp"] = post_duck_tp
+        mix_metrics["music_post_duck_lra_lu"] = post_duck_lra
+        mix_metrics["effective_ducking_db"] = round(pre_duck_lufs - post_duck_lufs, 2)
+        mix_metrics["narration_to_music_pre_duck_delta_db"] = round(voice_lufs - pre_duck_lufs, 2)
+        mix_metrics["narration_to_music_post_duck_delta_db"] = round(voice_lufs - post_duck_lufs, 2)
+
+    return mix_metrics
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--preview-dir",
         default=None,
         help="Optional directory (relative to video/) for non-destructive narration preview mastering.",
+    )
+    parser.add_argument(
+        "--mix-preset",
+        default=None,
+        help="Optional soundtrack preset name from narration.config.json['soundtrack']['presets'].",
+    )
+    parser.add_argument(
+        "--underscore",
+        default=None,
+        help="Optional override path to underscore WAV (relative to video/ or absolute).",
     )
     args = parser.parse_args()
 
@@ -254,46 +428,51 @@ def main() -> int:
         f"TP {voice_metrics['output_true_peak_dbtp']:.2f} dBTP | LRA {voice_metrics['output_lra_lu']:.2f} LU"
     )
 
-    # 3. Mix mastered narration with ducked original atmospheric underscore
-    if not UNDERSCORE_WAV.exists():
-        raise FileNotFoundError(f"Missing underscore WAV: {UNDERSCORE_WAV}. Run generate_underscore.py first.")
-
-    pre_norm_mix = work_dir / "master-mix-prenorm.wav"
-    # Voice drives sidechaincompress on underscore so underscore sits ~-24dB in pauses and ducks ~7dB under speech
-    mix_filter = (
-        f"[0:a]asplit=2[voice_main][voice_sc];"
-        f"[1:a]aloop=loop=-1:size=9000000,atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS,volume=-18dB[music_base];"
-        f"[music_base][voice_sc]sidechaincompress=threshold=0.015:ratio=4.5:attack=160:release=680:makeup=1[music_ducked];"
-        f"[voice_main][music_ducked]amix=inputs=2:duration=first:weights=1 0.85:normalize=0,"
-        f"alimiter=limit=0.89:attack=5:release=60[mixout]"
+    # 3. Mix mastered narration with ducked original atmospheric underscore (configurable preset)
+    st_cfg = narration_cfg.get("soundtrack", {})
+    preset_name = args.mix_preset or st_cfg.get("active_preset", "mix_a_control")
+    presets = st_cfg.get("presets", {})
+    preset = presets.get(
+        preset_name,
+        {
+            "label": "Default control",
+            "base_gain_db": -18.0,
+            "speech_pocket_eq_hz": 2400,
+            "speech_pocket_eq_db": 0.0,
+            "duck_threshold": 0.015,
+            "duck_ratio": 4.5,
+            "duck_attack_ms": 160,
+            "duck_release_ms": 680,
+            "duck_makeup": 1.0,
+            "music_weight": 0.85,
+        },
     )
-    run(
-        [
-            "ffmpeg",
-            "-y",
-            "-hide_banner",
-            "-i",
-            str(master_voice_wav),
-            "-i",
-            str(UNDERSCORE_WAV),
-            "-filter_complex",
-            mix_filter,
-            "-map",
-            "[mixout]",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "-c:a",
-            "pcm_s16le",
-            str(pre_norm_mix),
-        ]
-    )
+    if args.underscore:
+        u_path = Path(args.underscore)
+        underscore_path = u_path if u_path.is_absolute() else (ROOT / u_path)
+    else:
+        underscore_path = UNDERSCORE_WAV
+    if not underscore_path.exists():
+        raise FileNotFoundError(f"Missing underscore WAV: {underscore_path}. Run generate_underscore.py first.")
 
-    mix_metrics = two_pass_loudnorm(pre_norm_mix, master_mix_wav)
+    mix_metrics = mix_narration_with_soundtrack(
+        voice_wav=master_voice_wav,
+        underscore_wav=underscore_path,
+        out_wav=master_mix_wav,
+        work_dir=work_dir,
+        total_s=total_s,
+        preset=preset,
+        target_lufs=float(st_cfg.get("target_integrated_lufs", -14.0)),
+        target_tp=float(st_cfg.get("target_true_peak_dbtp", -1.5)),
+        target_lra=float(st_cfg.get("target_lra_lu", 7.0)),
+        measure_stems=True,
+    )
+    mix_metrics["preset_name"] = preset_name
+    mix_metrics["preset_config"] = preset
     print(
-        f"[master] {master_mix_wav.name} -> {mix_metrics['output_lufs']:.2f} LUFS | "
-        f"TP {mix_metrics['output_true_peak_dbtp']:.2f} dBTP | LRA {mix_metrics['output_lra_lu']:.2f} LU"
+        f"[master] {master_mix_wav.name} ({preset_name}) -> {mix_metrics['output_lufs']:.2f} LUFS | "
+        f"TP {mix_metrics['output_true_peak_dbtp']:.2f} dBTP | LRA {mix_metrics['output_lra_lu']:.2f} LU | "
+        f"voice-to-music={mix_metrics.get('narration_to_music_post_duck_delta_db')} dB"
     )
 
     # 4. Build synchronized captions + scene manifest (including verification, retries, costs, accepted hashes)

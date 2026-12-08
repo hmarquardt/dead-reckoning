@@ -249,12 +249,14 @@ def sync_evidence(preferred_sig: str | None = None) -> dict:
     s_by_id = {s["id"]: s for s in scenes_cfg["scenes"]}
 
     # Scene 3: Distinguish discovery frame vs smaller monitored cohort, dated!
+    # Tightened modestly (~18 words saved across Scenes 3-6) so Marin's natural 1.0x
+    # delivery targets ~166-168s (inside 165-170s) on the Dec 13/14 refresh.
     s3_narration = (
-        f"Market ecology begins with CoinGecko Analyst API and GeckoTerminal data. "
+        f"Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. "
         f"Every fifteen minutes, an isolated collector samples new Solana pools across Pump.fun, PumpSwap, Meteora, and Raydium — "
-        f"retaining zero-liquidity failures. "
+        f"keeping zero-liquidity failures. "
         f"As of {as_of_spoken}, {disc_spoken} pools entered the twenty-four-hour discovery frame with {int_to_words(int(dq['recorded_gaps']))} gaps; "
-        f"inside the smaller monitored cohort of {int_to_words(monitored)} pools, "
+        f"in the {int_to_words(monitored)}-pool monitored cohort, "
         f"{int_to_words(stable_pct_int)} percent are stable and {int_to_words(distressed_pct_int)} percent are dormant or distressed."
     )
     s_by_id["scene-03"]["narration"] = s3_narration
@@ -266,10 +268,9 @@ def sync_evidence(preferred_sig: str | None = None) -> dict:
         "text": f"{discovery_frame:,} discovery-frame pools · {monitored} actively monitored ({stable_pct:.1f}% stable, {distressed_pct:.1f}% dormant/distressed) · {int(dq['recorded_gaps'])} gaps",
     }
 
-    # Scene 4: Dated Proof of Signal + explicit withheld rankings
+    # Scene 4: Dated Proof of Signal + explicit withheld rankings (modestly tightened)
     s4_narration = (
-        f"Describing the past is only half the instrument. "
-        f"In a physically separate worker with zero CoinGecko credentials, Dead Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of Signal. "
+        f"In a separate worker with zero CoinGecko credentials, Dead Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of Signal. "
         f"Five pinned language models compete against statistical baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons. "
         f"As of {as_of_spoken}, no model has shown predictive skill, so rankings stay withheld."
     )
@@ -286,8 +287,7 @@ def sync_evidence(preferred_sig: str | None = None) -> dict:
     leaves_words = int_to_words(verified_receipt["leaf_count"])
     s5_narration = (
         f"Every forecast batch is hashed into a Merkle root and committed to Solana Devnet as an SPL Memo before its outcome window opens. "
-        f"In the Receipt Book, inspect this {as_of_spoken} twenty-four-hour AI batch of {leaves_words} forecasts on Solana Explorer "
-        f"to verify its timestamp precedes the deadline. "
+        f"In the Receipt Book, this {as_of_spoken} twenty-four-hour batch of {leaves_words} forecasts verifies on Solana Explorer ahead of its deadline. "
         f"A receipt proves when a forecast was made — never that it was right."
     )
     s_by_id["scene-05"]["narration"] = s5_narration
@@ -305,10 +305,10 @@ def sync_evidence(preferred_sig: str | None = None) -> dict:
         ),
     }
 
-    # Scene 6: Exact qualified observed findings, dated!
+    # Scene 6: Exact qualified observed findings, dated! (modestly tightened)
     s6_narration = (
-        f"Each day, The Daily Reckoning pairs bounded CoinGecko aggregates with separate Solana chain measurements, never pooled. "
-        f"In the {as_of_spoken} data, {int_to_words(indep_collapses)} of {int_to_words(indep_pools)} independent pools saw a fifty-percent quote-reserve drawdown with {int_to_words(indep_recoveries)} recoveries so far, "
+        f"Each day, The Daily Reckoning pairs bounded CoinGecko aggregates with separate Solana measurements, never pooled. "
+        f"In {as_of_spoken} data, {int_to_words(indep_collapses)} of {int_to_words(indep_pools)} independent pools saw a fifty-percent quote-reserve drawdown with {int_to_words(indep_recoveries)} recoveries so far, "
         f"censoring concentrates in the busiest pools, and every model still trails climatology — an early, small-sample, valid scientific outcome."
     )
     s_by_id["scene-06"]["narration"] = s6_narration

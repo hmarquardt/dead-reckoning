@@ -1,7 +1,68 @@
 {
   "active_provider": "openai_realtime",
   "fallback_provider": "openai",
+  "owner_approved_narrator": {
+    "approved": true,
+    "approved_date": "2026-12-08",
+    "candidate": "A",
+    "provider": "openai_realtime",
+    "model": "gpt-realtime-2.1",
+    "voice": "marin",
+    "fallback_candidate": "B",
+    "fallback_provider": "openai",
+    "fallback_model": "gpt-4o-mini-tts-2025-12-15",
+    "fallback_voice": "cedar",
+    "no_further_voice_auditions": true
+  },
   "budget_cap_usd": 10.0,
+  "soundtrack": {
+    "active_preset": "mix_a_control",
+    "owner_mix_selection_pending": true,
+    "target_integrated_lufs": -14.0,
+    "target_true_peak_dbtp": -1.5,
+    "target_lra_lu": 7.0,
+    "presets": {
+      "mix_a_control": {
+        "label": "Mix A — Existing soundtrack level (control)",
+        "use_dynamic_underscore": false,
+        "base_gain_db": -18.0,
+        "speech_pocket_eq_hz": 2400,
+        "speech_pocket_eq_db": 0.0,
+        "duck_threshold": 0.015,
+        "duck_ratio": 4.5,
+        "duck_attack_ms": 160,
+        "duck_release_ms": 680,
+        "duck_makeup": 1.0,
+        "music_weight": 0.85
+      },
+      "mix_b_plus4db": {
+        "label": "Mix B — Dynamic 7-scene soundtrack (~+4 dB base gain, gentle ducking)",
+        "use_dynamic_underscore": true,
+        "base_gain_db": -14.0,
+        "speech_pocket_eq_hz": 2400,
+        "speech_pocket_eq_db": -2.5,
+        "duck_threshold": 0.03,
+        "duck_ratio": 2.0,
+        "duck_attack_ms": 120,
+        "duck_release_ms": 550,
+        "duck_makeup": 1.0,
+        "music_weight": 1.0
+      },
+      "mix_c_plus7db": {
+        "label": "Mix C — Dynamic 7-scene soundtrack (~+7 dB base gain, gentle ducking)",
+        "use_dynamic_underscore": true,
+        "base_gain_db": -11.0,
+        "speech_pocket_eq_hz": 2400,
+        "speech_pocket_eq_db": -3.0,
+        "duck_threshold": 0.03,
+        "duck_ratio": 2.2,
+        "duck_attack_ms": 110,
+        "duck_release_ms": 520,
+        "duck_makeup": 1.0,
+        "music_weight": 1.0
+      }
+    }
+  },
   "voice_direction": "Speak as a seasoned science documentary narrator — warm, mature, intelligent, curious, and quietly authoritative. Conversational and unhurried rather than theatrical. Use natural breathing, intentional brief pauses at dashes and sentence boundaries, and subtle understated emphasis on analytical contrasts. Avoid hype, corporate enthusiasm, salesmanship, or promotional cadence. Read every single word verbatim with crisp articulation, especially plural endings like recoveries (re-KUV-er-eez), token (TOH-ken, never 'taken'), quote-reserve (kwoht re-ZURV), CoinGecko (coin-GEK-oh), Solana (soh-LAH-nah), Pump.fun (pump dot fun), PumpSwap (pump-swahp), Mainnet (MAIN-net), Devnet (DEV-net), GeckoTerminal (gek-oh-TER-mi-nal), Meteora (mee-tee-OR-ah), Raydium (RAY-dee-um), Merkle (MER-kul), SPL Memo (S-P-L MEM-oh), and deadreckoning dot elasticbanana dot com.",
   "verification": {
     "enabled": true,

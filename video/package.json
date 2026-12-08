@@ -12,6 +12,7 @@
     "tts": "python3 scripts/tts_engine.py --render",
     "tts:preview:marin": "python3 scripts/tts_engine.py --render --preview-dir out/marin-preview && python3 scripts/master_audio.py --preview-dir out/marin-preview",
     "tts:fallback:cedar": "python3 scripts/tts_engine.py --render --provider openai",
+    "mix:auditions": "python3 scripts/audition_soundtrack_mixes.py",
     "capture": "python3 scripts/capture_site.py",
     "music": "python3 scripts/generate_underscore.py",
     "master": "python3 scripts/master_audio.py",

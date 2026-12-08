@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import master_audio  # noqa: E402
 import narration_verifier as nv  # noqa: E402
 import tts_engine  # noqa: E402
 
@@ -195,6 +196,29 @@ class NarrationVerifierTests(unittest.TestCase):
         res = nv.verify_transcript(canonical, whisper, duration_s=11.0)
         self.assertTrue(res["passed"], f"Expected pass, got failures: {res['failure_reasons']}")
         self.assertTrue(res["closing_tagline"]["passed"])
+
+    def test_tightened_dec_13_14_templates_verify_and_soundtrack_presets_build(self) -> None:
+        canonical = (
+            "As of December fourteenth, over two thousand pools entered the twenty-four-hour "
+            "discovery frame with zero gaps; in the sixty-pool monitored cohort, "
+            "sixty-three percent are stable and twenty-three percent are dormant or distressed."
+        )
+        whisper = (
+            "As of December 14th, over 2,000 pools entered the 24-hour "
+            "discovery frame with 0 gaps. In the 60-pool monitored cohort, "
+            "63% are stable and 23% are dormant or distressed."
+        )
+        res = nv.verify_transcript(canonical, whisper, duration_s=14.0)
+        self.assertTrue(res["passed"], f"Tightened template failed: {res['failure_reasons']}")
+
+        cfg = json.loads((Path(__file__).resolve().parent.parent / "narration.config.json").read_text(encoding="utf-8"))
+        self.assertTrue(cfg["owner_approved_narrator"]["approved"])
+        self.assertEqual(cfg["owner_approved_narrator"]["voice"], "marin")
+        for key in ("mix_a_control", "mix_b_plus4db", "mix_c_plus7db"):
+            preset = cfg["soundtrack"]["presets"][key]
+            flt = master_audio.build_soundtrack_mix_filter(166.5, preset)
+            self.assertIn(f"volume={preset['base_gain_db']:.2f}dB", flt)
+            self.assertIn(f"ratio={preset['duck_ratio']}", flt)
 
 
 class ClosedLoopRetryAndCacheTests(unittest.TestCase):
