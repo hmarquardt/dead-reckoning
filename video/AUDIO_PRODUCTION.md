@@ -4,9 +4,10 @@
 
 - **Owner-Approved Final Narrator (Locked `2026-12-08`, Candidate A):** OpenAI **`openai_realtime`** · Model **`gpt-realtime-2.1`** · Voice **`marin`** · Speed `1.00`, gated by mandatory closed-loop independent STT verification (`video/scripts/narration_verifier.py`). **No further voice auditions are required.**
 - **Owner-Approved Final Soundtrack Mix (Locked `2026-12-08`, Mix C):** Preset **`mix_c_plus7db`** in `video/narration.config.json` — 7-scene dynamic D-Dorian underscore (`+7.0 dB` base gain vs. control, `2.2:1` gentle sidechain ducking, `-3.0 dB` `2400 Hz` speech-pocket EQ, measured **`-14.02 LUFS` / `-1.50 dBTP`**, `25.45 dB` voice-to-music delta). **No further mix auditions are required.**
-- **Creative Refresh Status (`2026-12-13` Executed):** Final December 13 evidence refresh executed cleanly against the canonical `2026-12-13T15:30:00Z` cutoff (`video/canonical-evidence-manifest.json`), rendering **`165.65 s`** (`4,970` frames @ `30 fps`), **`-14.01 LUFS` / `-1.48 dBTP`** (`mix_c_plus7db`, `25.37 dB` voice-to-music delta), **`100% WER = 0.0000`** across all 7 scenes (`1` retry on `scene-04`).
+- **Creative Refresh Status (`2026-12-13` Final Editorial Cut):** Final December 13 evidence refresh + editorial qualification refinement executed cleanly against the canonical `2026-12-13T15:30:00Z` cutoff (`video/canonical-evidence-manifest.json`), rendering **`167.93 s`** (`5,038` frames @ `30 fps`), **`-14.01 LUFS` / `-1.45 dBTP`** (`mix_c_plus7db`, `25.24 dB` voice-to-music delta), **`100% WER = 0.0000`** across all 7 scenes (`4` cache hits on Scenes 2, 5, 6, 7).
 - **Hackathon Fallback Narrator (Candidate B):** OpenAI **`openai`** · Model **`gpt-4o-mini-tts-2025-12-15`** · Voice **`cedar`** · Speed `1.00` (`npm run tts:fallback:cedar`).
-- **Preserved December 8 Fallbacks (Unchanged):**
+- **Preserved Fallbacks (Unchanged):**
+  - **Dec 13 Marin v1 Fallback Cut (`165.65 s`):** `video/out/archive/marin-dec13-v1-2026-12-13/` (`bb56bdea5ab0e44ead13dac06122123d18a75de5b1c5ff566847afb51036f591`).
   - **Cedar v2 Archived Production Cut (`166.05 s`):** `video/out/archive/cedar-v2-2026-12-08/` (`1ac9bfc6de9331b41be02624b2905826b39d44833f9a7e2e13076c20dea8b843`) and `video/out/archive/pre-dec13-refresh-backup/` remain **100% untouched**.
   - **Verified Marin Preview & Mix C Audio (`174.70 s`):** `video/out/marin-preview/` (`narration-marin.wav`, `mix-auditions/mix-C-plus7db.wav`, `scene-manifest-marin.json`) and verified SHA-256 accepted scenes in `video/cache/tts/` are preserved as fallbacks.
   - **Onyx v1 First-Cut Baseline:** Preserved untouched under `video/out/archive/dead-reckoning-demo-onyx-v1.mp4` (`narration-onyx-v1.wav`, `captions-onyx-v1.srt`).
@@ -59,9 +60,9 @@ All accepted API calls are SHA-256 content-addressed in `video/cache/tts/` so un
 | Bake-Off v2 Whisper STT alignment (`whisper-1`, 12 WAVs) | 12 | `~$0.0504` |
 | Marin preview synthesis (`gpt-realtime-2.1`, 7 scenes incl. retries & initial Scene 6 halt) | 15 | `~$0.5499` |
 | Marin preview independent STT verification (`whisper-1`, 15 takes) | 15 | `~$0.0377` |
-| **Dec 13 Final Marin Refresh (`gpt-realtime-2.1`, 7 scenes incl. 1 retry)** | **8** | **`~$0.2607`** |
-| **Dec 13 Final Refresh STT Verification (`whisper-1`, 8 takes)** | **8** | **`~$0.0179`** |
-| **Cumulative Estimated Spend vs. $10.00 Approved Cap (Dec 13 Incr: `$0.2786`)** | **101** | **`~$1.5678` (~15.7% of $10.00 cap, estimated)** |
+| Dec 13 Initial Marin Refresh (`gpt-realtime-2.1` + `whisper-1`) | 16 | `~$0.2786` |
+| **Dec 13 Editorial Refinement (Scenes 1, 3, 4; 4 cache hits @ `$0.00`)** | **14** | **`~$0.2867`** |
+| **Cumulative Estimated Spend vs. $10.00 Approved Cap (Dec 13 Total: `$0.5653`)** | **115** | **`~$1.8545` (~18.5% of $10.00 cap, estimated)** |
 
 ---
 

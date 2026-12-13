@@ -20,12 +20,12 @@ The Daily Reckoning: https://deadreckoning.elasticbanana.com/daily-reckoning
 ### Chapters
 
 0:00 Studying tokens like wildlife
-0:20 Open-source observatory architecture
-0:38 CoinGecko market ecology & non-repricing halvings
-1:05 Proof of Signal: 5 AI models vs. statistical baselines
-1:35 Solana Devnet cryptographic forecast receipts
-1:56 Informative censoring & honest negative findings
-2:24 Scope limits, live observatory & links
+0:22 Open-source observatory architecture
+0:41 CoinGecko market ecology & non-repricing halvings
+1:09 Proof of Signal: 5 AI models vs. statistical baselines
+1:37 Solana Devnet cryptographic forecast receipts
+1:59 Informative censoring & honest negative findings
+2:26 Scope limits, live observatory & links
 
 ---
 

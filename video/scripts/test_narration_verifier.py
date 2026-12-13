@@ -149,17 +149,16 @@ class NarrationVerifierTests(unittest.TestCase):
         scenes = {s["id"]: s for s in json.loads(SCENES_PATH.read_text(encoding="utf-8"))["scenes"]}
         samples = {
             "scene-03": (
-                "Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. "
-                "Across 11 days with 0 gaps, we observed over 24,000 pools across major exchanges "
-                "and followed 768 pools in daily cohorts, seeing nearly 61% "
-                "conditional survival with most drops in hour 1. "
-                "After non-repricing halvings, 0 of 140 distinct pools recovered."
+                "Using CoinGecko Analyst API and GeckoTerminal across 11 days with 0 gaps, "
+                "we observed over 24,000 pools and followed 768 in daily cohorts, "
+                "where the estimated proportion avoiding a 50% liquidity loss over 24 hours after enrollment is nearly 61%. "
+                "0 of 140 distinct non-repricing pools recovered to at least half their pre-drop liquidity within 2 hours."
             ),
             "scene-04": (
                 "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, 5 leading AI models "
                 "compete against conventional baselines on identical frozen evidence across 1, 6, 24, and "
                 "72-hour horizons — over 63,000 forecasts including 12 matured "
-                "72-hour rounds. Across 40 model comparisons, 0 beat the empirical reference, "
+                "72-hour rounds. Across 40 model comparisons, 0 beat the retrospective empirical reference, "
                 "so rankings stay withheld."
             ),
             "scene-05": (

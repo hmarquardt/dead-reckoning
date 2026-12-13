@@ -402,7 +402,7 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
         "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. "
         "Thousands of Solana tokens launch every day, and price charts act like highlight reels — "
         "forgetting pools that vanish overnight. "
-        "We track every newborn pool forward without interfering, keeping every failure."
+        "We follow selected pools without interfering, recording failures as carefully as successes."
     )
     s_by_id["scene-01"]["narration"] = s1_narration
     s_by_id["scene-01"].pop("tts_text", None)
@@ -418,11 +418,10 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
 
     # Scene 3: CoinGecko large-scale discovery + conditional survival + empirical halving contrast (Priorities 2 & 3)
     s3_narration = (
-        "Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. "
-        "Across eleven days with zero gaps, we observed over twenty-four thousand pools across major exchanges "
-        "and followed seven hundred sixty-eight pools in daily cohorts, seeing nearly sixty-one percent "
-        "conditional survival with most drops in hour one. "
-        "After non-repricing halvings, zero of one hundred forty distinct pools recovered."
+        "Using CoinGecko Analyst API and GeckoTerminal across eleven days with zero gaps, "
+        "we observed over twenty-four thousand pools and followed seven hundred sixty-eight in daily cohorts, "
+        "where the estimated proportion avoiding a fifty-percent liquidity loss over twenty-four hours after enrollment is nearly sixty-one percent. "
+        "Zero of one hundred forty distinct non-repricing pools recovered to at least half their pre-drop liquidity within two hours."
     )
     s_by_id["scene-03"]["narration"] = s3_narration
     s_by_id["scene-03"].pop("tts_text", None)
@@ -432,8 +431,8 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
         "label": f"{as_of_date} (15:30 UTC) · COINGECKO ECOLOGY",
         "text": (
             f"{tot_obs['distinct_pools_any_source']:,} pools observed · {tot_obs['monitored_snapshot_pools']} monitored · "
-            f"Conditional 24h survival {km['value']*100:.2f}% (95% CI 57.13%–64.12%) · "
-            f"0/{halvings['non_repricing_classified_distinct_pools']} distinct non-repricing halvings recovered"
+            f"Est. {km['value']*100:.2f}% avoiding >=50% liquidity loss over 24h after enrollment · "
+            f"0/{halvings['non_repricing_classified_distinct_pools']} distinct non-repricing pools recovered >=50% in 2h"
         ),
     }
 
@@ -442,7 +441,7 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
         "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models "
         "compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and "
         "seventy-two hour horizons — over sixty-three thousand forecasts including twelve matured "
-        "seventy-two-hour rounds. Across forty model comparisons, zero beat the empirical reference, "
+        "seventy-two-hour rounds. Across forty model comparisons, zero beat the retrospective empirical reference, "
         "so rankings stay withheld."
     )
     s_by_id["scene-04"]["narration"] = s4_narration
@@ -454,7 +453,7 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
         "text": (
             f"{int(pos['total_forecasts_issued']):,} forecasts ({int(pos['total_rounds'])} rounds, "
             f"{int(pos['rounds_72h_matured'])}/{int(pos['rounds_72h_total'])} matured 72h) · "
-            f"0/{int(pos['ai_predictive_skill_over_climatology']['total_cells'])} AI cells BSS > 0 vs empirical reference — rankings withheld."
+            f"0/{int(pos['ai_predictive_skill_over_climatology']['total_cells'])} AI cells BSS > 0 vs retrospective empirical reference — rankings withheld."
         ),
     }
 

@@ -34,7 +34,7 @@
         "label": "THE MISSING INSTRUMENT",
         "text": "Price tickers rarely tell you whether a long-tail pool still holds liquidity a day later."
       },
-      "narration": "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. Thousands of Solana tokens launch every day, and price charts act like highlight reels \u2014 forgetting pools that vanish overnight. We track every newborn pool forward without interfering, keeping every failure."
+      "narration": "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. Thousands of Solana tokens launch every day, and price charts act like highlight reels \u2014 forgetting pools that vanish overnight. We follow selected pools without interfering, recording failures as carefully as successes."
     },
     {
       "id": "scene-02",
@@ -78,9 +78,9 @@
         "show_from_pct": 0.45,
         "show_to_pct": 0.95,
         "label": "2026-12-13 (15:30 UTC) \u00b7 COINGECKO ECOLOGY",
-        "text": "24,057 pools observed \u00b7 768 monitored \u00b7 Conditional 24h survival 60.73% (95% CI 57.13%\u201364.12%) \u00b7 0/140 distinct non-repricing halvings recovered"
+        "text": "24,057 pools observed \u00b7 768 monitored \u00b7 Est. 60.73% avoiding >=50% liquidity loss over 24h after enrollment \u00b7 0/140 distinct non-repricing pools recovered >=50% in 2h"
       },
-      "narration": "Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. Across eleven days with zero gaps, we observed over twenty-four thousand pools across major exchanges and followed seven hundred sixty-eight pools in daily cohorts, seeing nearly sixty-one percent conditional survival with most drops in hour one. After non-repricing halvings, zero of one hundred forty distinct pools recovered."
+      "narration": "Using CoinGecko Analyst API and GeckoTerminal across eleven days with zero gaps, we observed over twenty-four thousand pools and followed seven hundred sixty-eight in daily cohorts, where the estimated proportion avoiding a fifty-percent liquidity loss over twenty-four hours after enrollment is nearly sixty-one percent. Zero of one hundred forty distinct non-repricing pools recovered to at least half their pre-drop liquidity within two hours."
     },
     {
       "id": "scene-04",
@@ -101,10 +101,10 @@
         "show_from_pct": 0.5,
         "show_to_pct": 0.95,
         "label": "SCIENTIFIC RESTRAINT \u00b7 2026-12-13 (15:30 UTC)",
-        "text": "63,906 forecasts (481 rounds, 12/18 matured 72h) \u00b7 0/40 AI cells BSS > 0 vs empirical reference \u2014 rankings withheld."
+        "text": "63,906 forecasts (481 rounds, 12/18 matured 72h) \u00b7 0/40 AI cells BSS > 0 vs retrospective empirical reference \u2014 rankings withheld."
       },
-      "narration": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the empirical reference, so rankings stay withheld.",
-      "tts_text": "In an isolated worker reading Solana Mainnet Pump Swap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the empirical reference, so rankings stay withheld."
+      "narration": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the retrospective empirical reference, so rankings stay withheld.",
+      "tts_text": "In an isolated worker reading Solana Mainnet Pump Swap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the retrospective empirical reference, so rankings stay withheld."
     },
     {
       "id": "scene-05",
