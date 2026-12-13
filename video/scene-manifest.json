@@ -1,0 +1,3288 @@
+{
+  "generated_at_utc": "2026-12-13T16:46:15.842442+00:00",
+  "preview_mode": false,
+  "evidence_lock_snapshot_id": "independent-public-2026-12-13T15",
+  "evidence_lock_as_of_date": "2026-12-13",
+  "project": "Dead Reckoning",
+  "subtitle": "The Solana Market Ecology Observatory",
+  "tagline": "Every token has a life expectancy. Every prediction has a receipt.",
+  "production_url": "https://deadreckoning.elasticbanana.com",
+  "repository_url": "https://github.com/hmarquardt/dead-reckoning",
+  "hackathon": "CoinGecko \u00d7 Superteam Long Tail Solana Hackathon",
+  "track": "Long Tail: Analytics, Data & Media with CoinGecko Data",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "total_duration_s": 167.933,
+  "total_frames": 5038,
+  "max_duration_s": 180,
+  "under_180s": true,
+  "narration_verification": {
+    "enabled": true,
+    "stt_model": "whisper-1",
+    "max_attempts_per_scene": 3,
+    "scenes_total": 7,
+    "scenes_verified": 7,
+    "all_passed": true,
+    "closing_tagline_verified": true,
+    "total_attempts": 11,
+    "total_retries": 4,
+    "synthesis_estimated_usd": 0.387588,
+    "verification_stt_estimated_usd": 0.026715,
+    "track_total_estimated_usd": 0.414303,
+    "accepted_only_cache_policy": true
+  },
+  "audio_master": {
+    "generated_at_utc": "2026-12-13T16:46:15.840828+00:00",
+    "narration_wav": {
+      "input_lufs": -18.91,
+      "output_lufs": -14.01,
+      "output_true_peak_dbtp": -1.5,
+      "output_lra_lu": 3.6
+    },
+    "master_mix_wav": {
+      "input_lufs": -13.0,
+      "output_lufs": -14.0,
+      "output_true_peak_dbtp": -1.5,
+      "output_lra_lu": 3.5,
+      "narration_stem_lufs": -14.01,
+      "music_pre_duck_lufs": -33.9,
+      "music_post_duck_lufs": -39.25,
+      "music_post_duck_true_peak_dbtp": -21.6,
+      "music_post_duck_lra_lu": 10.8,
+      "effective_ducking_db": 5.35,
+      "narration_to_music_pre_duck_delta_db": 19.89,
+      "narration_to_music_post_duck_delta_db": 25.24,
+      "preset_name": "mix_c_plus7db",
+      "preset_config": {
+        "label": "Mix C \u2014 Dynamic 7-scene soundtrack (~+7 dB base gain, gentle ducking)",
+        "use_dynamic_underscore": true,
+        "base_gain_db": -11.0,
+        "speech_pocket_eq_hz": 2400,
+        "speech_pocket_eq_db": -3.0,
+        "duck_threshold": 0.03,
+        "duck_ratio": 2.2,
+        "duck_attack_ms": 110,
+        "duck_release_ms": 520,
+        "duck_makeup": 1.0,
+        "music_weight": 1.0
+      }
+    },
+    "underscore_license": "Original procedural composition authored for Dead Reckoning (MIT / CC0)",
+    "provider": "openai_realtime",
+    "model": "gpt-realtime-2.1",
+    "voice": "marin",
+    "spend_ledger": {
+      "total_estimated_usd": 1.854461,
+      "entries": [
+        {
+          "timestamp_utc": "2026-12-08T14:46:00.310732+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 374,
+          "duration_s": 26.721,
+          "estimated_usd": 0.006736,
+          "cache_hash": "f774c87cfe72481f3177c80b",
+          "purpose": "audition:openai-gpt4omini-cedar"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:22.649271+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 374,
+          "duration_s": 26.04,
+          "estimated_usd": 0.006566,
+          "cache_hash": "6a915db5419deab723b70478",
+          "purpose": "audition:openai-gpt4omini-onyx"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:27.489235+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "ash",
+          "chars": 374,
+          "duration_s": 29.475,
+          "estimated_usd": 0.007425,
+          "cache_hash": "b316439f46df63ff8ea195ce",
+          "purpose": "audition:openai-gpt4omini-ash"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:32.488631+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "sage",
+          "chars": 374,
+          "duration_s": 29.22,
+          "estimated_usd": 0.007361,
+          "cache_hash": "5e92b4e1e7c2931383a768a2",
+          "purpose": "audition:openai-gpt4omini-sage"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:46:37.428981+00:00",
+          "provider": "openai",
+          "model": "tts-1-hd",
+          "voice": "onyx",
+          "chars": 374,
+          "duration_s": 24.632,
+          "estimated_usd": 0.01122,
+          "cache_hash": "1164064ad4a0c201233f10f2",
+          "purpose": "audition:openai-tts1hd-onyx"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:25.899782+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 272,
+          "duration_s": 19.065,
+          "estimated_usd": 0.004807,
+          "cache_hash": "73bb4b9aeb7a43055950ea97",
+          "purpose": "render:scene-01"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:29.968328+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 314,
+          "duration_s": 21.404,
+          "estimated_usd": 0.005398,
+          "cache_hash": "56c5dd16b0b5039e416a91c5",
+          "purpose": "render:scene-02"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:35.309137+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 529,
+          "duration_s": 36.876,
+          "estimated_usd": 0.009298,
+          "cache_hash": "f97e27d8ee54b3b26ce19eeb",
+          "purpose": "render:scene-03"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:40.675879+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 522,
+          "duration_s": 36.185,
+          "estimated_usd": 0.009125,
+          "cache_hash": "220a847bd590bd87152b86f1",
+          "purpose": "render:scene-04"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:44.661480+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 390,
+          "duration_s": 26.763,
+          "estimated_usd": 0.006749,
+          "cache_hash": "9e65fe91eb5ff7512c5e4b36",
+          "purpose": "render:scene-05"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:49.157348+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 461,
+          "duration_s": 32.186,
+          "estimated_usd": 0.008116,
+          "cache_hash": "a943bf7426933f19c569976f",
+          "purpose": "render:scene-06"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:47:52.004200+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 188,
+          "duration_s": 13.801,
+          "estimated_usd": 0.003478,
+          "cache_hash": "ec9f18b0d6b724ef6828272c",
+          "purpose": "render:scene-07"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:29.220641+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 258,
+          "duration_s": 16.55,
+          "estimated_usd": 0.004176,
+          "cache_hash": "195a04ea2a17c3840fed5d1c",
+          "purpose": "render:scene-01"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:32.849355+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 292,
+          "duration_s": 19.3,
+          "estimated_usd": 0.004869,
+          "cache_hash": "97ace651c31c4b46ca627e5c",
+          "purpose": "render:scene-02"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:37.987294+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 442,
+          "duration_s": 31.05,
+          "estimated_usd": 0.007829,
+          "cache_hash": "fd8fda2b434d60a69c122965",
+          "purpose": "render:scene-03"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:42.987221+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 424,
+          "duration_s": 28.4,
+          "estimated_usd": 0.007164,
+          "cache_hash": "335f9556dfd4557ee4d3eb3d",
+          "purpose": "render:scene-04"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:46.621518+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 354,
+          "duration_s": 22.2,
+          "estimated_usd": 0.005603,
+          "cache_hash": "ea66571f0247a753dd921c02",
+          "purpose": "render:scene-05"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:51.018852+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 404,
+          "duration_s": 27.3,
+          "estimated_usd": 0.006886,
+          "cache_hash": "4910e5ade214d2ec874f242a",
+          "purpose": "render:scene-06"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:49:53.093781+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 166,
+          "duration_s": 11.8,
+          "estimated_usd": 0.002975,
+          "cache_hash": "786c3f2982ac6a56685a00f7",
+          "purpose": "render:scene-07"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:53:24.075061+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 425,
+          "duration_s": 28.2,
+          "estimated_usd": 0.007114,
+          "cache_hash": "b4f3a8d5a764abb4ad9cca36",
+          "purpose": "render:scene-04"
+        },
+        {
+          "timestamp_utc": "2026-12-08T14:53:28.071801+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "onyx",
+          "chars": 405,
+          "duration_s": 26.35,
+          "estimated_usd": 0.006648,
+          "cache_hash": "caa0cc6bfe1b3813277e8904",
+          "purpose": "render:scene-06"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:23:53.583205+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 258,
+          "duration_s": 15.85,
+          "estimated_usd": 0.004001,
+          "cache_hash": "71fd1802596f776e29229efb",
+          "purpose": "render:scene-01"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:23:57.077637+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 292,
+          "duration_s": 19.6,
+          "estimated_usd": 0.004944,
+          "cache_hash": "1e74f56f019203f8f17a2c50",
+          "purpose": "render:scene-02"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:24:03.409321+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 497,
+          "duration_s": 33.6,
+          "estimated_usd": 0.008475,
+          "cache_hash": "75fc30c9c391857655a278e5",
+          "purpose": "render:scene-03"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:24:08.042504+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 444,
+          "duration_s": 26.9,
+          "estimated_usd": 0.006792,
+          "cache_hash": "184ef942100eb49364c9f35d",
+          "purpose": "render:scene-04"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:24:12.970080+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 417,
+          "duration_s": 27.2,
+          "estimated_usd": 0.006863,
+          "cache_hash": "d78d5b42a6b36ae3af39232a",
+          "purpose": "render:scene-05"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:24:18.198983+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 485,
+          "duration_s": 31.8,
+          "estimated_usd": 0.008023,
+          "cache_hash": "5c287fb7f10b9aa522b2871f",
+          "purpose": "render:scene-06"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:24:21.420519+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 166,
+          "duration_s": 13.45,
+          "estimated_usd": 0.003387,
+          "cache_hash": "5634a2d728fa4d965b38a360",
+          "purpose": "render:scene-07"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:26:05.192248+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 471,
+          "duration_s": 29.9,
+          "estimated_usd": 0.007546,
+          "cache_hash": "e4b8915b3730452eff43b028",
+          "purpose": "render:scene-03"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:26:09.289810+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 373,
+          "duration_s": 22.9,
+          "estimated_usd": 0.005781,
+          "cache_hash": "7f495aace8a0aeb328fd2195",
+          "purpose": "render:scene-05"
+        },
+        {
+          "timestamp_utc": "2026-12-08T16:26:13.005435+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 390,
+          "duration_s": 24.75,
+          "estimated_usd": 0.006246,
+          "cache_hash": "daeaa24e401eb2f5f40d14e4",
+          "purpose": "render:scene-06"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:05:32.238817+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 953,
+          "duration_s": 54.95,
+          "estimated_usd": 0.076256,
+          "cache_hash": "4d175cee2a2746a983ae5dd7",
+          "purpose": "bakeoff_v2_primary:openai-realtime-2.1-marin",
+          "token_usage": {
+            "total_tokens": 1790,
+            "input_tokens": 428,
+            "output_tokens": 1362,
+            "input_token_details": {
+              "text_tokens": 428,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 263,
+              "audio_tokens": 1099,
+              "reasoning_tokens": 20
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:05:41.956562+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 391,
+          "duration_s": 25.9,
+          "estimated_usd": 0.03646,
+          "cache_hash": "d54e6046a2dafc7d49513633",
+          "purpose": "bakeoff_v2_standard:openai-realtime-2.1-marin",
+          "token_usage": {
+            "total_tokens": 964,
+            "input_tokens": 319,
+            "output_tokens": 645,
+            "input_token_details": {
+              "text_tokens": 319,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 127,
+              "audio_tokens": 518,
+              "reasoning_tokens": 18
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:06:01.071425+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 872,
+          "duration_s": 54.95,
+          "estimated_usd": 0.005495,
+          "cache_hash": "0b1727a3d20228eddbc2fa14",
+          "purpose": "stt_align:candidate-A.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:06:07.230111+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 387,
+          "duration_s": 25.9,
+          "estimated_usd": 0.00259,
+          "cache_hash": "d2c82140ad0cc8625ac821e0",
+          "purpose": "stt_align:candidate-A-standard.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:06:14.946483+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts-2025-12-15",
+          "voice": "cedar",
+          "chars": 954,
+          "duration_s": 56.55,
+          "estimated_usd": 0.014281,
+          "cache_hash": "ab6567ead0e2373869cb7fb0",
+          "purpose": "bakeoff_v2_primary:openai-gpt4omini-tts-20251215-cedar"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:06:18.945329+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts-2025-12-15",
+          "voice": "cedar",
+          "chars": 392,
+          "duration_s": 27.0,
+          "estimated_usd": 0.006809,
+          "cache_hash": "dbc30bdf90a9330a1bbd8c81",
+          "purpose": "bakeoff_v2_standard:openai-gpt4omini-tts-20251215-cedar"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:06:46.605705+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 873,
+          "duration_s": 56.55,
+          "estimated_usd": 0.005655,
+          "cache_hash": "151857600f8455b8f07d0b55",
+          "purpose": "stt_align:candidate-B.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:06:51.819906+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 387,
+          "duration_s": 27.0,
+          "estimated_usd": 0.0027,
+          "cache_hash": "fee911738a37c6b94491f9f4",
+          "purpose": "stt_align:candidate-B-standard.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:07:08.441026+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "cedar",
+          "chars": 953,
+          "duration_s": 56.35,
+          "estimated_usd": 0.078176,
+          "cache_hash": "ac83c1934e3c4921c84f750f",
+          "purpose": "bakeoff_v2_primary:openai-realtime-2.1-cedar",
+          "token_usage": {
+            "total_tokens": 1826,
+            "input_tokens": 428,
+            "output_tokens": 1398,
+            "input_token_details": {
+              "text_tokens": 428,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 271,
+              "audio_tokens": 1127,
+              "reasoning_tokens": 24
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:07:18.594021+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "cedar",
+          "chars": 391,
+          "duration_s": 23.7,
+          "estimated_usd": 0.034188,
+          "cache_hash": "e3cd2667aa5b51f9a2876945",
+          "purpose": "bakeoff_v2_standard:openai-realtime-2.1-cedar",
+          "token_usage": {
+            "total_tokens": 954,
+            "input_tokens": 319,
+            "output_tokens": 635,
+            "input_token_details": {
+              "text_tokens": 319,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 161,
+              "audio_tokens": 474,
+              "reasoning_tokens": 55
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:07:37.543086+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 870,
+          "duration_s": 56.35,
+          "estimated_usd": 0.005635,
+          "cache_hash": "6110c3b51b1695c4f342058e",
+          "purpose": "stt_align:candidate-C.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:07:43.761074+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 387,
+          "duration_s": 23.7,
+          "estimated_usd": 0.00237,
+          "cache_hash": "98c46c5a5896024929c04e82",
+          "purpose": "stt_align:candidate-C-standard.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:07:59.690011+00:00",
+          "provider": "openai_audio",
+          "model": "gpt-audio-1.5",
+          "voice": "cedar",
+          "chars": 953,
+          "duration_s": 62.2,
+          "estimated_usd": 0.10059,
+          "cache_hash": "cdcceeae1d49f77274f788f7",
+          "purpose": "bakeoff_v2_primary:openai-audio-1.5-cedar",
+          "token_usage": {
+            "prompt_tokens": 428,
+            "completion_tokens": 1492,
+            "total_tokens": 1920,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0,
+              "text_tokens": 428,
+              "image_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 1244,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0,
+              "text_tokens": 248
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:08:07.412295+00:00",
+          "provider": "openai_audio",
+          "model": "gpt-audio-1.5",
+          "voice": "cedar",
+          "chars": 391,
+          "duration_s": 28.35,
+          "estimated_usd": 0.046157,
+          "cache_hash": "48be85645f6e6b9f13611d1b",
+          "purpose": "bakeoff_v2_standard:openai-audio-1.5-cedar",
+          "token_usage": {
+            "prompt_tokens": 319,
+            "completion_tokens": 675,
+            "total_tokens": 994,
+            "prompt_tokens_details": {
+              "cached_tokens": 0,
+              "audio_tokens": 0,
+              "text_tokens": 319,
+              "image_tokens": 0
+            },
+            "completion_tokens_details": {
+              "reasoning_tokens": 0,
+              "audio_tokens": 567,
+              "accepted_prediction_tokens": 0,
+              "rejected_prediction_tokens": 0,
+              "text_tokens": 108
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:08:28.887070+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 870,
+          "duration_s": 62.2,
+          "estimated_usd": 0.00622,
+          "cache_hash": "abeaf37236d9d9307644cf29",
+          "purpose": "stt_align:candidate-D.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:08:34.286119+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 387,
+          "duration_s": 28.35,
+          "estimated_usd": 0.002835,
+          "cache_hash": "2e177a20f2acbb5f1ac4b2aa",
+          "purpose": "stt_align:candidate-D-standard.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:08:44.133851+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 954,
+          "duration_s": 61.9,
+          "estimated_usd": 0.015618,
+          "cache_hash": "cec7c86cb419828bf36a8428",
+          "purpose": "bakeoff_v2_primary:openai-gpt4omini-tts-cedar"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:08:47.851136+00:00",
+          "provider": "openai",
+          "model": "gpt-4o-mini-tts",
+          "voice": "cedar",
+          "chars": 392,
+          "duration_s": 22.35,
+          "estimated_usd": 0.005646,
+          "cache_hash": "dd65792245cf741f81edfc4f",
+          "purpose": "bakeoff_v2_standard:openai-gpt4omini-tts-cedar"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:09:19.769393+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 871,
+          "duration_s": 61.9,
+          "estimated_usd": 0.00619,
+          "cache_hash": "65eb9e25d89826baaf005625",
+          "purpose": "stt_align:candidate-E.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:09:26.926021+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 356,
+          "duration_s": 22.35,
+          "estimated_usd": 0.002235,
+          "cache_hash": "4e8cde2d96eeee38d919dcab",
+          "purpose": "stt_align:candidate-E-standard.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:09:36.597896+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1-mini",
+          "voice": "cedar",
+          "chars": 953,
+          "duration_s": 58.15,
+          "estimated_usd": 0.024148,
+          "cache_hash": "e02ec8ef5c9bd83b3d3e8068",
+          "purpose": "bakeoff_v2_primary:openai-realtime-2.1-mini-cedar",
+          "token_usage": {
+            "total_tokens": 1854,
+            "input_tokens": 428,
+            "output_tokens": 1426,
+            "input_token_details": {
+              "text_tokens": 428,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 263,
+              "audio_tokens": 1163,
+              "reasoning_tokens": 15
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:09:42.835097+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1-mini",
+          "voice": "cedar",
+          "chars": 391,
+          "duration_s": 26.65,
+          "estimated_usd": 0.011279,
+          "cache_hash": "7021394d97ff8fefbb1028a5",
+          "purpose": "bakeoff_v2_standard:openai-realtime-2.1-mini-cedar",
+          "token_usage": {
+            "total_tokens": 1030,
+            "input_tokens": 319,
+            "output_tokens": 711,
+            "input_token_details": {
+              "text_tokens": 319,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 178,
+              "audio_tokens": 533,
+              "reasoning_tokens": 42
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:10:05.993185+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 873,
+          "duration_s": 58.15,
+          "estimated_usd": 0.005815,
+          "cache_hash": "f28ece0b9639321dfc5f30bf",
+          "purpose": "stt_align:candidate-F.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:10:22.550182+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 434,
+          "duration_s": 26.65,
+          "estimated_usd": 0.002665,
+          "cache_hash": "ba31eb636cb68abe1abc5489",
+          "purpose": "stt_align:candidate-F-standard.wav"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:05.233126+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 258,
+          "duration_s": 16.45,
+          "estimated_usd": 0.02442,
+          "cache_hash": "e009b57a3a5dbff250a4c8d1:a1",
+          "purpose": "render:scene-01:attempt-1",
+          "token_usage": {
+            "total_tokens": 825,
+            "input_tokens": 381,
+            "output_tokens": 444,
+            "input_token_details": {
+              "text_tokens": 381,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 115,
+              "audio_tokens": 329,
+              "reasoning_tokens": 40
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:08.145452+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 254,
+          "duration_s": 16.45,
+          "estimated_usd": 0.001645,
+          "cache_hash": "998d7777125f426905d428e1",
+          "purpose": "verify:scene-01:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:16.160904+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 292,
+          "duration_s": 20.3,
+          "estimated_usd": 0.029744,
+          "cache_hash": "1e56fc871dcd757ed7d00bc9:a1",
+          "purpose": "render:scene-02:attempt-1",
+          "token_usage": {
+            "total_tokens": 929,
+            "input_tokens": 384,
+            "output_tokens": 545,
+            "input_token_details": {
+              "text_tokens": 384,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 139,
+              "audio_tokens": 406,
+              "reasoning_tokens": 59
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:25.582981+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 287,
+          "duration_s": 20.3,
+          "estimated_usd": 0.00203,
+          "cache_hash": "726fa3d6b858a0d4d5e094c7",
+          "purpose": "verify:scene-02:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:35.803918+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 470,
+          "duration_s": 30.3,
+          "estimated_usd": 0.04302,
+          "cache_hash": "d51b00ea1061ee373e248e72:a1",
+          "purpose": "render:scene-03:attempt-1",
+          "token_usage": {
+            "total_tokens": 1188,
+            "input_tokens": 423,
+            "output_tokens": 765,
+            "input_token_details": {
+              "text_tokens": 423,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 159,
+              "audio_tokens": 606,
+              "reasoning_tokens": 30
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:42.028302+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 411,
+          "duration_s": 30.3,
+          "estimated_usd": 0.00303,
+          "cache_hash": "cde26506b39fccc6e90b31d7",
+          "purpose": "verify:scene-03:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:52.680215+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 470,
+          "duration_s": 33.75,
+          "estimated_usd": 0.048104,
+          "cache_hash": "d51b00ea1061ee373e248e72:a2",
+          "purpose": "render:scene-03:attempt-2",
+          "token_usage": {
+            "total_tokens": 1358,
+            "input_tokens": 502,
+            "output_tokens": 856,
+            "input_token_details": {
+              "text_tokens": 502,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 181,
+              "audio_tokens": 675,
+              "reasoning_tokens": 48
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:49:57.687172+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 407,
+          "duration_s": 33.75,
+          "estimated_usd": 0.003375,
+          "cache_hash": "f42a194749f50597440b3a08",
+          "purpose": "verify:scene-03:attempt-2"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:50:09.917563+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 470,
+          "duration_s": 32.75,
+          "estimated_usd": 0.049968,
+          "cache_hash": "d51b00ea1061ee373e248e72:a3",
+          "purpose": "render:scene-03:attempt-3",
+          "token_usage": {
+            "total_tokens": 1533,
+            "input_tokens": 500,
+            "output_tokens": 1033,
+            "input_token_details": {
+              "text_tokens": 500,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 378,
+              "audio_tokens": 655,
+              "reasoning_tokens": 245
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:50:16.950020+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 409,
+          "duration_s": 32.75,
+          "estimated_usd": 0.003275,
+          "cache_hash": "bf4829400bb3d96749340a6c",
+          "purpose": "verify:scene-03:attempt-3"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:50:28.231999+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 443,
+          "duration_s": 30.7,
+          "estimated_usd": 0.044212,
+          "cache_hash": "1887fda4566bb056194a63fc:a1",
+          "purpose": "render:scene-04:attempt-1",
+          "token_usage": {
+            "total_tokens": 1234,
+            "input_tokens": 417,
+            "output_tokens": 817,
+            "input_token_details": {
+              "text_tokens": 417,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 203,
+              "audio_tokens": 614,
+              "reasoning_tokens": 79
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:50:33.062081+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 416,
+          "duration_s": 30.7,
+          "estimated_usd": 0.00307,
+          "cache_hash": "21ed968108d8d21abe912a2c",
+          "purpose": "verify:scene-04:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:50:42.157944+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 373,
+          "duration_s": 23.7,
+          "estimated_usd": 0.034216,
+          "cache_hash": "8348184ef5f98fd5ff0c2c87:a1",
+          "purpose": "render:scene-05:attempt-1",
+          "token_usage": {
+            "total_tokens": 1021,
+            "input_tokens": 406,
+            "output_tokens": 615,
+            "input_token_details": {
+              "text_tokens": 406,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 141,
+              "audio_tokens": 474,
+              "reasoning_tokens": 35
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:50:46.405636+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 345,
+          "duration_s": 23.7,
+          "estimated_usd": 0.00237,
+          "cache_hash": "35e4d25307bc3a993a416a01",
+          "purpose": "verify:scene-05:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:50:55.339130+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 373,
+          "duration_s": 23.55,
+          "estimated_usd": 0.034592,
+          "cache_hash": "8348184ef5f98fd5ff0c2c87:a2",
+          "purpose": "render:scene-05:attempt-2",
+          "token_usage": {
+            "total_tokens": 1106,
+            "input_tokens": 476,
+            "output_tokens": 630,
+            "input_token_details": {
+              "text_tokens": 476,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 159,
+              "audio_tokens": 471,
+              "reasoning_tokens": 53
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:51:00.386751+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 344,
+          "duration_s": 23.55,
+          "estimated_usd": 0.002355,
+          "cache_hash": "632b0c994a944823deea2032",
+          "purpose": "verify:scene-05:attempt-2"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:51:09.122932+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 390,
+          "duration_s": 26.0,
+          "estimated_usd": 0.037236,
+          "cache_hash": "094a611fd10452ebecc6a124:a1",
+          "purpose": "render:scene-06:attempt-1",
+          "token_usage": {
+            "total_tokens": 1074,
+            "input_tokens": 409,
+            "output_tokens": 665,
+            "input_token_details": {
+              "text_tokens": 409,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 145,
+              "audio_tokens": 520,
+              "reasoning_tokens": 34
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:51:13.899486+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 370,
+          "duration_s": 26.0,
+          "estimated_usd": 0.0026,
+          "cache_hash": "b0181ce26113e03389e4ce7b",
+          "purpose": "verify:scene-06:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:51:25.297039+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 390,
+          "duration_s": 26.65,
+          "estimated_usd": 0.03816,
+          "cache_hash": "094a611fd10452ebecc6a124:a2",
+          "purpose": "render:scene-06:attempt-2",
+          "token_usage": {
+            "total_tokens": 1158,
+            "input_tokens": 496,
+            "output_tokens": 662,
+            "input_token_details": {
+              "text_tokens": 496,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 129,
+              "audio_tokens": 533,
+              "reasoning_tokens": 18
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:51:29.503564+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 371,
+          "duration_s": 26.65,
+          "estimated_usd": 0.002665,
+          "cache_hash": "fe7660e428b48dec1e29fc5e",
+          "purpose": "verify:scene-06:attempt-2"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:51:38.457414+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 390,
+          "duration_s": 24.35,
+          "estimated_usd": 0.035936,
+          "cache_hash": "094a611fd10452ebecc6a124:a3",
+          "purpose": "render:scene-06:attempt-3",
+          "token_usage": {
+            "total_tokens": 1157,
+            "input_tokens": 496,
+            "output_tokens": 661,
+            "input_token_details": {
+              "text_tokens": 496,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 174,
+              "audio_tokens": 487,
+              "reasoning_tokens": 65
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:51:44.433009+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 370,
+          "duration_s": 24.35,
+          "estimated_usd": 0.002435,
+          "cache_hash": "1354c3f9a9da467bdafcae9e",
+          "purpose": "verify:scene-06:attempt-3"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:06.971247+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 390,
+          "duration_s": 26.1,
+          "estimated_usd": 0.037412,
+          "cache_hash": "094a611fd10452ebecc6a124:a1",
+          "purpose": "render:scene-06:attempt-1",
+          "token_usage": {
+            "total_tokens": 1079,
+            "input_tokens": 409,
+            "output_tokens": 670,
+            "input_token_details": {
+              "text_tokens": 409,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 148,
+              "audio_tokens": 522,
+              "reasoning_tokens": 37
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:10.653194+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 371,
+          "duration_s": 26.1,
+          "estimated_usd": 0.00261,
+          "cache_hash": "fbd9d36bb89e8668ab3c5565",
+          "purpose": "verify:scene-06:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:20.898294+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 390,
+          "duration_s": 24.3,
+          "estimated_usd": 0.036112,
+          "cache_hash": "094a611fd10452ebecc6a124:a2",
+          "purpose": "render:scene-06:attempt-2",
+          "token_usage": {
+            "total_tokens": 1207,
+            "input_tokens": 544,
+            "output_tokens": 663,
+            "input_token_details": {
+              "text_tokens": 544,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 177,
+              "audio_tokens": 486,
+              "reasoning_tokens": 67
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:27.390368+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 371,
+          "duration_s": 24.3,
+          "estimated_usd": 0.00243,
+          "cache_hash": "9f33ed8cc09ca20a9ba1f314",
+          "purpose": "verify:scene-06:attempt-2"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:36.061777+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 390,
+          "duration_s": 26.2,
+          "estimated_usd": 0.03824,
+          "cache_hash": "094a611fd10452ebecc6a124:a3",
+          "purpose": "render:scene-06:attempt-3",
+          "token_usage": {
+            "total_tokens": 1226,
+            "input_tokens": 544,
+            "output_tokens": 682,
+            "input_token_details": {
+              "text_tokens": 544,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 158,
+              "audio_tokens": 524,
+              "reasoning_tokens": 47
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:41.878161+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 373,
+          "duration_s": 26.2,
+          "estimated_usd": 0.00262,
+          "cache_hash": "0b7ed74647cf7a5466ecc129",
+          "purpose": "verify:scene-06:attempt-3"
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:48.092773+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 166,
+          "duration_s": 12.05,
+          "estimated_usd": 0.01848,
+          "cache_hash": "eaf50e842687a3a66f964d92:a1",
+          "purpose": "render:scene-07:attempt-1",
+          "token_usage": {
+            "total_tokens": 708,
+            "input_tokens": 368,
+            "output_tokens": 340,
+            "input_token_details": {
+              "text_tokens": 368,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 99,
+              "audio_tokens": 241,
+              "reasoning_tokens": 41
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-08T17:55:51.302195+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 158,
+          "duration_s": 12.05,
+          "estimated_usd": 0.001205,
+          "cache_hash": "f8b2f20885ff6c49c871713d",
+          "purpose": "verify:scene-07:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:13.994246+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 292,
+          "duration_s": 17.6,
+          "estimated_usd": 0.026164,
+          "cache_hash": "765c639f7c986d229d3a286f:a1",
+          "purpose": "render:scene-01:attempt-1",
+          "token_usage": {
+            "total_tokens": 865,
+            "input_tokens": 381,
+            "output_tokens": 484,
+            "input_token_details": {
+              "text_tokens": 381,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 132,
+              "audio_tokens": 352,
+              "reasoning_tokens": 57
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:17.746735+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 291,
+          "duration_s": 17.6,
+          "estimated_usd": 0.00176,
+          "cache_hash": "01f216f9d85a52bf6ed672f9",
+          "purpose": "verify:scene-01:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:25.834270+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 280,
+          "duration_s": 16.95,
+          "estimated_usd": 0.025236,
+          "cache_hash": "1dc1778d2df472bb81e59d29:a1",
+          "purpose": "render:scene-02:attempt-1",
+          "token_usage": {
+            "total_tokens": 843,
+            "input_tokens": 377,
+            "output_tokens": 466,
+            "input_token_details": {
+              "text_tokens": 377,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 127,
+              "audio_tokens": 339,
+              "reasoning_tokens": 56
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:30.442918+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 274,
+          "duration_s": 16.95,
+          "estimated_usd": 0.001695,
+          "cache_hash": "8a76f82461f20b3c7064a5f8",
+          "purpose": "verify:scene-02:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:40.293098+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 401,
+          "duration_s": 25.3,
+          "estimated_usd": 0.0368,
+          "cache_hash": "9ad8e98545271383e2735dc8:a1",
+          "purpose": "render:scene-03:attempt-1",
+          "token_usage": {
+            "total_tokens": 1085,
+            "input_tokens": 404,
+            "output_tokens": 681,
+            "input_token_details": {
+              "text_tokens": 404,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 175,
+              "audio_tokens": 506,
+              "reasoning_tokens": 68
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:44.576307+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 328,
+          "duration_s": 25.3,
+          "estimated_usd": 0.00253,
+          "cache_hash": "29dc35d96765c815d7be438b",
+          "purpose": "verify:scene-03:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:53.416178+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 403,
+          "duration_s": 26.3,
+          "estimated_usd": 0.037868,
+          "cache_hash": "91e554e7694502b78f72bd74:a1",
+          "purpose": "render:scene-04:attempt-1",
+          "token_usage": {
+            "total_tokens": 1091,
+            "input_tokens": 403,
+            "output_tokens": 688,
+            "input_token_details": {
+              "text_tokens": 403,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 162,
+              "audio_tokens": 526,
+              "reasoning_tokens": 57
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:05:59.098255+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 356,
+          "duration_s": 26.3,
+          "estimated_usd": 0.00263,
+          "cache_hash": "44c27a57921cbd67db994e63",
+          "purpose": "verify:scene-04:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:08.124961+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 403,
+          "duration_s": 28.05,
+          "estimated_usd": 0.04042,
+          "cache_hash": "91e554e7694502b78f72bd74:a2",
+          "purpose": "render:scene-04:attempt-2",
+          "token_usage": {
+            "total_tokens": 1198,
+            "input_tokens": 473,
+            "output_tokens": 725,
+            "input_token_details": {
+              "text_tokens": 473,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 164,
+              "audio_tokens": 561,
+              "reasoning_tokens": 57
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:13.586357+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 353,
+          "duration_s": 28.05,
+          "estimated_usd": 0.002805,
+          "cache_hash": "98f251ae7f245087c1e075d5",
+          "purpose": "verify:scene-04:attempt-2"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:21.970686+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 327,
+          "duration_s": 19.75,
+          "estimated_usd": 0.028984,
+          "cache_hash": "b7760f769b102988aad49bab:a1",
+          "purpose": "render:scene-05:attempt-1",
+          "token_usage": {
+            "total_tokens": 922,
+            "input_tokens": 394,
+            "output_tokens": 528,
+            "input_token_details": {
+              "text_tokens": 394,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 133,
+              "audio_tokens": 395,
+              "reasoning_tokens": 43
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:26.801440+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 261,
+          "duration_s": 19.75,
+          "estimated_usd": 0.001975,
+          "cache_hash": "cc4cfa23ec6768d42d3ded86",
+          "purpose": "verify:scene-05:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:37.481024+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 378,
+          "duration_s": 26.0,
+          "estimated_usd": 0.036896,
+          "cache_hash": "c4e724b1301892af44ce07b5:a1",
+          "purpose": "render:scene-06:attempt-1",
+          "token_usage": {
+            "total_tokens": 1046,
+            "input_tokens": 400,
+            "output_tokens": 646,
+            "input_token_details": {
+              "text_tokens": 400,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 126,
+              "audio_tokens": 520,
+              "reasoning_tokens": 24
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:43.145065+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 331,
+          "duration_s": 26.0,
+          "estimated_usd": 0.0026,
+          "cache_hash": "f5f9ce079c51f008cd1f964d",
+          "purpose": "verify:scene-06:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:50.800408+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 293,
+          "duration_s": 19.3,
+          "estimated_usd": 0.028292,
+          "cache_hash": "0a3fb993bbedaefd092369de:a1",
+          "purpose": "render:scene-07:attempt-1",
+          "token_usage": {
+            "total_tokens": 902,
+            "input_tokens": 389,
+            "output_tokens": 513,
+            "input_token_details": {
+              "text_tokens": 389,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 127,
+              "audio_tokens": 386,
+              "reasoning_tokens": 42
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:06:54.003355+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 271,
+          "duration_s": 19.3,
+          "estimated_usd": 0.00193,
+          "cache_hash": "57a0e6f14b7def9ecbf23395",
+          "purpose": "verify:scene-07:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:43:06.642326+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 304,
+          "duration_s": 20.05,
+          "estimated_usd": 0.028792,
+          "cache_hash": "1a896f50a8ada9d2bc6684a8:a1",
+          "purpose": "render:scene-01:attempt-1",
+          "token_usage": {
+            "total_tokens": 883,
+            "input_tokens": 382,
+            "output_tokens": 501,
+            "input_token_details": {
+              "text_tokens": 382,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 100,
+              "audio_tokens": 401,
+              "reasoning_tokens": 22
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:43:12.476673+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 303,
+          "duration_s": 20.05,
+          "estimated_usd": 0.002005,
+          "cache_hash": "cb956c19e0e8e46b1494059f",
+          "purpose": "verify:scene-01:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:43:24.070018+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 446,
+          "duration_s": 30.1,
+          "estimated_usd": 0.042616,
+          "cache_hash": "66b9c69f91987cef796bcbcf:a1",
+          "purpose": "render:scene-03:attempt-1",
+          "token_usage": {
+            "total_tokens": 1165,
+            "input_tokens": 410,
+            "output_tokens": 755,
+            "input_token_details": {
+              "text_tokens": 410,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 153,
+              "audio_tokens": 602,
+              "reasoning_tokens": 37
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:43:32.733418+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 362,
+          "duration_s": 30.1,
+          "estimated_usd": 0.00301,
+          "cache_hash": "320788b6683b06fe6ee21c6f",
+          "purpose": "verify:scene-03:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:43:43.752178+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 446,
+          "duration_s": 27.15,
+          "estimated_usd": 0.039656,
+          "cache_hash": "66b9c69f91987cef796bcbcf:a2",
+          "purpose": "render:scene-03:attempt-2",
+          "token_usage": {
+            "total_tokens": 1208,
+            "input_tokens": 478,
+            "output_tokens": 730,
+            "input_token_details": {
+              "text_tokens": 478,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 187,
+              "audio_tokens": 543,
+              "reasoning_tokens": 75
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:43:47.709724+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 360,
+          "duration_s": 27.15,
+          "estimated_usd": 0.002715,
+          "cache_hash": "b665a967aaf125f4c1130c7a",
+          "purpose": "verify:scene-03:attempt-2"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:43:57.127093+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 446,
+          "duration_s": 26.85,
+          "estimated_usd": 0.039236,
+          "cache_hash": "66b9c69f91987cef796bcbcf:a3",
+          "purpose": "render:scene-03:attempt-3",
+          "token_usage": {
+            "total_tokens": 1202,
+            "input_tokens": 481,
+            "output_tokens": 721,
+            "input_token_details": {
+              "text_tokens": 481,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 184,
+              "audio_tokens": 537,
+              "reasoning_tokens": 72
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:44:03.049144+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 359,
+          "duration_s": 26.85,
+          "estimated_usd": 0.002685,
+          "cache_hash": "f0c24c50843b8e7a97481de6",
+          "purpose": "verify:scene-03:attempt-3"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:44:12.180768+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 417,
+          "duration_s": 26.9,
+          "estimated_usd": 0.038928,
+          "cache_hash": "fdaeffd5c1e3a02e5c06ce97:a1",
+          "purpose": "render:scene-04:attempt-1",
+          "token_usage": {
+            "total_tokens": 1122,
+            "input_tokens": 404,
+            "output_tokens": 718,
+            "input_token_details": {
+              "text_tokens": 404,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 180,
+              "audio_tokens": 538,
+              "reasoning_tokens": 74
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:44:17.397776+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 374,
+          "duration_s": 26.9,
+          "estimated_usd": 0.00269,
+          "cache_hash": "f3071101bf60aa515c9e92c3",
+          "purpose": "verify:scene-04:attempt-1"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:44:27.333088+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 417,
+          "duration_s": 27.75,
+          "estimated_usd": 0.040208,
+          "cache_hash": "fdaeffd5c1e3a02e5c06ce97:a2",
+          "purpose": "render:scene-04:attempt-2",
+          "token_usage": {
+            "total_tokens": 1202,
+            "input_tokens": 472,
+            "output_tokens": 730,
+            "input_token_details": {
+              "text_tokens": 472,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 175,
+              "audio_tokens": 555,
+              "reasoning_tokens": 67
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:44:32.636435+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 367,
+          "duration_s": 27.75,
+          "estimated_usd": 0.002775,
+          "cache_hash": "3c93e357a27e4819d1c1531f",
+          "purpose": "verify:scene-04:attempt-2"
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:44:42.386360+00:00",
+          "provider": "openai_realtime",
+          "model": "gpt-realtime-2.1",
+          "voice": "marin",
+          "chars": 417,
+          "duration_s": 26.35,
+          "estimated_usd": 0.038744,
+          "cache_hash": "fdaeffd5c1e3a02e5c06ce97:a3",
+          "purpose": "render:scene-04:attempt-3",
+          "token_usage": {
+            "total_tokens": 1196,
+            "input_tokens": 474,
+            "output_tokens": 722,
+            "input_token_details": {
+              "text_tokens": 474,
+              "audio_tokens": 0,
+              "image_tokens": 0,
+              "cached_tokens": 0,
+              "cached_tokens_details": {
+                "text_tokens": 0,
+                "audio_tokens": 0,
+                "image_tokens": 0
+              }
+            },
+            "output_token_details": {
+              "text_tokens": 195,
+              "audio_tokens": 527,
+              "reasoning_tokens": 89
+            }
+          }
+        },
+        {
+          "timestamp_utc": "2026-12-13T16:44:47.850845+00:00",
+          "provider": "openai_stt",
+          "model": "whisper-1",
+          "voice": "transcribe",
+          "chars": 368,
+          "duration_s": 26.35,
+          "estimated_usd": 0.002635,
+          "cache_hash": "4701551b4b4468a30b2a3c3c",
+          "purpose": "verify:scene-04:attempt-3"
+        }
+      ]
+    }
+  },
+  "scenes": [
+    {
+      "id": "scene-01",
+      "index": 1,
+      "title": "What Happens After Launch?",
+      "chapter": "01 \u00b7 THE QUESTION",
+      "target_window": "0:00\u20130:20",
+      "start_s": 0.0,
+      "end_s": 22.35,
+      "duration_s": 22.35,
+      "start_frame": 0,
+      "duration_frames": 670,
+      "speech_start_s": 1.4,
+      "speech_duration_s": 20.05,
+      "lead_in_s": 1.4,
+      "tail_pad_s": 0.9,
+      "narration": "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. Thousands of Solana tokens launch every day, and price charts act like highlight reels \u2014 forgetting pools that vanish overnight. We follow selected pools without interfering, recording failures as carefully as successes.",
+      "word_count": 43,
+      "wpm": 128.7,
+      "tts_provider": "openai_realtime",
+      "tts_model": "gpt-realtime-2.1",
+      "tts_voice": "marin",
+      "tts_cache_hash": "1a896f50a8ada9d2bc6684a8",
+      "accepted_audio_sha256": "cb956c19e0e8e46b1494059f943bcdc9061862cba27da55eb4d79dc1909a4aa6",
+      "tts_attempts": 1,
+      "tts_retries": 0,
+      "tts_costs_estimated_usd": {
+        "synthesis_usd": 0.028792,
+        "verification_stt_usd": 0.002005,
+        "total_usd": 0.030797
+      },
+      "tts_verification": {
+        "passed": true,
+        "ref_word_count": 42,
+        "hyp_word_count": 42,
+        "wer": 0.0,
+        "exact_match_ratio": 1.0,
+        "omissions": [],
+        "insertions": [],
+        "substitutions": [],
+        "consequential_errors": [],
+        "unauthorized_commentary": [],
+        "technical_terms": {
+          "expected": {
+            "solana": 1,
+            "dead reckoning": 1
+          },
+          "mismatches": [],
+          "passed": true
+        },
+        "numerical_findings": {
+          "expected": [],
+          "observed": [],
+          "passed": true
+        },
+        "closing_tagline": {
+          "required_in_scene": false,
+          "checks": [],
+          "passed": true
+        },
+        "wpm": 128.7,
+        "pacing_warnings": [],
+        "model_transcript_diverged_from_audio": false,
+        "whisper_transcript": "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. Thousands of Solana tokens launch every day, and price charts act like highlight reels, forgetting pools that vanish overnight. We follow selected pools without interfering, recording failures as carefully as successes.",
+        "model_transcript": "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. Thousands of Solana tokens launch every day, and price charts act like highlight reels \u2014 forgetting pools that vanish overnight. We follow selected pools without interfering, recording failures as carefully as successes.",
+        "failure_reasons": [],
+        "stt_model": "whisper-1",
+        "attempts": 1,
+        "retries": 0,
+        "verified_at_utc": "2026-12-13T16:43:12.483788+00:00"
+      },
+      "tts_attempt_history": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "duration_s": 20.05,
+          "audio_sha256": "cb956c19e0e8e46b1494059f943bcdc9061862cba27da55eb4d79dc1909a4aa6",
+          "tts_estimated_usd": 0.028792,
+          "stt_estimated_usd": 0.002005,
+          "wer": 0.0,
+          "exact_match_ratio": 1.0,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": false,
+          "whisper_transcript": "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. Thousands of Solana tokens launch every day, and price charts act like highlight reels, forgetting pools that vanish overnight. We follow selected pools without interfering, recording failures as carefully as successes.",
+          "failure_reasons": []
+        }
+      ],
+      "capture_clip": "scene-01-observatory-intro.mp4",
+      "capture_duration_s": 26.0,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/about"
+      ],
+      "lower_third": {
+        "kicker": "ELASTIC BANANA / RESEARCH",
+        "title": "Dead Reckoning \u2014 Solana Market Ecology Observatory",
+        "detail": "deadreckoning.elasticbanana.com"
+      },
+      "attribution_badge": "Data by CoinGecko API \u00b7 On-chain data by GeckoTerminal \u00b7 Solana Devnet",
+      "callout": {
+        "show_from_pct": 0.45,
+        "show_to_pct": 0.92,
+        "label": "THE MISSING INSTRUMENT",
+        "text": "Price tickers rarely tell you whether a long-tail pool still holds liquidity a day later."
+      },
+      "captions": [
+        {
+          "start_s": 1.4,
+          "end_s": 6.255,
+          "text": "Dead Reckoning studies cryptocurrencies the way a field scientist studies"
+        },
+        {
+          "start_s": 6.295,
+          "end_s": 6.859,
+          "text": "wildlife."
+        },
+        {
+          "start_s": 6.899,
+          "end_s": 11.553,
+          "text": "Thousands of Solana tokens launch every day, and price charts act like"
+        },
+        {
+          "start_s": 11.593,
+          "end_s": 15.375,
+          "text": "highlight reels \u2014 forgetting pools that vanish overnight."
+        },
+        {
+          "start_s": 15.415,
+          "end_s": 20.538,
+          "text": "We follow selected pools without interfering, recording failures as carefully"
+        },
+        {
+          "start_s": 20.578,
+          "end_s": 21.45,
+          "text": "as successes."
+        }
+      ]
+    },
+    {
+      "id": "scene-02",
+      "index": 2,
+      "title": "Introducing Dead Reckoning",
+      "chapter": "02 \u00b7 THE OBSERVATORY",
+      "target_window": "0:20\u20130:40",
+      "start_s": 22.35,
+      "end_s": 40.9,
+      "duration_s": 18.55,
+      "start_frame": 670,
+      "duration_frames": 556,
+      "speech_start_s": 23.05,
+      "speech_duration_s": 16.95,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "narration": "Built by Elastic Banana Research, this open-source observatory watches Solana markets every fifteen minutes with zero trading and zero wallet connections \u2014 keeping licensed CoinGecko discovery strictly separate from independent Solana checks while stating every limitation openly.",
+      "word_count": 37,
+      "wpm": 131.0,
+      "tts_provider": "openai_realtime",
+      "tts_model": "gpt-realtime-2.1",
+      "tts_voice": "marin",
+      "tts_cache_hash": "1dc1778d2df472bb81e59d29",
+      "accepted_audio_sha256": "8a76f82461f20b3c7064a5f8388287509b1c9a2e6dbc3958a1a810ecaac7bb4c",
+      "tts_attempts": 1,
+      "tts_retries": 0,
+      "tts_costs_estimated_usd": {
+        "synthesis_usd": 0.025236,
+        "verification_stt_usd": 0.001695,
+        "total_usd": 0.026931
+      },
+      "tts_verification": {
+        "passed": true,
+        "ref_word_count": 37,
+        "hyp_word_count": 37,
+        "wer": 0.0,
+        "exact_match_ratio": 1.0,
+        "omissions": [],
+        "insertions": [],
+        "substitutions": [],
+        "consequential_errors": [],
+        "unauthorized_commentary": [],
+        "technical_terms": {
+          "expected": {
+            "coingecko": 1,
+            "solana": 2,
+            "elastic banana": 1
+          },
+          "mismatches": [],
+          "passed": true
+        },
+        "numerical_findings": {
+          "expected": [
+            "15",
+            "0",
+            "0"
+          ],
+          "observed": [
+            "15",
+            "0",
+            "0"
+          ],
+          "passed": true
+        },
+        "closing_tagline": {
+          "required_in_scene": false,
+          "checks": [],
+          "passed": true
+        },
+        "wpm": 131.0,
+        "pacing_warnings": [],
+        "model_transcript_diverged_from_audio": false,
+        "whisper_transcript": "Built by Elastic Banana Research, this open-source observatory watches Solana markets every 15 minutes with zero trading and zero wallet connections, keeping licensed CoinGecko discovery strictly separate from independent Solana checks while stating every limitation openly.",
+        "model_transcript": "Built by Elastic Banana Research, this open-source observatory watches Solana markets every fifteen minutes with zero trading and zero wallet connections \u2014 keeping licensed CoinGecko discovery strictly separate from independent Solana checks while stating every limitation openly.",
+        "failure_reasons": [],
+        "stt_model": "whisper-1",
+        "attempts": 1,
+        "retries": 0,
+        "verified_at_utc": "2026-12-13T16:05:30.447494+00:00"
+      },
+      "tts_attempt_history": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "duration_s": 16.95,
+          "audio_sha256": "8a76f82461f20b3c7064a5f8388287509b1c9a2e6dbc3958a1a810ecaac7bb4c",
+          "tts_estimated_usd": 0.025236,
+          "stt_estimated_usd": 0.001695,
+          "wer": 0.0,
+          "exact_match_ratio": 1.0,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": false,
+          "whisper_transcript": "Built by Elastic Banana Research, this open-source observatory watches Solana markets every 15 minutes with zero trading and zero wallet connections, keeping licensed CoinGecko discovery strictly separate from independent Solana checks while stating every limitation openly.",
+          "failure_reasons": []
+        }
+      ],
+      "capture_clip": "scene-02-about-observatory.mp4",
+      "capture_duration_s": 28.467,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/methodology",
+        "https://deadreckoning.elasticbanana.com/about"
+      ],
+      "lower_third": {
+        "kicker": "OPEN-SOURCE RESEARCH INSTRUMENT",
+        "title": "Prospective 15-Minute Observation \u00b7 Explicit Uncertainty",
+        "detail": "No trading execution \u00b7 No wallet connect \u00b7 No fabricated charts"
+      },
+      "attribution_badge": "Independent research entry \u00b7 CoinGecko \u00d7 Superteam Long Tail Hackathon",
+      "callout": {
+        "show_from_pct": 0.35,
+        "show_to_pct": 0.88,
+        "label": "AUDIENCE",
+        "text": "Built for researchers, protocol engineers, and skeptical market analysts."
+      },
+      "captions": [
+        {
+          "start_s": 23.05,
+          "end_s": 27.722,
+          "text": "Built by Elastic Banana Research, this open-source observatory watches Solana"
+        },
+        {
+          "start_s": 27.762,
+          "end_s": 32.433,
+          "text": "markets every fifteen minutes with zero trading and zero wallet connections \u2014"
+        },
+        {
+          "start_s": 32.473,
+          "end_s": 37.206,
+          "text": "keeping licensed CoinGecko discovery strictly separate from independent Solana"
+        },
+        {
+          "start_s": 37.246,
+          "end_s": 40.0,
+          "text": "checks while stating every limitation openly."
+        }
+      ]
+    },
+    {
+      "id": "scene-03",
+      "index": 3,
+      "title": "CoinGecko Market Ecology Research",
+      "chapter": "03 \u00b7 COINGECKO ECOLOGY",
+      "target_window": "0:40\u20131:10",
+      "start_s": 40.9,
+      "end_s": 69.35,
+      "duration_s": 28.45,
+      "start_frame": 1226,
+      "duration_frames": 854,
+      "speech_start_s": 41.6,
+      "speech_duration_s": 26.85,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "narration": "Using CoinGecko Analyst API and GeckoTerminal across eleven days with zero gaps, we observed over twenty-four thousand pools and followed seven hundred sixty-eight in daily cohorts, where the estimated proportion avoiding a fifty-percent liquidity loss over twenty-four hours after enrollment is nearly sixty-one percent. Zero of one hundred forty distinct non-repricing pools recovered to at least half their pre-drop liquidity within two hours.",
+      "word_count": 63,
+      "wpm": 140.8,
+      "tts_provider": "openai_realtime",
+      "tts_model": "gpt-realtime-2.1",
+      "tts_voice": "marin",
+      "tts_cache_hash": "66b9c69f91987cef796bcbcf",
+      "accepted_audio_sha256": "f0c24c50843b8e7a97481de685f978a323eebce8966ac58764ee9d93f97dbc43",
+      "tts_attempts": 3,
+      "tts_retries": 2,
+      "tts_costs_estimated_usd": {
+        "synthesis_usd": 0.121508,
+        "verification_stt_usd": 0.00841,
+        "total_usd": 0.129918
+      },
+      "tts_verification": {
+        "passed": true,
+        "ref_word_count": 61,
+        "hyp_word_count": 61,
+        "wer": 0.0,
+        "exact_match_ratio": 1.0,
+        "omissions": [],
+        "insertions": [],
+        "substitutions": [],
+        "consequential_errors": [],
+        "unauthorized_commentary": [],
+        "technical_terms": {
+          "expected": {
+            "coingecko": 1,
+            "geckoterminal": 1,
+            "api": 1
+          },
+          "mismatches": [],
+          "passed": true
+        },
+        "numerical_findings": {
+          "expected": [
+            "11",
+            "0",
+            "24000",
+            "768",
+            "50%",
+            "24",
+            "61%",
+            "0",
+            "140",
+            "2"
+          ],
+          "observed": [
+            "11",
+            "0",
+            "24000",
+            "768",
+            "50%",
+            "24",
+            "61%",
+            "0",
+            "140",
+            "2"
+          ],
+          "passed": true
+        },
+        "closing_tagline": {
+          "required_in_scene": false,
+          "checks": [],
+          "passed": true
+        },
+        "wpm": 140.8,
+        "pacing_warnings": [],
+        "model_transcript_diverged_from_audio": false,
+        "whisper_transcript": "Using CoinGecko Analyst API and GeckoTerminal across 11 days with zero gaps, we observed over 24,000 pools and followed 768 in daily cohorts, where the estimated proportion avoiding a 50% liquidity loss over 24 hours after enrollment is nearly 61%. Zero of 140 distinct non-repricing pools recovered to at least half their pre-drop liquidity within two hours.",
+        "model_transcript": "Using CoinGecko Analyst API and GeckoTerminal across eleven days with zero gaps, we observed over twenty-four thousand pools and followed seven hundred sixty-eight in daily cohorts, where the estimated proportion avoiding a fifty-percent liquidity loss over twenty-four hours after enrollment is nearly sixty-one percent. Zero of one hundred forty distinct non-repricing pools recovered to at least half their pre-drop liquidity within two hours.",
+        "failure_reasons": [],
+        "stt_model": "whisper-1",
+        "attempts": 3,
+        "retries": 2,
+        "verified_at_utc": "2026-12-13T16:44:03.055296+00:00"
+      },
+      "tts_attempt_history": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "duration_s": 30.1,
+          "audio_sha256": "320788b6683b06fe6ee21c6f4f695bf14f9d05c77e3248dad6cf5a8b799971b7",
+          "tts_estimated_usd": 0.042616,
+          "stt_estimated_usd": 0.00301,
+          "wer": 0.0164,
+          "exact_match_ratio": 0.9919,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": true,
+          "whisper_transcript": "Using CoinGecko Analyst API and GeckoTerminal across 11 days with zero gaps, we observed over 24,000 pools and followed 768 in daily cohorts, where the estimated proportion of avoiding a 50% liquidity loss over 24 hours after enrollment is nearly 61%. Zero of 140 distinct non-repricing pools recovered to at least half their pre-drop liquidity within two hours.",
+          "failure_reasons": [
+            "insertions: ['of']"
+          ],
+          "rejected_audio_path": "cache/tts/rejected/scene-03-openai_realtime-gpt-realtime-2.1-marin-66b9c69f91987cef796bcbcf-attempt-1.wav"
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "duration_s": 27.15,
+          "audio_sha256": "b665a967aaf125f4c1130c7afc5cced440d45ee740aa8e3370db6319ceb7c8d9",
+          "tts_estimated_usd": 0.039656,
+          "stt_estimated_usd": 0.002715,
+          "wer": 0.0328,
+          "exact_match_ratio": 0.9756,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": true,
+          "whisper_transcript": "Using CoinGecko Analyst API and GeckoTerminal across 11 days with zero gaps, we observed over 24,000 pools and followed 768 in daily cohorts, where the estimated proportion avoiding a 50% liquidity loss over 24 hours after enrollment is nearly 61%. Zero of 140 distinct non-re-pricing pools recovered to at least half their pre-drop liquidity within two hours.",
+          "failure_reasons": [
+            "substitutions: ['repricing -> re pricing']"
+          ],
+          "rejected_audio_path": "cache/tts/rejected/scene-03-openai_realtime-gpt-realtime-2.1-marin-66b9c69f91987cef796bcbcf-attempt-2.wav"
+        },
+        {
+          "attempt": 3,
+          "passed": true,
+          "duration_s": 26.85,
+          "audio_sha256": "f0c24c50843b8e7a97481de685f978a323eebce8966ac58764ee9d93f97dbc43",
+          "tts_estimated_usd": 0.039236,
+          "stt_estimated_usd": 0.002685,
+          "wer": 0.0,
+          "exact_match_ratio": 1.0,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": false,
+          "whisper_transcript": "Using CoinGecko Analyst API and GeckoTerminal across 11 days with zero gaps, we observed over 24,000 pools and followed 768 in daily cohorts, where the estimated proportion avoiding a 50% liquidity loss over 24 hours after enrollment is nearly 61%. Zero of 140 distinct non-repricing pools recovered to at least half their pre-drop liquidity within two hours.",
+          "failure_reasons": []
+        }
+      ],
+      "capture_clip": "scene-03-coingecko-ecology.mp4",
+      "capture_duration_s": 34.767,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/methodology",
+        "https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-13"
+      ],
+      "lower_third": {
+        "kicker": "LICENSED EVIDENCE LANE \u00b7 COINGECKO ANALYST API",
+        "title": "Multi-DEX Discovery, Lifecycle States & DEX Concentration",
+        "detail": "Data by CoinGecko API \u00b7 On-chain data provided by GeckoTerminal"
+      },
+      "attribution_badge": "Powered by CoinGecko \u00b7 On-chain data provided by GeckoTerminal",
+      "callout": {
+        "show_from_pct": 0.45,
+        "show_to_pct": 0.95,
+        "label": "2026-12-13 (15:30 UTC) \u00b7 COINGECKO ECOLOGY",
+        "text": "24,057 pools observed \u00b7 768 monitored \u00b7 Est. 60.73% avoiding >=50% liquidity loss over 24h after enrollment \u00b7 0/140 distinct non-repricing pools recovered >=50% in 2h"
+      },
+      "captions": [
+        {
+          "start_s": 41.6,
+          "end_s": 46.076,
+          "text": "Using CoinGecko Analyst API and GeckoTerminal across eleven days with zero"
+        },
+        {
+          "start_s": 46.116,
+          "end_s": 50.713,
+          "text": "gaps, we observed over twenty-four thousand pools and followed seven hundred"
+        },
+        {
+          "start_s": 50.753,
+          "end_s": 55.046,
+          "text": "sixty-eight in daily cohorts, where the estimated proportion avoiding a"
+        },
+        {
+          "start_s": 55.086,
+          "end_s": 59.806,
+          "text": "fifty-percent liquidity loss over twenty-four hours after enrollment is nearly"
+        },
+        {
+          "start_s": 59.846,
+          "end_s": 60.904,
+          "text": "sixty-one percent."
+        },
+        {
+          "start_s": 60.944,
+          "end_s": 65.542,
+          "text": "Zero of one hundred forty distinct non-repricing pools recovered to at least"
+        },
+        {
+          "start_s": 65.582,
+          "end_s": 68.45,
+          "text": "half their pre-drop liquidity within two hours."
+        }
+      ]
+    },
+    {
+      "id": "scene-04",
+      "index": 4,
+      "title": "Proof of Signal AI Competition",
+      "chapter": "04 \u00b7 PROOF OF SIGNAL",
+      "target_window": "1:10\u20131:40",
+      "start_s": 69.35,
+      "end_s": 97.3,
+      "duration_s": 27.95,
+      "start_frame": 2080,
+      "duration_frames": 838,
+      "speech_start_s": 70.05,
+      "speech_duration_s": 26.35,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.9,
+      "narration": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the retrospective empirical reference, so rankings stay withheld.",
+      "word_count": 54,
+      "wpm": 123.0,
+      "tts_provider": "openai_realtime",
+      "tts_model": "gpt-realtime-2.1",
+      "tts_voice": "marin",
+      "tts_cache_hash": "fdaeffd5c1e3a02e5c06ce97",
+      "accepted_audio_sha256": "4701551b4b4468a30b2a3c3c2b2f4b9a373a918d794fa9177914e14d823d7fc1",
+      "tts_attempts": 3,
+      "tts_retries": 2,
+      "tts_costs_estimated_usd": {
+        "synthesis_usd": 0.11788,
+        "verification_stt_usd": 0.0081,
+        "total_usd": 0.12598
+      },
+      "tts_verification": {
+        "passed": true,
+        "ref_word_count": 53,
+        "hyp_word_count": 53,
+        "wer": 0.0,
+        "exact_match_ratio": 1.0,
+        "omissions": [],
+        "insertions": [],
+        "substitutions": [],
+        "consequential_errors": [],
+        "unauthorized_commentary": [],
+        "technical_terms": {
+          "expected": {
+            "solana": 1,
+            "pumpswap": 1,
+            "mainnet": 1
+          },
+          "mismatches": [],
+          "passed": true
+        },
+        "numerical_findings": {
+          "expected": [
+            "5",
+            "1",
+            "6",
+            "24",
+            "72",
+            "63000",
+            "12",
+            "72",
+            "40",
+            "0"
+          ],
+          "observed": [
+            "5",
+            "1",
+            "6",
+            "24",
+            "72",
+            "63000",
+            "12",
+            "72",
+            "40",
+            "0"
+          ],
+          "passed": true
+        },
+        "closing_tagline": {
+          "required_in_scene": false,
+          "checks": [],
+          "passed": true
+        },
+        "wpm": 123.0,
+        "pacing_warnings": [],
+        "model_transcript_diverged_from_audio": false,
+        "whisper_transcript": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across 1-, 6-, 24-, and 72-hour horizons. Over 63,000 forecasts, including 12 matured 72-hour rounds. Across 40 model comparisons, zero beat the retrospective empirical reference, so rankings stay withheld.",
+        "model_transcript": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the retrospective empirical reference, so rankings stay withheld.",
+        "failure_reasons": [],
+        "stt_model": "whisper-1",
+        "attempts": 3,
+        "retries": 2,
+        "verified_at_utc": "2026-12-13T16:44:47.857983+00:00"
+      },
+      "tts_attempt_history": [
+        {
+          "attempt": 1,
+          "passed": false,
+          "duration_s": 26.9,
+          "audio_sha256": "f3071101bf60aa515c9e92c38eb77088d2bcd0242ce66ebd90042aaab942fc59",
+          "tts_estimated_usd": 0.038928,
+          "stt_estimated_usd": 0.00269,
+          "wer": 0.0189,
+          "exact_match_ratio": 0.9907,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": true,
+          "whisper_transcript": "In an isolated worker reading Solana and Mainnet, PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, 24, and 72-hour horizons. Over 63,000 forecasts, including 12 matured 72-hour rounds. Across 40 model comparisons, zero beat the retrospective empirical reference. So rankings stay withheld.",
+          "failure_reasons": [
+            "insertions: ['and']"
+          ],
+          "rejected_audio_path": "cache/tts/rejected/scene-04-openai_realtime-gpt-realtime-2.1-marin-fdaeffd5c1e3a02e5c06ce97-attempt-1.wav"
+        },
+        {
+          "attempt": 2,
+          "passed": false,
+          "duration_s": 27.75,
+          "audio_sha256": "3c93e357a27e4819d1c1531fc7927d195df38884ac04741b6c3f929f8b2e0dbc",
+          "tts_estimated_usd": 0.040208,
+          "stt_estimated_usd": 0.002775,
+          "wer": 0.0189,
+          "exact_match_ratio": 0.9811,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": true,
+          "whisper_transcript": "In an isolated worker reading Solana, Mainnet, PumpSwap faults directly, five leading AI models compete against conventional baselines on identical frozen evidence across 1, 6, 24, and 72-hour horizons. Over 63,000 forecasts, including 12 matured 72-hour rounds. Across 40 model comparisons, zero beat the retrospective empirical reference, so rankings stay withheld.",
+          "failure_reasons": [
+            "substitutions: ['vaults -> faults']"
+          ],
+          "rejected_audio_path": "cache/tts/rejected/scene-04-openai_realtime-gpt-realtime-2.1-marin-fdaeffd5c1e3a02e5c06ce97-attempt-2.wav"
+        },
+        {
+          "attempt": 3,
+          "passed": true,
+          "duration_s": 26.35,
+          "audio_sha256": "4701551b4b4468a30b2a3c3c2b2f4b9a373a918d794fa9177914e14d823d7fc1",
+          "tts_estimated_usd": 0.038744,
+          "stt_estimated_usd": 0.002635,
+          "wer": 0.0,
+          "exact_match_ratio": 1.0,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": false,
+          "whisper_transcript": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across 1-, 6-, 24-, and 72-hour horizons. Over 63,000 forecasts, including 12 matured 72-hour rounds. Across 40 model comparisons, zero beat the retrospective empirical reference, so rankings stay withheld.",
+          "failure_reasons": []
+        }
+      ],
+      "capture_clip": "scene-04-proof-of-signal.mp4",
+      "capture_duration_s": 35.766,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/about",
+        "https://deadreckoning.elasticbanana.com/proof-of-signal"
+      ],
+      "lower_third": {
+        "kicker": "INDEPENDENT SOLANA LANE \u00b7 ZERO COINGECKO CREDENTIALS",
+        "title": "5 Pinned AI Models vs. Statistical Baselines (1h \u00b7 6h \u00b7 24h \u00b7 72h)",
+        "detail": "Direct Solana Mainnet PumpSwap vaults \u00b7 Rankings withheld until earned"
+      },
+      "attribution_badge": "Independent Solana Mainnet PumpSwap RPC \u00b7 No CoinGecko data sent to AI models",
+      "callout": {
+        "show_from_pct": 0.5,
+        "show_to_pct": 0.95,
+        "label": "SCIENTIFIC RESTRAINT \u00b7 2026-12-13 (15:30 UTC)",
+        "text": "63,906 forecasts (481 rounds, 12/18 matured 72h) \u00b7 0/40 AI cells BSS > 0 vs retrospective empirical reference \u2014 rankings withheld."
+      },
+      "captions": [
+        {
+          "start_s": 70.05,
+          "end_s": 74.818,
+          "text": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five"
+        },
+        {
+          "start_s": 74.858,
+          "end_s": 79.691,
+          "text": "leading AI models compete against conventional baselines on identical frozen"
+        },
+        {
+          "start_s": 79.731,
+          "end_s": 84.499,
+          "text": "evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over"
+        },
+        {
+          "start_s": 84.539,
+          "end_s": 89.115,
+          "text": "sixty-three thousand forecasts including twelve matured seventy-two-hour"
+        },
+        {
+          "start_s": 89.155,
+          "end_s": 89.564,
+          "text": "rounds."
+        },
+        {
+          "start_s": 89.604,
+          "end_s": 93.988,
+          "text": "Across forty model comparisons, zero beat the retrospective empirical"
+        },
+        {
+          "start_s": 94.028,
+          "end_s": 96.4,
+          "text": "reference, so rankings stay withheld."
+        }
+      ]
+    },
+    {
+      "id": "scene-05",
+      "index": 5,
+      "title": "Solana Devnet Receipt Verification",
+      "chapter": "05 \u00b7 CRYPTOGRAPHIC RECEIPTS",
+      "target_window": "1:40\u20132:05",
+      "start_s": 97.3,
+      "end_s": 118.55,
+      "duration_s": 21.25,
+      "start_frame": 2918,
+      "duration_frames": 638,
+      "speech_start_s": 98.0,
+      "speech_duration_s": 19.75,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.8,
+      "narration": "Before each outcome window opens, forecasts are hashed into a Merkle root and committed to Solana Devnet as an SPL Memo. Four hundred seventy-four of four hundred eighty-one batches verified ahead of deadline \u2014 including this December thirteenth batch of three hundred twenty forecasts. A receipt proves timing, never accuracy.",
+      "word_count": 50,
+      "wpm": 151.9,
+      "tts_provider": "openai_realtime",
+      "tts_model": "gpt-realtime-2.1",
+      "tts_voice": "marin",
+      "tts_cache_hash": "b7760f769b102988aad49bab",
+      "accepted_audio_sha256": "cc4cfa23ec6768d42d3ded866852a5047e75d43d777a692b9d9c9779bf1231dd",
+      "tts_attempts": 1,
+      "tts_retries": 0,
+      "tts_costs_estimated_usd": {
+        "synthesis_usd": 0.028984,
+        "verification_stt_usd": 0.001975,
+        "total_usd": 0.030959
+      },
+      "tts_verification": {
+        "passed": true,
+        "ref_word_count": 43,
+        "hyp_word_count": 43,
+        "wer": 0.0,
+        "exact_match_ratio": 1.0,
+        "omissions": [],
+        "insertions": [],
+        "substitutions": [],
+        "consequential_errors": [],
+        "unauthorized_commentary": [],
+        "technical_terms": {
+          "expected": {
+            "solana": 1,
+            "devnet": 1,
+            "merkle": 1,
+            "spl memo": 1
+          },
+          "mismatches": [],
+          "passed": true
+        },
+        "numerical_findings": {
+          "expected": [
+            "474",
+            "481",
+            "13",
+            "320"
+          ],
+          "observed": [
+            "474",
+            "481",
+            "13",
+            "320"
+          ],
+          "passed": true
+        },
+        "closing_tagline": {
+          "required_in_scene": false,
+          "checks": [],
+          "passed": true
+        },
+        "wpm": 151.9,
+        "pacing_warnings": [],
+        "model_transcript_diverged_from_audio": false,
+        "whisper_transcript": "Before each outcome window opens, forecasts are hashed into a Merkle root and committed to Solana Devnet as an SPL memo. 474 of 481 batches verified ahead of deadline, including this December 13th batch of 320 forecasts. A receipt proves timing, never accuracy.",
+        "model_transcript": "Before each outcome window opens, forecasts are hashed into a Merkle root and committed to Solana Devnet as an SPL Memo. Four hundred seventy-four of four hundred eighty-one batches verified ahead of deadline \u2014 including this December thirteenth batch of three hundred twenty forecasts. A receipt proves timing, never accuracy.",
+        "failure_reasons": [],
+        "stt_model": "whisper-1",
+        "attempts": 1,
+        "retries": 0,
+        "verified_at_utc": "2026-12-13T16:06:26.807954+00:00"
+      },
+      "tts_attempt_history": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "duration_s": 19.75,
+          "audio_sha256": "cc4cfa23ec6768d42d3ded866852a5047e75d43d777a692b9d9c9779bf1231dd",
+          "tts_estimated_usd": 0.028984,
+          "stt_estimated_usd": 0.001975,
+          "wer": 0.0,
+          "exact_match_ratio": 1.0,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": false,
+          "whisper_transcript": "Before each outcome window opens, forecasts are hashed into a Merkle root and committed to Solana Devnet as an SPL memo. 474 of 481 batches verified ahead of deadline, including this December 13th batch of 320 forecasts. A receipt proves timing, never accuracy.",
+          "failure_reasons": []
+        }
+      ],
+      "capture_clip": "scene-05-devnet-receipts.mp4",
+      "capture_duration_s": 30.633,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/receipts",
+        "https://explorer.solana.com/tx/3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM?cluster=devnet"
+      ],
+      "lower_third": {
+        "kicker": "SOLANA DEVNET \u00b7 SPL MEMO v2 ATTESTATION",
+        "title": "Pre-Registered Merkle Roots Verified on Solana Explorer",
+        "detail": "DR1|ai-1797165000-24h|320|... \u00b7 Finalized 9m 36s before deadline"
+      },
+      "attribution_badge": "Solana Devnet Finalized Memo \u00b7 SHA-256 Domain-Separated Merkle Batch",
+      "callout": {
+        "show_from_pct": 0.45,
+        "show_to_pct": 0.95,
+        "label": "COMMITMENT PROOF \u2260 ACCURACY PROOF",
+        "text": "ai-1797165000-24h \u00b7 320 forecasts \u00b7 Finalized 12:31:20 UTC < deadline 12:40:56 UTC (9m 36s headroom)"
+      },
+      "captions": [
+        {
+          "start_s": 98.0,
+          "end_s": 102.683,
+          "text": "Before each outcome window opens, forecasts are hashed into a Merkle root and"
+        },
+        {
+          "start_s": 102.723,
+          "end_s": 105.259,
+          "text": "committed to Solana Devnet as an SPL Memo."
+        },
+        {
+          "start_s": 105.299,
+          "end_s": 110.043,
+          "text": "Four hundred seventy-four of four hundred eighty-one batches verified ahead of"
+        },
+        {
+          "start_s": 110.083,
+          "end_s": 114.643,
+          "text": "deadline \u2014 including this December thirteenth batch of three hundred twenty"
+        },
+        {
+          "start_s": 114.683,
+          "end_s": 115.257,
+          "text": "forecasts."
+        },
+        {
+          "start_s": 115.297,
+          "end_s": 117.75,
+          "text": "A receipt proves timing, never accuracy."
+        }
+      ]
+    },
+    {
+      "id": "scene-06",
+      "index": 6,
+      "title": "The Daily Reckoning & Early Findings",
+      "chapter": "06 \u00b7 THE DAILY RECKONING",
+      "target_window": "2:05\u20132:30",
+      "start_s": 118.55,
+      "end_s": 146.05,
+      "duration_s": 27.5,
+      "start_frame": 3556,
+      "duration_frames": 825,
+      "speech_start_s": 119.25,
+      "speech_duration_s": 26.0,
+      "lead_in_s": 0.7,
+      "tail_pad_s": 0.8,
+      "narration": "Each day, The Daily Reckoning keeps dated CoinGecko aggregates separate from independent Solana checks, where three of twenty pools saw fifty-percent drawdowns and zero recovered eighty percent. Over eighty percent of missing swap windows hit two hyperactive pools and are never guessed. With AI spending under three dollars, publishing that honest negative result matters most.",
+      "word_count": 55,
+      "wpm": 126.9,
+      "tts_provider": "openai_realtime",
+      "tts_model": "gpt-realtime-2.1",
+      "tts_voice": "marin",
+      "tts_cache_hash": "c4e724b1301892af44ce07b5",
+      "accepted_audio_sha256": "f5f9ce079c51f008cd1f964dbabe9962fd2a21aef801113d9357e1fac8ecc112",
+      "tts_attempts": 1,
+      "tts_retries": 0,
+      "tts_costs_estimated_usd": {
+        "synthesis_usd": 0.036896,
+        "verification_stt_usd": 0.0026,
+        "total_usd": 0.039496
+      },
+      "tts_verification": {
+        "passed": true,
+        "ref_word_count": 56,
+        "hyp_word_count": 56,
+        "wer": 0.0,
+        "exact_match_ratio": 1.0,
+        "omissions": [],
+        "insertions": [],
+        "substitutions": [],
+        "consequential_errors": [],
+        "unauthorized_commentary": [],
+        "technical_terms": {
+          "expected": {
+            "coingecko": 1,
+            "solana": 1,
+            "daily reckoning": 1
+          },
+          "mismatches": [],
+          "passed": true
+        },
+        "numerical_findings": {
+          "expected": [
+            "3",
+            "20",
+            "50%",
+            "0",
+            "80%",
+            "80%",
+            "2",
+            "3"
+          ],
+          "observed": [
+            "3",
+            "20",
+            "50%",
+            "0",
+            "80%",
+            "80%",
+            "2",
+            "3"
+          ],
+          "passed": true
+        },
+        "closing_tagline": {
+          "required_in_scene": false,
+          "checks": [],
+          "passed": true
+        },
+        "wpm": 126.9,
+        "pacing_warnings": [],
+        "model_transcript_diverged_from_audio": false,
+        "whisper_transcript": "Each day, the Daily Reckoning keeps dated CoinGecko aggregates separate from independent Solana checks, where three of 20 pools saw 50% drawdowns and zero recovered 80%. Over 80% of missing swap windows hit two hyperactive pools and are never guessed. With AI spending under $3, publishing that honest negative result matters most.",
+        "model_transcript": "Each day, The Daily Reckoning keeps dated CoinGecko aggregates separate from independent Solana checks, where three of twenty pools saw fifty-percent drawdowns and zero recovered eighty percent. Over eighty percent of missing swap windows hit two hyperactive pools and are never guessed. With AI spending under three dollars, publishing that honest negative result matters most.",
+        "failure_reasons": [],
+        "stt_model": "whisper-1",
+        "attempts": 1,
+        "retries": 0,
+        "verified_at_utc": "2026-12-13T16:06:43.150327+00:00"
+      },
+      "tts_attempt_history": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "duration_s": 26.0,
+          "audio_sha256": "f5f9ce079c51f008cd1f964dbabe9962fd2a21aef801113d9357e1fac8ecc112",
+          "tts_estimated_usd": 0.036896,
+          "stt_estimated_usd": 0.0026,
+          "wer": 0.0,
+          "exact_match_ratio": 1.0,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": false,
+          "whisper_transcript": "Each day, the Daily Reckoning keeps dated CoinGecko aggregates separate from independent Solana checks, where three of 20 pools saw 50% drawdowns and zero recovered 80%. Over 80% of missing swap windows hit two hyperactive pools and are never guessed. With AI spending under $3, publishing that honest negative result matters most.",
+          "failure_reasons": []
+        }
+      ],
+      "capture_clip": "scene-06-daily-reckoning.mp4",
+      "capture_duration_s": 37.667,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-13"
+      ],
+      "lower_third": {
+        "kicker": "AUTONOMOUS DATED RESEARCH DISPATCH",
+        "title": "The Daily Reckoning \u2014 Bounded Aggregates & Explicit Limitations",
+        "detail": "Data by CoinGecko API \u00b7 Independent Solana lane reported separately"
+      },
+      "attribution_badge": "Powered by CoinGecko \u00b7 On-chain data by GeckoTerminal \u00b7 Independent Solana RPC",
+      "callout": {
+        "show_from_pct": 0.4,
+        "show_to_pct": 0.95,
+        "label": "FULL 10.82D E1 VS ROLLING 72H \u00b7 2026-12-13",
+        "text": "Full E1: 3/20 >=50% drawdowns (0 >=80% recovered) \u00b7 205/253 censored swaps in 2 active pools \u00b7 $2.69 actual AI spend"
+      },
+      "captions": [
+        {
+          "start_s": 119.25,
+          "end_s": 124.522,
+          "text": "Each day, The Daily Reckoning keeps dated CoinGecko aggregates separate from"
+        },
+        {
+          "start_s": 124.562,
+          "end_s": 129.554,
+          "text": "independent Solana checks, where three of twenty pools saw fifty-percent"
+        },
+        {
+          "start_s": 129.594,
+          "end_s": 132.629,
+          "text": "drawdowns and zero recovered eighty percent."
+        },
+        {
+          "start_s": 132.669,
+          "end_s": 138.011,
+          "text": "Over eighty percent of missing swap windows hit two hyperactive pools and are"
+        },
+        {
+          "start_s": 138.051,
+          "end_s": 138.99,
+          "text": "never guessed."
+        },
+        {
+          "start_s": 139.03,
+          "end_s": 144.301,
+          "text": "With AI spending under three dollars, publishing that honest negative result"
+        },
+        {
+          "start_s": 144.341,
+          "end_s": 145.25,
+          "text": "matters most."
+        }
+      ]
+    },
+    {
+      "id": "scene-07",
+      "index": 7,
+      "title": "Closing & Project Links",
+      "chapter": "07 \u00b7 LIVE OBSERVATORY",
+      "target_window": "2:30\u20132:45",
+      "start_s": 146.05,
+      "end_s": 167.95,
+      "duration_s": 21.9,
+      "start_frame": 4381,
+      "duration_frames": 657,
+      "speech_start_s": 146.85,
+      "speech_duration_s": 19.3,
+      "lead_in_s": 0.8,
+      "tail_pad_s": 1.8,
+      "narration": "Seven-day and thirty-day survival remain outside our twenty-four-hour cohort retention window and are never extrapolated. Explore Dead Reckoning live at deadreckoning dot elasticbanana dot com, with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt.",
+      "word_count": 41,
+      "wpm": 127.5,
+      "tts_provider": "openai_realtime",
+      "tts_model": "gpt-realtime-2.1",
+      "tts_voice": "marin",
+      "tts_cache_hash": "0a3fb993bbedaefd092369de",
+      "accepted_audio_sha256": "57a0e6f14b7def9ecbf233958b3d84ef07db9da2c65152687d57bc5a71e4ddcd",
+      "tts_attempts": 1,
+      "tts_retries": 0,
+      "tts_costs_estimated_usd": {
+        "synthesis_usd": 0.028292,
+        "verification_stt_usd": 0.00193,
+        "total_usd": 0.030222
+      },
+      "tts_verification": {
+        "passed": true,
+        "ref_word_count": 45,
+        "hyp_word_count": 45,
+        "wer": 0.0,
+        "exact_match_ratio": 1.0,
+        "omissions": [],
+        "insertions": [],
+        "substitutions": [],
+        "consequential_errors": [],
+        "unauthorized_commentary": [],
+        "technical_terms": {
+          "expected": {
+            "dead reckoning": 1,
+            "github": 1,
+            "deadreckoning dot elasticbanana dot com": 1
+          },
+          "mismatches": [],
+          "passed": true
+        },
+        "numerical_findings": {
+          "expected": [
+            "7",
+            "30",
+            "24"
+          ],
+          "observed": [
+            "7",
+            "30",
+            "24"
+          ],
+          "passed": true
+        },
+        "closing_tagline": {
+          "required_in_scene": true,
+          "checks": [
+            {
+              "sentence": "Every token has a life expectancy.",
+              "required": true,
+              "passed": true
+            },
+            {
+              "sentence": "Every prediction has a receipt.",
+              "required": true,
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "wpm": 127.5,
+        "pacing_warnings": [],
+        "model_transcript_diverged_from_audio": false,
+        "whisper_transcript": "Seven-day and 30-day survival remain outside our 24-hour cohort retention window and are never extrapolated. Explore Dead Reckoning live at deadreckoning.elasticbanana.com with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt.",
+        "model_transcript": "Seven-day and thirty-day survival remain outside our twenty-four-hour cohort retention window and are never extrapolated. Explore Dead Reckoning live at deadreckoning dot elasticbanana dot com, with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt.",
+        "failure_reasons": [],
+        "stt_model": "whisper-1",
+        "attempts": 1,
+        "retries": 0,
+        "verified_at_utc": "2026-12-13T16:06:54.009151+00:00"
+      },
+      "tts_attempt_history": [
+        {
+          "attempt": 1,
+          "passed": true,
+          "duration_s": 19.3,
+          "audio_sha256": "57a0e6f14b7def9ecbf233958b3d84ef07db9da2c65152687d57bc5a71e4ddcd",
+          "tts_estimated_usd": 0.028292,
+          "stt_estimated_usd": 0.00193,
+          "wer": 0.0,
+          "exact_match_ratio": 1.0,
+          "technical_terms_passed": true,
+          "numerical_findings_passed": true,
+          "closing_tagline_passed": true,
+          "model_transcript_diverged_from_audio": false,
+          "whisper_transcript": "Seven-day and 30-day survival remain outside our 24-hour cohort retention window and are never extrapolated. Explore Dead Reckoning live at deadreckoning.elasticbanana.com with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt.",
+          "failure_reasons": []
+        }
+      ],
+      "capture_clip": "scene-07-closing-card.mp4",
+      "capture_duration_s": 20.766,
+      "capture_urls": [
+        "https://deadreckoning.elasticbanana.com/methodology"
+      ],
+      "lower_third": null,
+      "attribution_badge": "Data by CoinGecko API \u00b7 Powered by CoinGecko \u00b7 GeckoTerminal \u00b7 Solana Devnet",
+      "callout": null,
+      "captions": [
+        {
+          "start_s": 146.85,
+          "end_s": 151.903,
+          "text": "Seven-day and thirty-day survival remain outside our twenty-four-hour cohort"
+        },
+        {
+          "start_s": 151.943,
+          "end_s": 154.852,
+          "text": "retention window and are never extrapolated."
+        },
+        {
+          "start_s": 154.892,
+          "end_s": 159.945,
+          "text": "Explore Dead Reckoning live at deadreckoning dot elasticbanana dot com, with"
+        },
+        {
+          "start_s": 159.985,
+          "end_s": 161.754,
+          "text": "open-source code on GitHub."
+        },
+        {
+          "start_s": 161.794,
+          "end_s": 164.033,
+          "text": "Every token has a life expectancy."
+        },
+        {
+          "start_s": 164.073,
+          "end_s": 166.15,
+          "text": "Every prediction has a receipt."
+        }
+      ]
+    }
+  ]
+}
