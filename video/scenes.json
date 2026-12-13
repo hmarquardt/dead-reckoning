@@ -34,7 +34,7 @@
         "label": "THE MISSING INSTRUMENT",
         "text": "Price tickers rarely tell you whether a long-tail pool still holds liquidity a day later."
       },
-      "narration": "Thousands of tokens launch on Solana every day, and almost none are followed afterward. Price charts rarely show whether liquidity survived the next afternoon. The simplest question in this market \u2014 does a new pool still exist? \u2014 rarely has an honest answer."
+      "narration": "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. Thousands of Solana tokens launch every day, and price charts act like highlight reels \u2014 forgetting pools that vanish overnight. We track every newborn pool forward without interfering, keeping every failure."
     },
     {
       "id": "scene-02",
@@ -57,7 +57,7 @@
         "label": "AUDIENCE",
         "text": "Built for researchers, protocol engineers, and skeptical market analysts."
       },
-      "narration": "Dead Reckoning is an open-source Solana market ecology observatory by Elastic Banana Research. Built for researchers, protocol engineers, and skeptical market analysts, it observes new pools every fifteen minutes \u2014 measuring survival, dormancy, and collapse while stating its own uncertainty."
+      "narration": "Built by Elastic Banana Research, this open-source observatory watches Solana markets every fifteen minutes with zero trading and zero wallet connections \u2014 keeping licensed CoinGecko discovery strictly separate from independent Solana checks while stating every limitation openly."
     },
     {
       "id": "scene-03",
@@ -75,13 +75,12 @@
       },
       "attribution_badge": "Powered by CoinGecko \u00b7 On-chain data provided by GeckoTerminal",
       "callout": {
-        "show_from_pct": 0.48,
-        "show_to_pct": 0.94,
-        "label": "AS OF 2026-12-08 \u00b7 24H FRAME VS MONITORED COHORT",
-        "text": "2,037 discovery-frame pools \u00b7 60 actively monitored (63.3% stable, 23.3% dormant/distressed) \u00b7 0 gaps"
+        "show_from_pct": 0.45,
+        "show_to_pct": 0.95,
+        "label": "2026-12-13 (15:30 UTC) \u00b7 COINGECKO ECOLOGY",
+        "text": "24,057 pools observed \u00b7 768 monitored \u00b7 Conditional 24h survival 60.73% (95% CI 57.13%\u201364.12%) \u00b7 0/140 distinct non-repricing halvings recovered"
       },
-      "narration": "Market ecology begins with CoinGecko Analyst API and GeckoTerminal data. Every fifteen minutes, an isolated collector samples new Solana pools across Pump.fun, PumpSwap, Meteora, and Raydium \u2014 retaining zero-liquidity failures. As of December eighth, over two thousand pools entered the twenty-four-hour discovery frame with zero gaps; inside the smaller monitored cohort of sixty pools, sixty-three percent are stable and twenty-three percent are dormant or distressed.",
-      "tts_text": "Market ecology begins with CoinGecko Analyst API and GeckoTerminal data. Every fifteen minutes, an isolated collector samples new Solana pools across Pump.fun, Pump Swap, Meteora, and Raydium \u2014 retaining zero-liquidity failures. As of December eighth, over two thousand pools entered the twenty-four-hour discovery frame with zero gaps; inside the smaller monitored cohort of sixty pools, sixty-three percent are stable and twenty-three percent are dormant or distressed."
+      "narration": "Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. Across eleven days with zero gaps, we observed over twenty-four thousand pools across major exchanges and followed seven hundred sixty-eight pools in daily cohorts, seeing nearly sixty-one percent conditional survival with most drops in hour one. After non-repricing halvings, zero of one hundred forty distinct pools recovered."
     },
     {
       "id": "scene-04",
@@ -99,13 +98,13 @@
       },
       "attribution_badge": "Independent Solana Mainnet PumpSwap RPC \u00b7 No CoinGecko data sent to AI models",
       "callout": {
-        "show_from_pct": 0.54,
+        "show_from_pct": 0.5,
         "show_to_pct": 0.95,
-        "label": "SCIENTIFIC RESTRAINT \u00b7 AS OF 2026-12-08",
-        "text": "30,386 forecasts across 243 rounds \u00b7 No positive skill over climatology \u2014 rankings withheld."
+        "label": "SCIENTIFIC RESTRAINT \u00b7 2026-12-13 (15:30 UTC)",
+        "text": "63,906 forecasts (481 rounds, 12/18 matured 72h) \u00b7 0/40 AI cells BSS > 0 vs empirical reference \u2014 rankings withheld."
       },
-      "narration": "Describing the past is only half the instrument. In a physically separate worker with zero CoinGecko credentials, Dead Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of Signal. Five pinned language models compete against statistical baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons. As of December eighth, no model has shown predictive skill, so rankings stay withheld.",
-      "tts_text": "Describing the past is only half the instrument. In a physically separate worker with zero CoinGecko credentials, Dead Reckoning reads Pump Swap vaults directly from Solana Mainnet for Proof of Signal. Five pinned language models compete against statistical baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons. As of December eighth, no model has shown predictive skill, so rankings stay withheld."
+      "narration": "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the empirical reference, so rankings stay withheld.",
+      "tts_text": "In an isolated worker reading Solana Mainnet Pump Swap vaults directly, five leading AI models compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons \u2014 over sixty-three thousand forecasts including twelve matured seventy-two-hour rounds. Across forty model comparisons, zero beat the empirical reference, so rankings stay withheld."
     },
     {
       "id": "scene-05",
@@ -119,16 +118,16 @@
       "lower_third": {
         "kicker": "SOLANA DEVNET \u00b7 SPL MEMO v2 ATTESTATION",
         "title": "Pre-Registered Merkle Roots Verified on Solana Explorer",
-        "detail": "DR1|ai-1796733000-24h|320|... \u00b7 Finalized 9m 20s before deadline"
+        "detail": "DR1|ai-1797165000-24h|320|... \u00b7 Finalized 9m 36s before deadline"
       },
       "attribution_badge": "Solana Devnet Finalized Memo \u00b7 SHA-256 Domain-Separated Merkle Batch",
       "callout": {
         "show_from_pct": 0.45,
         "show_to_pct": 0.95,
         "label": "COMMITMENT PROOF \u2260 ACCURACY PROOF",
-        "text": "ai-1796733000-24h \u00b7 320 forecasts \u00b7 Finalized 12:31:56 UTC < deadline 12:41:16 UTC (9m 20s headroom)"
+        "text": "ai-1797165000-24h \u00b7 320 forecasts \u00b7 Finalized 12:31:20 UTC < deadline 12:40:56 UTC (9m 36s headroom)"
       },
-      "narration": "Every forecast batch is hashed into a Merkle root and committed to Solana Devnet as an SPL Memo before its outcome window opens. In the Receipt Book, inspect this December eighth twenty-four-hour AI batch of three hundred twenty forecasts on Solana Explorer to verify its timestamp precedes the deadline. A receipt proves when a forecast was made \u2014 never that it was right."
+      "narration": "Before each outcome window opens, forecasts are hashed into a Merkle root and committed to Solana Devnet as an SPL Memo. Four hundred seventy-four of four hundred eighty-one batches verified ahead of deadline \u2014 including this December thirteenth batch of three hundred twenty forecasts. A receipt proves timing, never accuracy."
     },
     {
       "id": "scene-06",
@@ -148,10 +147,10 @@
       "callout": {
         "show_from_pct": 0.4,
         "show_to_pct": 0.95,
-        "label": "QUALIFIED EARLY FINDINGS \u00b7 2026-12-08",
-        "text": "1/20 independent pools \u226550% drawdown (0 recoveries so far) \u00b7 Informative censoring \u00b7 All models BSS < 0 vs climatology"
+        "label": "FULL 10.82D E1 VS ROLLING 72H \u00b7 2026-12-13",
+        "text": "Full E1: 3/20 >=50% drawdowns (0 >=80% recovered) \u00b7 205/253 censored swaps in 2 active pools \u00b7 $2.69 actual AI spend"
       },
-      "narration": "Each day, The Daily Reckoning pairs bounded CoinGecko aggregates with separate Solana chain measurements, never pooled. In the December eighth data, one of twenty independent pools saw a fifty-percent quote-reserve drawdown with zero recoveries so far, censoring concentrates in the busiest pools, and every model still trails climatology \u2014 an early, small-sample, valid scientific outcome."
+      "narration": "Each day, The Daily Reckoning keeps dated CoinGecko aggregates separate from independent Solana checks, where three of twenty pools saw fifty-percent drawdowns and zero recovered eighty percent. Over eighty percent of missing swap windows hit two hyperactive pools and are never guessed. With AI spending under three dollars, publishing that honest negative result matters most."
     },
     {
       "id": "scene-07",
@@ -165,10 +164,11 @@
       "lower_third": null,
       "attribution_badge": "Data by CoinGecko API \u00b7 Powered by CoinGecko \u00b7 GeckoTerminal \u00b7 Solana Devnet",
       "callout": null,
-      "narration": "Dead Reckoning is live at deadreckoning dot elasticbanana dot com, with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt."
+      "narration": "Seven-day and thirty-day survival remain outside our twenty-four-hour cohort retention window and are never extrapolated. Explore Dead Reckoning live at deadreckoning dot elasticbanana dot com, with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt."
     }
   ],
-  "evidence_lock_snapshot_id": "independent-public-2026-12-08T16",
-  "evidence_lock_generated_at_utc": "2026-12-08T16:15:48.561Z",
-  "evidence_lock_as_of_date": "2026-12-08"
+  "evidence_lock_snapshot_id": "independent-public-2026-12-13T15",
+  "evidence_lock_generated_at_utc": "2026-12-13T16:00:48.502Z",
+  "evidence_lock_as_of_date": "2026-12-13",
+  "evidence_lock_canonical_cutoff_utc": "2026-12-13T15:30:00Z"
 }

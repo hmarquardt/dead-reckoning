@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import urllib.request
@@ -26,8 +27,11 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = ROOT.parent
 SCENES_PATH = ROOT / "scenes.json"
 LOCK_PATH = ROOT / "evidence-lock-manifest.json"
+CANONICAL_MANIFEST_PATH = ROOT / "canonical-evidence-manifest.json"
 CAPTURE_MANIFEST_PATH = ROOT / "capture-manifest.json"
 SCENE_MANIFEST_PATH = ROOT / "scene-manifest.json"
+
+EXPECTED_CUTOFF_UTC = "2026-12-13T15:30:00Z"
 
 BASE_URL = "https://deadreckoning.elasticbanana.com"
 DEVNET_RPC = "https://api.devnet.solana.com"
@@ -176,119 +180,294 @@ def git_rev(ref: str) -> str | None:
         return None
 
 
-def sync_evidence(preferred_sig: str | None = None) -> dict:
+def load_canonical_manifest(
+    path: Path = CANONICAL_MANIFEST_PATH,
+    expected_cutoff_utc: str = EXPECTED_CUTOFF_UTC,
+) -> dict:
+    """Load and fail-closed validate the frozen canonical December 13 evidence manifest."""
+    if not path.exists():
+        raise ValueError(f"Missing canonical evidence manifest: {path}")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ValueError(f"Malformed JSON in canonical evidence manifest {path}: {exc}") from exc
+
+    if not isinstance(data, dict) or data.get("schema_version") != "dead-reckoning-evidence-manifest/v1.0":
+        raise ValueError("Unsupported or missing canonical manifest schema_version")
+
+    cutoff = data.get("cutoff") or {}
+    cutoff_utc = cutoff.get("cutoff_utc")
+    if cutoff_utc != expected_cutoff_utc:
+        raise ValueError(f"Canonical cutoff mismatch: expected {expected_cutoff_utc}, got {cutoff_utc!r}")
+
+    perm = data.get("permanent_dated_research_snapshot")
+    required_sections = (
+        "operational_integrity",
+        "coingecko_market_ecology",
+        "independent_solana_ecology",
+        "proof_of_signal",
+    )
+    if not isinstance(perm, dict) or any(not isinstance(perm.get(k), dict) for k in required_sections):
+        raise ValueError("Canonical manifest missing required permanent_dated_research_snapshot subsections")
+
+    receipt = data.get("verified_devnet_receipt_for_submission_and_video")
+    if not isinstance(receipt, dict) or not (receipt.get("tx_signature") or receipt.get("signature")) or not receipt.get("merkle_root"):
+        raise ValueError("Canonical manifest missing verified_devnet_receipt_for_submission_and_video")
+
+    return data
+
+
+def parse_research_digest_findings(licensed_research: dict) -> dict[str, dict]:
+    """Parse live /api/snapshot research_digest.findings[] schema; reject stale/malformed payloads."""
+    if not isinstance(licensed_research, dict):
+        raise ValueError("licensed_research must be a dict")
+    digest = licensed_research.get("research_digest")
+    if not isinstance(digest, dict):
+        raise ValueError("Missing research_digest object in licensed_research")
+    findings = digest.get("findings")
+    if not isinstance(findings, list) or not findings:
+        raise ValueError("Missing or empty research_digest.findings list (legacy findings_detail fallback is disallowed)")
+
+    by_id: dict[str, dict] = {}
+    for idx, item in enumerate(findings):
+        if not isinstance(item, dict):
+            raise ValueError(f"research_digest.findings[{idx}] is not a dict")
+        fid = item.get("id")
+        headline = item.get("headline")
+        detail = item.get("detail")
+        if not isinstance(fid, str) or not fid.strip():
+            raise ValueError(f"research_digest.findings[{idx}] missing non-empty 'id'")
+        if not isinstance(headline, str) or not headline.strip():
+            raise ValueError(f"research_digest.findings[{idx}] ('{fid}') missing non-empty 'headline'")
+        if not isinstance(detail, str) or not detail.strip():
+            raise ValueError(f"research_digest.findings[{idx}] ('{fid}') missing non-empty 'detail'")
+        by_id[fid] = item
+    return by_id
+
+
+def extract_rolling_independent_metrics(findings_by_id: dict[str, dict]) -> dict:
+    """Extract rolling-window independent PumpSwap counts strictly from research_digest.findings[]."""
+    drawdown_entry = findings_by_id.get("independent-drawdowns-recoveries")
+    if not drawdown_entry:
+        raise ValueError("Missing 'independent-drawdowns-recoveries' finding in research_digest.findings")
+    headline = drawdown_entry["headline"]
+    m_dd = re.search(r"recorded\s+(\d+)\s+persistent\s+>=50%\s+collapse\(s\)\s+and\s+(\d+)\s+recovery", headline)
+    if not m_dd:
+        raise ValueError(f"Malformed independent-drawdowns-recoveries headline: {headline!r}")
+
+    reserves_entry = findings_by_id.get("independent-native-reserves")
+    if not reserves_entry:
+        raise ValueError("Missing 'independent-native-reserves' finding in research_digest.findings")
+    m_res = re.search(r"(\d+)\s+of\s+(\d+)\s+independent\s+pools\s+are\s+reserve-immobile", reserves_entry["headline"])
+    if not m_res:
+        raise ValueError(f"Malformed independent-native-reserves headline: {reserves_entry['headline']!r}")
+
+    return {
+        "rolling_persistent_collapses": int(m_dd.group(1)),
+        "rolling_recoveries_80pct": int(m_dd.group(2)),
+        "rolling_immobile_pools": int(m_res.group(1)),
+        "rolling_tracked_pools": int(m_res.group(2)),
+        "headline_drawdowns": headline,
+        "headline_reserves": reserves_entry["headline"],
+    }
+
+
+def build_population_summary(canonical: dict, rolling: dict) -> dict:
+    """Build explicit separation between rolling dashboard window and canonical full-E1 / v3.0 evidence."""
+    perm = canonical["permanent_dated_research_snapshot"]
+    indep = perm["independent_solana_ecology"]
+    pos = perm["proof_of_signal"]
+    cg = perm["coingecko_market_ecology"]
+    ops = perm["operational_integrity"]
+
+    e1_dd = indep["e1_drawdowns_50pct"]
+    e1_span = indep["e1_integer_raw_snapshots"]
+    e1_imm = indep["e1_reserve_immobile_full_span"]
+    halvings = cg["one_hour_halving_decomposition"]
+    km = cg["km_24h_survival_50pct_drop"]
+
+    return {
+        "canonical_cutoff_utc": canonical["cutoff"]["cutoff_utc"],
+        "rolling_dashboard_71_75h": {
+            "tracked_pools": rolling["rolling_tracked_pools"],
+            "immobile_pools": rolling["rolling_immobile_pools"],
+            "persistent_collapses": rolling["rolling_persistent_collapses"],
+            "recoveries_80pct": rolling["rolling_recoveries_80pct"],
+        },
+        "full_e1_10_82d": {
+            "tracked_pools": int(e1_span["tracked_pools"]),
+            "span_hours": float(e1_span["span_hours"]),
+            "span_days": float(e1_span["span_days"]),
+            "e1_drawdowns_50pct": int(e1_dd["numerator"]),
+            "e1_recoveries_50pct": int(e1_dd["recoveries_50pct"]),
+            "e1_recoveries_80pct": int(e1_dd["recoveries_80pct"]),
+            "e1_immobile_full_span": int(e1_imm["numerator"]),
+            "e1_immobile_since_dec8": int(e1_imm["immobile_since_dec8"]),
+        },
+        "distinct_cohorts": {
+            "e1_drawdown_pools": int(e1_dd["numerator"]),
+            "v3_distinct_collapsing_pools": int(pos["distinct_collapsing_pools_v3"]),
+            "coingecko_non_repricing_windows": int(halvings["non_repricing_classified_windows"]),
+            "coingecko_non_repricing_distinct_pools": int(halvings["non_repricing_classified_distinct_pools"]),
+            "coingecko_non_repricing_2h_recoveries_distinct_pools": int(halvings["non_repricing_2h_recoveries_distinct_pools"]),
+            "coingecko_repricing_windows": int(halvings["repricing_classified_windows"]),
+            "coingecko_repricing_2h_recoveries": int(halvings["repricing_2h_recoveries"]),
+            "km_n_subjects": int(km["n_subjects"]),
+            "km_events": int(km["events"]),
+            "km_events_within_1h": int(km["events_within_1h_of_enrollment"]),
+            "km_survival_24h": float(km["value"]),
+        },
+        "matured_72h_cohorts": {
+            "rounds_72h_total": int(pos["rounds_72h_total"]),
+            "rounds_72h_matured": int(pos["rounds_72h_matured"]),
+            "challenges_72h_matured": int(pos["challenges_72h_matured"]),
+        },
+        "coingecko_slots_completed": int(ops["coingecko_slots_full"]["numerator"]),
+        "coingecko_slots_scheduled": int(ops["coingecko_slots_full"]["denominator"]),
+    }
+
+
+def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANONICAL_MANIFEST_PATH) -> dict:
+    canonical = load_canonical_manifest(canonical_path)
+    cutoff_utc = canonical["cutoff"]["cutoff_utc"]
+    as_of_date = cutoff_utc[:10]
+    as_of_spoken = date_to_spoken(as_of_date)
+
     snap = fetch_json(f"{BASE_URL}/api/snapshot")
     receipts = fetch_json(f"{BASE_URL}/api/receipts")
     editions = fetch_json(f"{BASE_URL}/api/editions")
 
-    commits = receipts.get("receipt_book", {}).get("commitments", [])
-    chosen = None
-    if preferred_sig:
-        chosen = next((c for c in commits if c.get("signature") == preferred_sig), None)
-    if not chosen:
-        chosen = (
-            next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-") and str(c.get("round_id", "")).endswith("-24h")), None)
-            or next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-")), None)
-            or commits[0]
-        )
-    verified_receipt = verify_devnet_receipt(chosen)
-
     lr = snap["panels"]["licensed_research"]
-    pop = lr["population"]
-    lc = lr["lifecycle_distribution"]
-    dist = lr["distress_incidence"]
-    dq = lr["data_quality"]
-    obs = snap["panels"]["observatory"]
-    pos = snap["panels"]["proof_of_signal"]
     ai = snap["panels"]["ai_competition"]
-    rb = snap["panels"]["receipt_book"]
+    findings_by_id = parse_research_digest_findings(lr)
+    rolling = extract_rolling_independent_metrics(findings_by_id)
+    summary = build_population_summary(canonical, rolling)
 
-    gen_utc = snap["generated_at_utc"]
-    as_of_date = gen_utc[:10]
-    as_of_spoken = date_to_spoken(as_of_date)
+    # Verify five distinct AI competitor rows exist in snapshot model roster
+    models = ai.get("models")
+    if not isinstance(models, list) or len(models) != 5:
+        raise RuntimeError(f"Expected 5 AI models in ai_competition.models, found {len(models) if isinstance(models, list) else None}")
 
-    monitored = int(pop["monitored_pools"])
-    discovery_frame = int(pop["total_pools"])
-    stable_n = int(lc.get("stable", 0))
-    distressed_dormant_n = int(dist["events"])
-    stable_pct = round((stable_n / monitored) * 100.0, 1) if monitored else 0.0
-    distressed_pct = round((distressed_dormant_n / monitored) * 100.0, 1) if monitored else 0.0
-    stable_pct_int = int(round(stable_pct))
-    distressed_pct_int = int(round(distressed_pct))
+    canon_receipt = canonical["verified_devnet_receipt_for_submission_and_video"]
+    target_sig = preferred_sig or canon_receipt.get("tx_signature") or canon_receipt.get("signature")
+    commits = receipts.get("receipt_book", {}).get("commitments", [])
+    chosen = next((c for c in commits if c.get("signature") == target_sig), None)
+    if not chosen:
+        if preferred_sig:
+            raise RuntimeError(f"Requested Devnet receipt signature not found in /api/receipts: {preferred_sig}")
+        chosen = {
+            "signature": target_sig,
+            "memo_payload": canon_receipt["memo_payload"],
+        }
+    verified_receipt = verify_devnet_receipt(chosen)
+    if not preferred_sig:
+        if verified_receipt["merkle_root"] != canon_receipt["merkle_root"] or verified_receipt["round_id"] != canon_receipt["round_id"]:
+            raise RuntimeError("Devnet RPC receipt does not match canonical manifest round_id/merkle_root")
 
-    # Extract independent collapse count from latest Daily Reckoning findings if present
-    latest_edition_slug = editions.get("edition_index", [{}])[0].get("slug", as_of_date)
-    indep_pools = int(obs["independent_pools"])
-    indep_collapses = 1
-    indep_recoveries = 0
-    for f in lr.get("research_digest", {}).get("findings_detail", []) or []:
-        title = str(f.get("title", ""))
-        if "persistent >=50% collapse" in title:
-            # Parse "recorded N persistent >=50% collapse(s) and M recovery"
-            import re
-            m = re.search(r"recorded\s+(\d+)\s+persistent.*?and\s+(\d+)\s+recovery", title)
-            if m:
-                indep_collapses = int(m.group(1))
-                indep_recoveries = int(m.group(2))
+    perm = canonical["permanent_dated_research_snapshot"]
+    ops = perm["operational_integrity"]
+    cg = perm["coingecko_market_ecology"]
+    indep = perm["independent_solana_ecology"]
+    pos = perm["proof_of_signal"]
 
-    # Build spoken-safe discovery count phrase
-    if discovery_frame >= 2000:
-        disc_spoken = "over two thousand"
-    else:
-        disc_spoken = int_to_words(discovery_frame)
+    tot_obs = cg["total_deduplicated_observations"]
+    trail = cg["trailing_24h_discovery_frame"]
+    km = cg["km_24h_survival_50pct_drop"]
+    halvings = cg["one_hour_halving_decomposition"]
+    censor = indep["txcov_informative_censoring_concentration"]
+    slots_full = ops["coingecko_slots_full"]
+    r2_arch = ops["coingecko_r2_archive_chunks"]
+    dev_all = ops["devnet_attestations_all"]
+    ai_spend = ops["ai_inference_spend_usd"]
+
+    latest_edition_slug = next(
+        (e.get("slug") for e in editions.get("edition_index", []) if e.get("slug") == as_of_date),
+        canonical["transient_live_dashboard_reference"]["latest_edition_slug"],
+    )
 
     headroom_min, headroom_rem_s = divmod(verified_receipt["headroom_seconds"], 60)
     headroom_label = f"{headroom_min}m {headroom_rem_s}s" if headroom_min else f"{headroom_rem_s}s"
 
-    # Update scenes.json narration, tts_text, callouts, and lower thirds from exact live metrics
+    # Update scenes.json narration, tts_text, callouts, and lower thirds strictly from canonical Dec 13 manifest
     scenes_cfg = json.loads(SCENES_PATH.read_text(encoding="utf-8"))
-    scenes_cfg["evidence_lock_snapshot_id"] = snap["artifact_id"]
-    scenes_cfg["evidence_lock_generated_at_utc"] = gen_utc
+    scenes_cfg["evidence_lock_canonical_cutoff_utc"] = cutoff_utc
+    scenes_cfg["evidence_lock_snapshot_id"] = canonical["transient_live_dashboard_reference"]["snapshot_artifact_id"]
+    scenes_cfg["evidence_lock_generated_at_utc"] = snap["generated_at_utc"]
     scenes_cfg["evidence_lock_as_of_date"] = as_of_date
 
     s_by_id = {s["id"]: s for s in scenes_cfg["scenes"]}
 
-    # Scene 3: Distinguish discovery frame vs smaller monitored cohort, dated!
-    # Tightened modestly (~18 words saved across Scenes 3-6) so Marin's natural 1.0x
-    # delivery targets ~166-168s (inside 165-170s) on the Dec 13/14 refresh.
+    # Scene 1: Wildlife observatory metaphor (Priority 1)
+    s1_narration = (
+        "Dead Reckoning studies cryptocurrencies the way a field scientist studies wildlife. "
+        "Thousands of Solana tokens launch every day, and price charts act like highlight reels — "
+        "forgetting pools that vanish overnight. "
+        "We track every newborn pool forward without interfering, keeping every failure."
+    )
+    s_by_id["scene-01"]["narration"] = s1_narration
+    s_by_id["scene-01"].pop("tts_text", None)
+
+    # Scene 2: Instrument architecture & explicit uncertainty (Priorities 1 & 7)
+    s2_narration = (
+        "Built by Elastic Banana Research, this open-source observatory watches Solana markets every fifteen minutes "
+        "with zero trading and zero wallet connections — keeping licensed CoinGecko discovery strictly separate "
+        "from independent Solana checks while stating every limitation openly."
+    )
+    s_by_id["scene-02"]["narration"] = s2_narration
+    s_by_id["scene-02"].pop("tts_text", None)
+
+    # Scene 3: CoinGecko large-scale discovery + conditional survival + empirical halving contrast (Priorities 2 & 3)
     s3_narration = (
-        f"Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. "
-        f"Every fifteen minutes, an isolated collector samples new Solana pools across Pump.fun, PumpSwap, Meteora, and Raydium — "
-        f"keeping zero-liquidity failures. "
-        f"As of {as_of_spoken}, {disc_spoken} pools entered the twenty-four-hour discovery frame with {int_to_words(int(dq['recorded_gaps']))} gaps; "
-        f"in the {int_to_words(monitored)}-pool monitored cohort, "
-        f"{int_to_words(stable_pct_int)} percent are stable and {int_to_words(distressed_pct_int)} percent are dormant or distressed."
+        "Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. "
+        "Across eleven days with zero gaps, we observed over twenty-four thousand pools across major exchanges "
+        "and followed seven hundred sixty-eight pools in daily cohorts, seeing nearly sixty-one percent "
+        "conditional survival with most drops in hour one. "
+        "After non-repricing halvings, zero of one hundred forty distinct pools recovered."
     )
     s_by_id["scene-03"]["narration"] = s3_narration
-    s_by_id["scene-03"]["tts_text"] = s3_narration.replace("PumpSwap", "Pump Swap")
+    s_by_id["scene-03"].pop("tts_text", None)
     s_by_id["scene-03"]["callout"] = {
-        "show_from_pct": 0.48,
-        "show_to_pct": 0.94,
-        "label": f"AS OF {as_of_date} · 24H FRAME VS MONITORED COHORT",
-        "text": f"{discovery_frame:,} discovery-frame pools · {monitored} actively monitored ({stable_pct:.1f}% stable, {distressed_pct:.1f}% dormant/distressed) · {int(dq['recorded_gaps'])} gaps",
+        "show_from_pct": 0.45,
+        "show_to_pct": 0.95,
+        "label": f"{as_of_date} (15:30 UTC) · COINGECKO ECOLOGY",
+        "text": (
+            f"{tot_obs['distinct_pools_any_source']:,} pools observed · {tot_obs['monitored_snapshot_pools']} monitored · "
+            f"Conditional 24h survival {km['value']*100:.2f}% (95% CI 57.13%–64.12%) · "
+            f"0/{halvings['non_repricing_classified_distinct_pools']} distinct non-repricing halvings recovered"
+        ),
     }
 
-    # Scene 4: Dated Proof of Signal + explicit withheld rankings (modestly tightened)
+    # Scene 4: Proof of Signal 5 AI models vs baselines + 12/18 matured 72h rounds + withheld rankings (Priorities 5 & 6)
     s4_narration = (
-        f"In a separate worker with zero CoinGecko credentials, Dead Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of Signal. "
-        f"Five pinned language models compete against statistical baselines on identical frozen evidence across one, six, twenty-four, and seventy-two hour horizons. "
-        f"As of {as_of_spoken}, no model has shown predictive skill, so rankings stay withheld."
+        "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five leading AI models "
+        "compete against conventional baselines on identical frozen evidence across one, six, twenty-four, and "
+        "seventy-two hour horizons — over sixty-three thousand forecasts including twelve matured "
+        "seventy-two-hour rounds. Across forty model comparisons, zero beat the empirical reference, "
+        "so rankings stay withheld."
     )
     s_by_id["scene-04"]["narration"] = s4_narration
     s_by_id["scene-04"]["tts_text"] = s4_narration.replace("PumpSwap", "Pump Swap")
     s_by_id["scene-04"]["callout"] = {
-        "show_from_pct": 0.54,
+        "show_from_pct": 0.50,
         "show_to_pct": 0.95,
-        "label": f"SCIENTIFIC RESTRAINT · AS OF {as_of_date}",
-        "text": f"{int(pos['forecasts_issued']):,} forecasts across {int(pos['rounds'])} rounds · No positive skill over climatology — rankings withheld.",
+        "label": f"SCIENTIFIC RESTRAINT · {as_of_date} (15:30 UTC)",
+        "text": (
+            f"{int(pos['total_forecasts_issued']):,} forecasts ({int(pos['total_rounds'])} rounds, "
+            f"{int(pos['rounds_72h_matured'])}/{int(pos['rounds_72h_total'])} matured 72h) · "
+            f"0/{int(pos['ai_predictive_skill_over_climatology']['total_cells'])} AI cells BSS > 0 vs empirical reference — rankings withheld."
+        ),
     }
 
-    # Scene 5: Verified Devnet receipt + explicit commitment vs accuracy distinction!
+    # Scene 5: Solana Devnet SPL Memo pre-registration proof (Priority 6)
     leaves_words = int_to_words(verified_receipt["leaf_count"])
+    ver_words = int_to_words(int(dev_all["numerator"]))
+    tot_rounds_words = int_to_words(int(dev_all["denominator"]))
     s5_narration = (
-        f"Every forecast batch is hashed into a Merkle root and committed to Solana Devnet as an SPL Memo before its outcome window opens. "
-        f"In the Receipt Book, this {as_of_spoken} twenty-four-hour batch of {leaves_words} forecasts verifies on Solana Explorer ahead of its deadline. "
-        f"A receipt proves when a forecast was made — never that it was right."
+        "Before each outcome window opens, forecasts are hashed into a Merkle root and committed to "
+        "Solana Devnet as an SPL Memo. "
+        f"{ver_words.capitalize()} of {tot_rounds_words} batches verified ahead of deadline — "
+        f"including this {as_of_spoken} batch of {leaves_words} forecasts. "
+        "A receipt proves timing, never accuracy."
     )
     s_by_id["scene-05"]["narration"] = s5_narration
     s_by_id["scene-05"].pop("tts_text", None)
@@ -305,115 +484,169 @@ def sync_evidence(preferred_sig: str | None = None) -> dict:
         ),
     }
 
-    # Scene 6: Exact qualified observed findings, dated! (modestly tightened)
+    # Scene 6: The Daily Reckoning, full E1 3/20 drawdowns, >80% informative censoring, <$3 AI spend (Priorities 4 & 7)
     s6_narration = (
-        f"Each day, The Daily Reckoning pairs bounded CoinGecko aggregates with separate Solana measurements, never pooled. "
-        f"In {as_of_spoken} data, {int_to_words(indep_collapses)} of {int_to_words(indep_pools)} independent pools saw a fifty-percent quote-reserve drawdown with {int_to_words(indep_recoveries)} recoveries so far, "
-        f"censoring concentrates in the busiest pools, and every model still trails climatology — an early, small-sample, valid scientific outcome."
+        "Each day, The Daily Reckoning keeps dated CoinGecko aggregates separate from independent Solana checks, "
+        "where three of twenty pools saw fifty-percent drawdowns and zero recovered eighty percent. "
+        "Over eighty percent of missing swap windows hit two hyperactive pools and are never guessed. "
+        "With AI spending under three dollars, publishing that honest negative result matters most."
     )
     s_by_id["scene-06"]["narration"] = s6_narration
     s_by_id["scene-06"].pop("tts_text", None)
     s_by_id["scene-06"]["callout"] = {
         "show_from_pct": 0.40,
         "show_to_pct": 0.95,
-        "label": f"QUALIFIED EARLY FINDINGS · {as_of_date}",
-        "text": f"{indep_collapses}/{indep_pools} independent pools ≥50% drawdown ({indep_recoveries} recoveries so far) · Informative censoring · All models BSS < 0 vs climatology",
+        "label": f"FULL 10.82D E1 VS ROLLING 72H · {as_of_date}",
+        "text": (
+            f"Full E1: {summary['full_e1_10_82d']['e1_drawdowns_50pct']}/20 >=50% drawdowns "
+            f"(0 >=80% recovered) · {censor['top2_pools_censored']}/{censor['total_censored_post_dec5']} "
+            f"censored swaps in 2 active pools · ${ai_spend['value']:.2f} actual AI spend"
+        ),
     }
+
+    # Scene 7: Explicit 7d/30d survival non-extrapolation + closing tagline (Priority 7)
+    s7_narration = (
+        "Seven-day and thirty-day survival remain outside our twenty-four-hour cohort retention window "
+        "and are never extrapolated. Explore Dead Reckoning live at deadreckoning dot elasticbanana dot com, "
+        "with open-source code on GitHub. Every token has a life expectancy. Every prediction has a receipt."
+    )
+    s_by_id["scene-07"]["narration"] = s7_narration
+    s_by_id["scene-07"].pop("tts_text", None)
 
     SCENES_PATH.write_text(json.dumps(scenes_cfg, indent=2) + "\n", encoding="utf-8")
 
     lock = {
         "locked_at_utc": datetime.now(timezone.utc).isoformat(),
+        "canonical_cutoff_utc": cutoff_utc,
         "as_of_date": as_of_date,
         "as_of_spoken": as_of_spoken,
         "production_url": BASE_URL,
         "source_urls": [
             f"{BASE_URL}/",
             f"{BASE_URL}/about",
+            f"{BASE_URL}/methodology",
             f"{BASE_URL}/proof-of-signal",
             f"{BASE_URL}/receipts",
             f"{BASE_URL}/daily-reckoning/{latest_edition_slug}",
             verified_receipt["explorer_url"],
         ],
         "snapshot": {
-            "artifact_id": snap["artifact_id"],
-            "generated_at_utc": gen_utc,
+            "artifact_id": canonical["transient_live_dashboard_reference"]["snapshot_artifact_id"],
+            "generated_at_utc": cutoff_utc,
+            "live_snapshot_artifact_id_at_sync": snap["artifact_id"],
+            "live_snapshot_generated_at_utc": snap["generated_at_utc"],
             "presentation_mode": snap["presentation_mode"],
             "methodology_version": snap["methodology_version"],
             "latest_edition_slug": latest_edition_slug,
         },
         "repository_commits": {
             "origin_main": git_rev("origin/main"),
-            "submission_readiness_branch": git_rev("feat/hackathon-submission-readiness"),
+            "docs_final_evidence": canonical["provenance"]["git_main_head"][:7],
             "video_production_branch": git_rev("HEAD"),
         },
+        "rolling_vs_full_e1": summary,
         "narrated_metrics": {
             "coingecko_licensed_lane": {
-                "observation_period": lr["observation_period"],
-                "discovery_frame_pools_24h": discovery_frame,
-                "monitored_cohort_pools": monitored,
-                "distinct_base_mints": int(pop["distinct_base_mints"]),
-                "stable_pools": stable_n,
-                "stable_share_pct": stable_pct,
-                "dormant_or_distressed_pools": distressed_dormant_n,
-                "dormant_or_distressed_share_pct": distressed_pct,
-                "archived_observations_total": int(dq["archived_rows"]),
-                "recorded_gaps_24h": int(dq["recorded_gaps"]),
-                "windows_observed_24h": int(dq["windows_observed"]),
+                "span_hours": float(tot_obs["span_hours"]),
+                "slots_completed": int(slots_full["numerator"]),
+                "slots_scheduled": int(slots_full["denominator"]),
+                "distinct_pools_observed_total": int(tot_obs["distinct_pools_any_source"]),
+                "monitored_pools_total": int(tot_obs["monitored_snapshot_pools"]),
+                "discovery_frame_pools_24h": int(trail["total_pools"]),
+                "monitored_cohort_pools": int(trail["selected_monitored_pools"]),
+                "distinct_base_mints": int(trail["selected_distinct_mints"]),
+                "archived_observations_total": int(r2_arch["rows"]),
+                "recorded_gaps_24h": int(slots_full["missing"]),
+                "km_24h_conditional_survival": float(km["value"]),
+                "non_repricing_distinct_pools": int(halvings["non_repricing_classified_distinct_pools"]),
+                "non_repricing_2h_recoveries_distinct_pools": int(halvings["non_repricing_2h_recoveries_distinct_pools"]),
                 "attribution": lr["attribution"],
             },
             "independent_solana_lane": {
-                "tracked_pumpswap_pools": indep_pools,
-                "finalized_balance_snapshots": int(obs["independent_snapshots"]),
-                "observed_50pct_drawdowns": indep_collapses,
-                "observed_80pct_recoveries": indep_recoveries,
-                "proof_of_signal_rounds": int(pos["rounds"]),
-                "proof_of_signal_challenges": int(pos["challenges"]),
-                "proof_of_signal_forecasts_issued": int(pos["forecasts_issued"]),
+                "tracked_pumpswap_pools": summary["full_e1_10_82d"]["tracked_pools"],
+                "e1_integer_raw_snapshots": int(indep["e1_integer_raw_snapshots"]["value"]),
+                "observed_50pct_drawdowns": summary["full_e1_10_82d"]["e1_drawdowns_50pct"],
+                "observed_50pct_recoveries": summary["full_e1_10_82d"]["e1_recoveries_50pct"],
+                "observed_80pct_recoveries": summary["full_e1_10_82d"]["e1_recoveries_80pct"],
+                "v3_distinct_collapsing_pools": summary["distinct_cohorts"]["v3_distinct_collapsing_pools"],
+                "rolling_71_75h_persistent_collapses": summary["rolling_dashboard_71_75h"]["persistent_collapses"],
+                "rolling_71_75h_immobile_pools": summary["rolling_dashboard_71_75h"]["immobile_pools"],
+                "proof_of_signal_rounds": int(pos["total_rounds"]),
+                "proof_of_signal_forecasts_issued": int(pos["total_forecasts_issued"]),
                 "proof_of_signal_evaluation_status": pos["evaluation_status"],
-                "ai_rounds": int(ai["rounds"]),
-                "ai_cases": int(ai["cases"]),
-                "ai_forecasts_issued": int(ai["forecasts_issued"]),
-                "ai_abstentions": int(ai["abstentions"]),
-                "ai_spent_usd": ai["budget"]["spent_total_usd"],
-                "devnet_commitments_total": int(rb["commitments_total"]),
-                "devnet_verified_total": int(rb["verified_total"]),
+                "rounds_72h_total": int(pos["rounds_72h_total"]),
+                "rounds_72h_matured": int(pos["rounds_72h_matured"]),
+                "challenges_72h_matured": int(pos["challenges_72h_matured"]),
+                "ai_rounds": int(pos["ai_rounds"]),
+                "ai_forecasts_issued": int(pos["ai_predictions"]),
+                "ai_abstentions": int(pos["ai_abstentions"]),
+                "ai_spent_usd": float(ai_spend["value"]),
+                "ai_budget_ledger_usd": float(ai_spend["budget_ledger_usd"]),
+                "ai_models_rendered": len(models),
+                "devnet_commitments_total": int(dev_all["denominator"]),
+                "devnet_verified_total": int(dev_all["numerator"]),
             },
         },
         "verified_devnet_receipt": verified_receipt,
         "scientific_qualifications": [
-            "Discovery-frame population (2,000+ newly discovered pools in 24h) is strictly distinct from the smaller actively monitored cohort (~60 pools) used for lifecycle shares.",
-            "No evaluated AI or conventional model has demonstrated positive predictive skill (BSS > 0) over empirical climatology; rankings remain withheld.",
+            "CoinGecko 24-hour Kaplan-Meier survival (60.73%, 95% CI 57.13%-64.12%, n=750) is conditional on positive-liquidity cohort enrollment; 24h retention leaves n_risk=0 past 24h so 7d and 30d survival are unsupported.",
+            "CoinGecko 1h repricing (239 windows) and non-repricing (242 windows, 0/140 distinct pools recovering) classifications are empirical snapshot categories, not direct proof of on-chain LP withdrawal.",
+            "In-sample empirical climatology (0/40 positive BSS AI cells) is a retrospective analytical reference, not a deployable zero-cost competitor.",
+            "Within this experiment, AI inference ($2.69 actual / $2.7056 budget ledger) has not demonstrated incremental predictive benefit sufficient to justify additional inference expense.",
+            "Full 10.82-day E1 PumpSwap tracking recorded 3/20 >=50% drawdowns (1 brief >=50% 15m rebound, 0 >=80% recoveries), distinct from the 2 distinct collapsing pools in eligible v3.0 cohorts and 0 persistent collapses in the trailing rolling 71.75h dashboard window.",
+            "205 of 253 post-Dec 5 censored swap windows (81.0%) concentrate in two hyperactive PumpSwap pools; unobserved outcomes are never inferred.",
             "Solana Devnet SPL Memo v2 receipts prove temporal commitment prior to the outcome window; they never prove forecast accuracy.",
-            "Independent PumpSwap drawdown counts come from a 20-pool panel with small positive event counts (N_eff = 1 collapsing pool as of Dec 8); findings are early and small-sample, not population survival guarantees.",
-            "Licensed CoinGecko aggregates and independent Solana Mainnet PumpSwap measurements are collected by isolated Workers and never pooled.",
+            "Licensed CoinGecko aggregates and independent Solana Mainnet PumpSwap measurements are collected by physically isolated Workers and never pooled.",
         ],
     }
     LOCK_PATH.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
     print(
-        f"[evidence-lock] Locked {snap['artifact_id']} ({as_of_date}) | "
-        f"frame={discovery_frame} monitored={monitored} ({stable_pct}% stable, {distressed_pct}% dormant/distressed) | "
-        f"pos={pos['forecasts_issued']} verified_receipts={rb['verified_total']} | "
+        f"[evidence-lock] Locked canonical cutoff {cutoff_utc} (live sync {snap['artifact_id']}) | "
+        f"cg={tot_obs['distinct_pools_any_source']} observed / {tot_obs['monitored_snapshot_pools']} monitored | "
+        f"e1={summary['full_e1_10_82d']['e1_drawdowns_50pct']}/20 drawdowns vs rolling={rolling['rolling_persistent_collapses']}/20 | "
+        f"pos={pos['total_forecasts_issued']} ({pos['rounds_72h_matured']}/{pos['rounds_72h_total']} matured 72h) | "
         f"Devnet RPC verified {verified_receipt['round_id']} (headroom={verified_receipt['headroom_seconds']}s)"
     )
     return lock
 
 
-def check_consistency() -> int:
+def check_consistency(
+    lock_path: Path = LOCK_PATH,
+    scenes_path: Path = SCENES_PATH,
+    canonical_path: Path = CANONICAL_MANIFEST_PATH,
+    capture_manifest_path: Path = CAPTURE_MANIFEST_PATH,
+    scene_manifest_path: Path = SCENE_MANIFEST_PATH,
+    expected_cutoff_utc: str = EXPECTED_CUTOFF_UTC,
+) -> int:
     errors = []
-    if not LOCK_PATH.exists():
+    if not lock_path.exists():
         errors.append("Missing evidence-lock-manifest.json — run `npm run evidence:lock` first.")
-    if not SCENES_PATH.exists():
+    if not scenes_path.exists():
         errors.append("Missing scenes.json")
+    try:
+        canonical = load_canonical_manifest(canonical_path, expected_cutoff_utc=expected_cutoff_utc)
+    except ValueError as exc:
+        errors.append(str(exc))
+        canonical = None
+
     if errors:
         for e in errors:
             print(f"[evidence-check] FAIL: {e}", file=sys.stderr)
         return 1
 
-    lock = json.loads(LOCK_PATH.read_text(encoding="utf-8"))
-    scenes = json.loads(SCENES_PATH.read_text(encoding="utf-8"))
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    scenes = json.loads(scenes_path.read_text(encoding="utf-8"))
+    assert canonical is not None
 
-    # 1. Verify scenes.json matches locked snapshot
+    # 1. Verify canonical cutoff & date match across canonical manifest, evidence-lock, and scenes.json
+    if lock.get("canonical_cutoff_utc") != expected_cutoff_utc:
+        errors.append(
+            f"evidence-lock canonical_cutoff_utc ({lock.get('canonical_cutoff_utc')}) != {expected_cutoff_utc}"
+        )
+    if scenes.get("evidence_lock_canonical_cutoff_utc") != expected_cutoff_utc:
+        errors.append(
+            f"scenes.json canonical_cutoff_utc ({scenes.get('evidence_lock_canonical_cutoff_utc')}) != {expected_cutoff_utc}"
+        )
     if scenes.get("evidence_lock_snapshot_id") != lock["snapshot"]["artifact_id"]:
         errors.append(
             f"scenes.json snapshot ({scenes.get('evidence_lock_snapshot_id')}) != "
@@ -425,15 +658,33 @@ def check_consistency() -> int:
             f"evidence-lock ({lock['as_of_date']})"
         )
 
-    # 2. Verify capture-manifest matches locked snapshot & verified receipt
-    if CAPTURE_MANIFEST_PATH.exists():
-        cap = json.loads(CAPTURE_MANIFEST_PATH.read_text(encoding="utf-8"))
-        cap_art = cap.get("live_snapshot", {}).get("artifact_id")
-        if cap_art != lock["snapshot"]["artifact_id"]:
+    # 2. Verify canonical numerical consistency (full-E1 vs v3.0 vs matured 72h)
+    rve = lock.get("rolling_vs_full_e1") or {}
+    full_e1 = rve.get("full_e1_10_82d") or {}
+    cohorts = rve.get("distinct_cohorts") or {}
+    m72 = rve.get("matured_72h_cohorts") or {}
+    canon_pos = canonical["permanent_dated_research_snapshot"]["proof_of_signal"]
+    canon_ind = canonical["permanent_dated_research_snapshot"]["independent_solana_ecology"]
+    if full_e1.get("e1_drawdowns_50pct") != canon_ind["e1_drawdowns_50pct"]["numerator"]:
+        errors.append("evidence-lock E1 drawdowns drifted from canonical manifest")
+    if cohorts.get("v3_distinct_collapsing_pools") != canon_pos["distinct_collapsing_pools_v3"]:
+        errors.append("evidence-lock v3 distinct collapsing pools drifted from canonical manifest")
+    if m72.get("rounds_72h_matured") != canon_pos["rounds_72h_matured"]:
+        errors.append("evidence-lock matured 72h rounds drifted from canonical manifest")
+
+    # 3. Verify capture-manifest matches canonical cutoff, verified receipt, privacy boundary & 5-model DOM check
+    if capture_manifest_path.exists():
+        cap = json.loads(capture_manifest_path.read_text(encoding="utf-8"))
+        if cap.get("canonical_cutoff_utc") != expected_cutoff_utc:
             errors.append(
-                f"capture-manifest snapshot ({cap_art}) != evidence-lock ({lock['snapshot']['artifact_id']}). "
-                "Re-run `npm run refresh:final` so footage and narration match."
+                f"capture-manifest canonical_cutoff_utc ({cap.get('canonical_cutoff_utc')}) != {expected_cutoff_utc}"
             )
+        if cap.get("compliance", {}).get("live_coingecko_dashboard_panels_excluded") is not True:
+            errors.append("capture-manifest compliance.live_coingecko_dashboard_panels_excluded is not True")
+        cap_s4 = next((c for c in cap.get("clips", []) if c.get("scene_id") == "scene-04"), {})
+        dom5 = cap_s4.get("rendered_five_model_check") or {}
+        if dom5.get("passed") is not True or dom5.get("model_count") != 5:
+            errors.append(f"capture-manifest Scene 4 rendered_five_model_check invalid: {dom5!r}")
         cap_s5 = next((c for c in cap.get("clips", []) if c.get("scene_id") == "scene-05"), {})
         if cap_s5.get("verified_signature") != lock["verified_devnet_receipt"]["signature"]:
             errors.append(
@@ -441,9 +692,9 @@ def check_consistency() -> int:
                 f"evidence-lock receipt ({lock['verified_devnet_receipt']['signature']})"
             )
 
-    # 3. Verify scene-manifest narration matches scenes.json verbatim
-    if SCENE_MANIFEST_PATH.exists():
-        sm = json.loads(SCENE_MANIFEST_PATH.read_text(encoding="utf-8"))
+    # 4. Verify scene-manifest narration matches scenes.json verbatim
+    if scene_manifest_path.exists():
+        sm = json.loads(scene_manifest_path.read_text(encoding="utf-8"))
         sm_by_id = {s["id"]: s for s in sm.get("scenes", [])}
         for sc in scenes["scenes"]:
             m_sc = sm_by_id.get(sc["id"])
@@ -457,7 +708,7 @@ def check_consistency() -> int:
 
     print(
         f"[evidence-check] PASS: scenes.json, capture-manifest.json, scene-manifest.json, "
-        f"and evidence-lock-manifest.json are 100% consistent on {lock['snapshot']['artifact_id']} "
+        f"canonical-evidence-manifest.json ({expected_cutoff_utc}), and evidence-lock-manifest.json are 100% consistent "
         f"(receipt {lock['verified_devnet_receipt']['round_id']}, finalized {lock['verified_devnet_receipt']['headroom_seconds']}s before deadline)."
     )
     return 0

@@ -149,31 +149,30 @@ class NarrationVerifierTests(unittest.TestCase):
         scenes = {s["id"]: s for s in json.loads(SCENES_PATH.read_text(encoding="utf-8"))["scenes"]}
         samples = {
             "scene-03": (
-                "Market ecology begins with CoinGecko Analyst API and GeckoTerminal data. "
-                "Every 15 minutes, an isolated collector samples new Solana pools across "
-                "Pump.fun, PumpSwap, Meteora, and Raydium, retaining zero liquidity failures. "
-                "As of December 8, over 2,000 pools entered the 24-hour discovery frame with 0 gaps. "
-                "Inside the smaller monitored cohort of 60 pools, 63% are stable and 23% are dormant or distressed."
+                "Market ecology starts with CoinGecko Analyst API and GeckoTerminal data. "
+                "Across 11 days with 0 gaps, we observed over 24,000 pools across major exchanges "
+                "and followed 768 pools in daily cohorts, seeing nearly 61% "
+                "conditional survival with most drops in hour 1. "
+                "After non-repricing halvings, 0 of 140 distinct pools recovered."
             ),
             "scene-04": (
-                "Describing the past is only half the instrument. In a physically separate worker "
-                "with zero CoinGecko credentials, Dead Reckoning reads PumpSwap vaults directly from "
-                "Solana Mainnet for Proof of Signal. Five pinned language models compete against "
-                "statistical baselines on identical frozen evidence across 1, 6, 24, and 72-hour horizons. "
-                "As of December 8th, no model has shown predictive skill, so rankings stay withheld."
+                "In an isolated worker reading Solana Mainnet PumpSwap vaults directly, 5 leading AI models "
+                "compete against conventional baselines on identical frozen evidence across 1, 6, 24, and "
+                "72-hour horizons — over 63,000 forecasts including 12 matured "
+                "72-hour rounds. Across 40 model comparisons, 0 beat the empirical reference, "
+                "so rankings stay withheld."
             ),
             "scene-05": (
-                "Every forecast batch is hashed into a Merkle root and committed to Solana Devnet "
-                "as an SPL Memo before its outcome window opens. In the Receipt Book, inspect this "
-                "December 8th 24-hour AI batch of 320 forecasts on Solana Explorer to verify its "
-                "timestamp precedes the deadline. A receipt proves when a forecast was made, never that it was right."
+                "Before each outcome window opens, forecasts are hashed into a Merkle root and committed to "
+                "Solana Devnet as an SPL Memo. 474 of 481 batches verified ahead of deadline — "
+                "including this December 13th batch of 320 forecasts. "
+                "A receipt proves timing, never accuracy."
             ),
             "scene-06": (
-                "Each day, The Daily Reckoning pairs bounded CoinGecko aggregates with separate "
-                "Solana chain measurements, never pooled. In the December 8 data, 1 of 20 independent "
-                "pools saw a 50% quote reserve drawdown with 0 recoveries so far, censoring concentrates "
-                "in the busiest pools, and every model still trails climatology, an early, small sample, "
-                "valid scientific outcome."
+                "Each day, The Daily Reckoning keeps dated CoinGecko aggregates separate from independent Solana checks, "
+                "where 3 of 20 pools saw 50% drawdowns and 0 recovered 80%. "
+                "Over 80% of missing swap windows hit 2 hyperactive pools and are never guessed. "
+                "With AI spending under $3, publishing that honest negative result matters most."
             ),
         }
         for sid, hyp in samples.items():

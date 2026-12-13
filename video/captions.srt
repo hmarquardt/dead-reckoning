@@ -1,163 +1,171 @@
 1
-00:00:01,400 --> 00:00:06,103
-Thousands of tokens launch on Solana every day, and almost none are followed
+00:00:01,400 --> 00:00:05,837
+Dead Reckoning studies cryptocurrencies the way a field scientist studies
 
 2
-00:00:06,143 --> 00:00:06,727
-afterward.
+00:00:05,877 --> 00:00:06,389
+wildlife.
 
 3
-00:00:06,767 --> 00:00:11,157
-Price charts rarely show whether liquidity survived the next afternoon.
+00:00:06,429 --> 00:00:10,681
+Thousands of Solana tokens launch every day, and price charts act like
 
 4
-00:00:11,197 --> 00:00:15,338
-The simplest question in this market — does a new pool still exist?
+00:00:10,721 --> 00:00:14,177
+highlight reels — forgetting pools that vanish overnight.
 
 5
-00:00:15,378 --> 00:00:17,250
-— rarely has an honest answer.
+00:00:14,217 --> 00:00:18,469
+We track every newborn pool forward without interfering, keeping every
 
 6
-00:00:18,850 --> 00:00:24,050
-Dead Reckoning is an open-source Solana market ecology observatory by Elastic
+00:00:18,509 --> 00:00:19,000
+failure.
 
 7
-00:00:24,090 --> 00:00:25,139
-Banana Research.
+00:00:20,600 --> 00:00:25,272
+Built by Elastic Banana Research, this open-source observatory watches Solana
 
 8
-00:00:25,179 --> 00:00:30,311
-Built for researchers, protocol engineers, and skeptical market analysts, it
+00:00:25,312 --> 00:00:29,983
+markets every fifteen minutes with zero trading and zero wallet connections —
 
 9
-00:00:30,351 --> 00:00:35,484
-observes new pools every fifteen minutes — measuring survival, dormancy, and
+00:00:30,023 --> 00:00:34,756
+keeping licensed CoinGecko discovery strictly separate from independent Solana
 
 10
-00:00:35,524 --> 00:00:38,450
-collapse while stating its own uncertainty.
+00:00:34,796 --> 00:00:37,550
+checks while stating every limitation openly.
 
 11
-00:00:40,050 --> 00:00:44,650
-Market ecology begins with CoinGecko Analyst API and GeckoTerminal data.
+00:00:39,150 --> 00:00:43,722
+Market ecology starts with CoinGecko Analyst API and GeckoTerminal data.
 
 12
-00:00:44,690 --> 00:00:49,547
-Every fifteen minutes, an isolated collector samples new Solana pools across
+00:00:43,762 --> 00:00:48,718
+Across eleven days with zero gaps, we observed over twenty-four thousand pools
 
 13
-00:00:49,587 --> 00:00:54,509
-Pump.fun, PumpSwap, Meteora, and Raydium — retaining zero-liquidity failures.
+00:00:48,758 --> 00:00:53,585
+across major exchanges and followed seven hundred sixty-eight pools in daily
 
 14
-00:00:54,549 --> 00:00:59,342
-As of December eighth, over two thousand pools entered the twenty-four-hour
+00:00:53,625 --> 00:00:58,517
+cohorts, seeing nearly sixty-one percent conditional survival with most drops
 
 15
-00:00:59,382 --> 00:01:04,239
-discovery frame with zero gaps; inside the smaller monitored cohort of sixty
+00:00:58,557 --> 00:00:59,286
+in hour one.
 
 16
-00:01:04,279 --> 00:01:09,201
-pools, sixty-three percent are stable and twenty-three percent are dormant or
+00:00:59,326 --> 00:01:03,769
+After non-repricing halvings, zero of one hundred forty distinct pools
 
 17
-00:01:09,241 --> 00:01:09,950
-distressed.
+00:01:03,809 --> 00:01:04,450
+recovered.
 
 18
-00:01:11,550 --> 00:01:14,471
-Describing the past is only half the instrument.
+00:01:06,050 --> 00:01:11,309
+In an isolated worker reading Solana Mainnet PumpSwap vaults directly, five
 
 19
-00:01:14,511 --> 00:01:18,729
-In a physically separate worker with zero CoinGecko credentials, Dead
+00:01:11,349 --> 00:01:16,679
+leading AI models compete against conventional baselines on identical frozen
 
 20
-00:01:18,769 --> 00:01:23,232
-Reckoning reads PumpSwap vaults directly from Solana Mainnet for Proof of
+00:01:16,719 --> 00:01:21,978
+evidence across one, six, twenty-four, and seventy-two hour horizons — over
 
 21
-00:01:23,272 --> 00:01:23,672
-Signal.
+00:01:22,018 --> 00:01:27,065
+sixty-three thousand forecasts including twelve matured seventy-two-hour
 
 22
-00:01:23,704 --> 00:01:28,477
-Five pinned language models compete against statistical baselines on identical
+00:01:27,105 --> 00:01:27,560
+rounds.
 
 23
-00:01:28,517 --> 00:01:33,166
-frozen evidence across one, six, twenty-four, and seventy-two hour horizons.
+00:01:27,600 --> 00:01:33,071
+Across forty model comparisons, zero beat the empirical reference, so rankings
 
 24
-00:01:33,206 --> 00:01:37,855
-As of December eighth, no model has shown predictive skill, so rankings stay
+00:01:33,111 --> 00:01:34,100
+stay withheld.
 
 25
-00:01:37,895 --> 00:01:38,450
-withheld.
+00:01:35,700 --> 00:01:40,383
+Before each outcome window opens, forecasts are hashed into a Merkle root and
 
 26
-00:01:40,050 --> 00:01:44,553
-Every forecast batch is hashed into a Merkle root and committed to Solana
+00:01:40,423 --> 00:01:42,959
+committed to Solana Devnet as an SPL Memo.
 
 27
-00:01:44,593 --> 00:01:47,913
-Devnet as an SPL Memo before its outcome window opens.
+00:01:42,999 --> 00:01:47,743
+Four hundred seventy-four of four hundred eighty-one batches verified ahead of
 
 28
-00:01:47,953 --> 00:01:52,767
-In the Receipt Book, inspect this December eighth twenty-four-hour AI batch of
+00:01:47,783 --> 00:01:52,343
+deadline — including this December thirteenth batch of three hundred twenty
 
 29
-00:01:52,807 --> 00:01:57,309
-three hundred twenty forecasts on Solana Explorer to verify its timestamp
+00:01:52,383 --> 00:01:52,957
+forecasts.
 
 30
-00:01:57,349 --> 00:01:58,678
-precedes the deadline.
+00:01:52,997 --> 00:01:55,450
+A receipt proves timing, never accuracy.
 
 31
-00:01:58,718 --> 00:02:02,950
-A receipt proves when a forecast was made — never that it was right.
+00:01:56,950 --> 00:02:02,222
+Each day, The Daily Reckoning keeps dated CoinGecko aggregates separate from
 
 32
-00:02:04,450 --> 00:02:09,424
-Each day, The Daily Reckoning pairs bounded CoinGecko aggregates with separate
+00:02:02,262 --> 00:02:07,254
+independent Solana checks, where three of twenty pools saw fifty-percent
 
 33
-00:02:09,464 --> 00:02:11,996
-Solana chain measurements, never pooled.
+00:02:07,294 --> 00:02:10,329
+drawdowns and zero recovered eighty percent.
 
 34
-00:02:12,036 --> 00:02:16,239
-In the December eighth data, one of twenty independent pools saw a
+00:02:10,369 --> 00:02:15,711
+Over eighty percent of missing swap windows hit two hyperactive pools and are
 
 35
-00:02:16,279 --> 00:02:21,060
-fifty-percent quote-reserve drawdown with zero recoveries so far, censoring
+00:02:15,751 --> 00:02:16,690
+never guessed.
 
 36
-00:02:21,100 --> 00:02:26,010
-concentrates in the busiest pools, and every model still trails climatology —
+00:02:16,730 --> 00:02:22,001
+With AI spending under three dollars, publishing that honest negative result
 
 37
-00:02:26,050 --> 00:02:29,200
-an early, small-sample, valid scientific outcome.
+00:02:22,041 --> 00:02:22,950
+matters most.
 
 38
-00:02:30,800 --> 00:02:36,619
-Dead Reckoning is live at deadreckoning dot elasticbanana dot com, with
+00:02:24,550 --> 00:02:29,603
+Seven-day and thirty-day survival remain outside our twenty-four-hour cohort
 
 39
-00:02:36,659 --> 00:02:38,847
-open-source code on GitHub.
+00:02:29,643 --> 00:02:32,552
+retention window and are never extrapolated.
 
 40
-00:02:38,887 --> 00:02:41,652
-Every token has a life expectancy.
+00:02:32,592 --> 00:02:37,645
+Explore Dead Reckoning live at deadreckoning dot elasticbanana dot com, with
 
 41
-00:02:41,692 --> 00:02:44,250
+00:02:37,685 --> 00:02:39,454
+open-source code on GitHub.
+
+42
+00:02:39,494 --> 00:02:41,733
+Every token has a life expectancy.
+
+43
+00:02:41,773 --> 00:02:43,850
 Every prediction has a receipt.

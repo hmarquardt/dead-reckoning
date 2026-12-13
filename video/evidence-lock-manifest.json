@@ -1,62 +1,111 @@
 {
-  "locked_at_utc": "2026-12-08T16:26:00.174761+00:00",
-  "as_of_date": "2026-12-08",
-  "as_of_spoken": "December eighth",
+  "locked_at_utc": "2026-12-13T16:04:04.144002+00:00",
+  "canonical_cutoff_utc": "2026-12-13T15:30:00Z",
+  "as_of_date": "2026-12-13",
+  "as_of_spoken": "December thirteenth",
   "production_url": "https://deadreckoning.elasticbanana.com",
   "source_urls": [
     "https://deadreckoning.elasticbanana.com/",
     "https://deadreckoning.elasticbanana.com/about",
+    "https://deadreckoning.elasticbanana.com/methodology",
     "https://deadreckoning.elasticbanana.com/proof-of-signal",
     "https://deadreckoning.elasticbanana.com/receipts",
-    "https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-08",
-    "https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet"
+    "https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-13",
+    "https://explorer.solana.com/tx/3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM?cluster=devnet"
   ],
   "snapshot": {
-    "artifact_id": "independent-public-2026-12-08T16",
-    "generated_at_utc": "2026-12-08T16:15:48.561Z",
+    "artifact_id": "independent-public-2026-12-13T15",
+    "generated_at_utc": "2026-12-13T15:30:00Z",
+    "live_snapshot_artifact_id_at_sync": "independent-public-2026-12-13T16",
+    "live_snapshot_generated_at_utc": "2026-12-13T16:00:48.502Z",
     "presentation_mode": "live_authorized",
     "methodology_version": "observatory/v2.1",
-    "latest_edition_slug": "2026-12-08"
+    "latest_edition_slug": "2026-12-13"
   },
   "repository_commits": {
-    "origin_main": "13a2e54",
-    "submission_readiness_branch": "25a44d2",
-    "video_production_branch": "63327e1"
+    "origin_main": "36f46ea",
+    "docs_final_evidence": "36f46ea",
+    "video_production_branch": "9bff925"
+  },
+  "rolling_vs_full_e1": {
+    "canonical_cutoff_utc": "2026-12-13T15:30:00Z",
+    "rolling_dashboard_71_75h": {
+      "tracked_pools": 20,
+      "immobile_pools": 15,
+      "persistent_collapses": 0,
+      "recoveries_80pct": 0
+    },
+    "full_e1_10_82d": {
+      "tracked_pools": 20,
+      "span_hours": 259.75,
+      "span_days": 10.82,
+      "e1_drawdowns_50pct": 3,
+      "e1_recoveries_50pct": 1,
+      "e1_recoveries_80pct": 0,
+      "e1_immobile_full_span": 3,
+      "e1_immobile_since_dec8": 6
+    },
+    "distinct_cohorts": {
+      "e1_drawdown_pools": 3,
+      "v3_distinct_collapsing_pools": 2,
+      "coingecko_non_repricing_windows": 242,
+      "coingecko_non_repricing_distinct_pools": 140,
+      "coingecko_non_repricing_2h_recoveries_distinct_pools": 0,
+      "coingecko_repricing_windows": 239,
+      "coingecko_repricing_2h_recoveries": 5,
+      "km_n_subjects": 750,
+      "km_events": 294,
+      "km_events_within_1h": 261,
+      "km_survival_24h": 0.607255
+    },
+    "matured_72h_cohorts": {
+      "rounds_72h_total": 18,
+      "rounds_72h_matured": 12,
+      "challenges_72h_matured": 360
+    },
+    "coingecko_slots_completed": 1135,
+    "coingecko_slots_scheduled": 1135
   },
   "narrated_metrics": {
     "coingecko_licensed_lane": {
-      "observation_period": {
-        "start_utc": "2026-12-07T16:00:00.000Z",
-        "end_utc": "2026-12-08T15:45:00.000Z"
-      },
-      "discovery_frame_pools_24h": 2037,
-      "monitored_cohort_pools": 60,
-      "distinct_base_mints": 59,
-      "stable_pools": 38,
-      "stable_share_pct": 63.3,
-      "dormant_or_distressed_pools": 14,
-      "dormant_or_distressed_share_pct": 23.3,
-      "archived_observations_total": 54420,
+      "span_hours": 283.5,
+      "slots_completed": 1135,
+      "slots_scheduled": 1135,
+      "distinct_pools_observed_total": 24057,
+      "monitored_pools_total": 768,
+      "discovery_frame_pools_24h": 2060,
+      "monitored_cohort_pools": 63,
+      "distinct_base_mints": 62,
+      "archived_observations_total": 94908,
       "recorded_gaps_24h": 0,
-      "windows_observed_24h": 96,
+      "km_24h_conditional_survival": 0.607255,
+      "non_repricing_distinct_pools": 140,
+      "non_repricing_2h_recoveries_distinct_pools": 0,
       "attribution": "Data by Coingecko API - On-chain data provided by GeckoTerminal"
     },
     "independent_solana_lane": {
       "tracked_pumpswap_pools": 20,
-      "finalized_balance_snapshots": 12313,
-      "observed_50pct_drawdowns": 1,
+      "e1_integer_raw_snapshots": 20720,
+      "observed_50pct_drawdowns": 3,
+      "observed_50pct_recoveries": 1,
       "observed_80pct_recoveries": 0,
-      "proof_of_signal_rounds": 243,
-      "proof_of_signal_challenges": 6062,
-      "proof_of_signal_forecasts_issued": 30386,
+      "v3_distinct_collapsing_pools": 2,
+      "rolling_71_75h_persistent_collapses": 0,
+      "rolling_71_75h_immobile_pools": 15,
+      "proof_of_signal_rounds": 481,
+      "proof_of_signal_forecasts_issued": 63906,
       "proof_of_signal_evaluation_status": "withheld",
-      "ai_rounds": 61,
-      "ai_cases": 2440,
-      "ai_forecasts_issued": 11680,
-      "ai_abstentions": 520,
-      "ai_spent_usd": 1.196067,
-      "devnet_commitments_total": 243,
-      "devnet_verified_total": 237
+      "rounds_72h_total": 18,
+      "rounds_72h_matured": 12,
+      "challenges_72h_matured": 360,
+      "ai_rounds": 135,
+      "ai_forecasts_issued": 26325,
+      "ai_abstentions": 675,
+      "ai_spent_usd": 2.688255,
+      "ai_budget_ledger_usd": 2.705639,
+      "ai_models_rendered": 5,
+      "devnet_commitments_total": 481,
+      "devnet_verified_total": 474
     }
   },
   "verified_devnet_receipt": {
@@ -65,27 +114,30 @@
     "genesis_hash": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
     "cluster": "devnet",
     "commitment": "finalized",
-    "signature": "54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K",
-    "explorer_url": "https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet",
+    "signature": "3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM",
+    "explorer_url": "https://explorer.solana.com/tx/3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM?cluster=devnet",
     "signer": "6opBRnfeinTk5aeTErx59XPjNqZgof4pAtErQmUSTB48",
-    "round_id": "ai-1796733000-24h",
+    "round_id": "ai-1797165000-24h",
     "leaf_count": 320,
-    "merkle_root": "63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96",
-    "memo_payload": "DR1|ai-1796733000-24h|320|63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96|1796733676",
-    "slot": 530823416,
-    "block_time_unix": 1796733116,
-    "block_time_utc": "2026-12-08T12:31:56Z",
-    "deadline_unix": 1796733676,
-    "deadline_utc": "2026-12-08T12:41:16Z",
-    "headroom_seconds": 560,
+    "merkle_root": "219be09c1ca467aca6f1ab44a13ce490be9cc1c5a863bf8545bbf8e2f49de26d",
+    "memo_payload": "DR1|ai-1797165000-24h|320|219be09c1ca467aca6f1ab44a13ce490be9cc1c5a863bf8545bbf8e2f49de26d|1797165656",
+    "slot": 532623331,
+    "block_time_unix": 1797165080,
+    "block_time_utc": "2026-12-13T12:31:20Z",
+    "deadline_unix": 1797165656,
+    "deadline_utc": "2026-12-13T12:40:56Z",
+    "headroom_seconds": 576,
     "precedes_deadline": true,
     "semantic_qualification": "Proves temporal pre-registration of the forecast batch before the outcome window opened; does not prove forecast accuracy or predictive skill."
   },
   "scientific_qualifications": [
-    "Discovery-frame population (2,000+ newly discovered pools in 24h) is strictly distinct from the smaller actively monitored cohort (~60 pools) used for lifecycle shares.",
-    "No evaluated AI or conventional model has demonstrated positive predictive skill (BSS > 0) over empirical climatology; rankings remain withheld.",
+    "CoinGecko 24-hour Kaplan-Meier survival (60.73%, 95% CI 57.13%-64.12%, n=750) is conditional on positive-liquidity cohort enrollment; 24h retention leaves n_risk=0 past 24h so 7d and 30d survival are unsupported.",
+    "CoinGecko 1h repricing (239 windows) and non-repricing (242 windows, 0/140 distinct pools recovering) classifications are empirical snapshot categories, not direct proof of on-chain LP withdrawal.",
+    "In-sample empirical climatology (0/40 positive BSS AI cells) is a retrospective analytical reference, not a deployable zero-cost competitor.",
+    "Within this experiment, AI inference ($2.69 actual / $2.7056 budget ledger) has not demonstrated incremental predictive benefit sufficient to justify additional inference expense.",
+    "Full 10.82-day E1 PumpSwap tracking recorded 3/20 >=50% drawdowns (1 brief >=50% 15m rebound, 0 >=80% recoveries), distinct from the 2 distinct collapsing pools in eligible v3.0 cohorts and 0 persistent collapses in the trailing rolling 71.75h dashboard window.",
+    "205 of 253 post-Dec 5 censored swap windows (81.0%) concentrate in two hyperactive PumpSwap pools; unobserved outcomes are never inferred.",
     "Solana Devnet SPL Memo v2 receipts prove temporal commitment prior to the outcome window; they never prove forecast accuracy.",
-    "Independent PumpSwap drawdown counts come from a 20-pool panel with small positive event counts (N_eff = 1 collapsing pool as of Dec 8); findings are early and small-sample, not population survival guarantees.",
-    "Licensed CoinGecko aggregates and independent Solana Mainnet PumpSwap measurements are collected by isolated Workers and never pooled."
+    "Licensed CoinGecko aggregates and independent Solana Mainnet PumpSwap measurements are collected by physically isolated Workers and never pooled."
   ]
 }

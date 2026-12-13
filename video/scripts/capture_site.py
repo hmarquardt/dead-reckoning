@@ -222,22 +222,23 @@ def fetch_live_snapshot_meta() -> dict:
     rec = fetch_json(f"{BASE_URL}/api/receipts")
     editions = fetch_json(f"{BASE_URL}/api/editions")
     commits = rec.get("receipt_book", {}).get("commitments", [])
-    # Honor evidence-lock-manifest.json featured receipt & dated edition when present
     lock_path = ROOT / "evidence-lock-manifest.json"
-    pinned_sig = None
-    pinned_edition = None
-    if lock_path.exists():
-        lock = json.loads(lock_path.read_text(encoding="utf-8"))
-        pinned_sig = lock.get("verified_devnet_receipt", {}).get("signature")
-        pinned_edition = lock.get("snapshot", {}).get("latest_edition_slug")
+    if not lock_path.exists():
+        raise RuntimeError(f"Missing {lock_path} — run `npm run evidence:lock` before capture.")
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    locked_rec = lock.get("verified_devnet_receipt") or {}
+    pinned_sig = locked_rec.get("signature")
+    pinned_edition = lock.get("snapshot", {}).get("latest_edition_slug")
+    canonical_cutoff_utc = lock.get("canonical_cutoff_utc")
     preferred = (
         next((c for c in commits if pinned_sig and c.get("signature") == pinned_sig), None)
-        or next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-") and str(c.get("round_id", "")).endswith("-24h")), None)
-        or next((c for c in commits if c.get("verified") and str(c.get("round_id", "")).startswith("ai-")), None)
-        or (commits[0] if commits else {})
+        or locked_rec
     )
+    if not preferred or not preferred.get("signature"):
+        raise RuntimeError("No verified featured Devnet receipt found in evidence-lock-manifest.json")
     edition_slug = pinned_edition or (editions.get("edition_index", [{}])[0].get("slug") or "")
     return {
+        "canonical_cutoff_utc": canonical_cutoff_utc,
         "snapshot_generated_at_utc": snap.get("generated_at_utc"),
         "artifact_id": snap.get("artifact_id"),
         "presentation_mode": snap.get("presentation_mode"),
@@ -313,49 +314,50 @@ def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch()
 
-        # Scene 1: Observatory landing hero & independent status (stays above live CoinGecko aggregate panels)
+        # Scene 1: Observatory charter & why long-tail pools need a wildlife observatory (zero live '/' CoinGecko panels)
         def s1(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/", wait_until="networkidle", timeout=30000)
+            page.goto(f"{BASE_URL}/about", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1200)
             inject_cursor(page)
             page.wait_for_timeout(3200)
             move_cursor(page, 620, 320, 900, True)
             page.wait_for_timeout(3200)
-            smooth_scroll(page, 260, 4800)
+            smooth_scroll(page, 380, 4800)
             page.wait_for_timeout(3800)
             smooth_scroll(page, 0, 4200)
             extra = max(2500, int((durs["scene-01"] + 3.0 - 18.0) * 1000))
             page.wait_for_timeout(extra)
             return {
                 "scene_id": "scene-01",
-                "urls": [f"{BASE_URL}/"],
-                "interactions": ["load /", "dwell hero & independent PumpSwap observatory header", "gentle top-band scroll"],
+                "urls": [f"{BASE_URL}/about"],
+                "interactions": ["load /about (Observatory header & Why this exists)", "gentle scroll without live '/' CoinGecko panels"],
                 "attribution_visible": True,
                 "live_coingecko_dashboard_panels_excluded": True,
             }
 
         records.append(record_clip(browser, "scene-01-observatory-intro.mp4", s1, trim_start_s=1.2))
 
-        # Scene 2: About / project charter & scientific commitments
+        # Scene 2: Methodology governance, Research questions & Scientific commitments
         def s2(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/", wait_until="networkidle", timeout=30000)
+            page.goto(f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1100)
             inject_cursor(page)
             page.wait_for_timeout(1400)
             click_nav_smooth(page, "About")
-            page.wait_for_timeout(3200)
-            smooth_scroll(page, 620, 3600)
+            page.wait_for_timeout(2800)
+            smooth_scroll(page, 1220, 3800)
             page.wait_for_timeout(3400)
-            smooth_scroll(page, 1480, 4200)
+            smooth_scroll(page, 1850, 4200)
             page.wait_for_timeout(3800)
             smooth_scroll(page, 2150, 3600)
             extra = max(2200, int((durs["scene-02"] + 3.0 - 21.0) * 1000))
             page.wait_for_timeout(extra)
             return {
                 "scene_id": "scene-02",
-                "urls": [f"{BASE_URL}/", f"{BASE_URL}/about"],
-                "interactions": ["click About nav", "scroll Why it exists", "scroll Research questions & Scientific commitments"],
+                "urls": [f"{BASE_URL}/methodology", f"{BASE_URL}/about"],
+                "interactions": ["click About nav from /methodology", "scroll How this extends study", "scroll Research questions & Scientific commitments"],
                 "attribution_visible": True,
+                "live_coingecko_dashboard_panels_excluded": True,
             }
 
         records.append(record_clip(browser, "scene-02-about-observatory.mp4", s2, trim_start_s=1.0))
@@ -398,7 +400,7 @@ def main() -> int:
 
         # Scene 4: Proof of Signal AI Forecasting Competition
         def s4(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/", wait_until="networkidle", timeout=30000)
+            page.goto(f"{BASE_URL}/about", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1000)
             inject_cursor(page)
             click_nav_smooth(page, "Proof of Signal")
@@ -406,7 +408,31 @@ def main() -> int:
             move_cursor(page, 380, 310, 900, True)
             page.wait_for_timeout(3400)
             scroll_to_heading(page, "AI competition (Proof of Signal)", offset=-100, duration_ms=3600)
-            page.wait_for_timeout(5800)
+            page.wait_for_timeout(1200)
+            rendered_models = page.evaluate("""() => {
+              const tables = Array.from(document.querySelectorAll('table'));
+              const aiTable = tables.find((t) => {
+                const headers = Array.from(t.querySelectorAll('thead th')).map((th) =>
+                  (th.innerText || '').trim().toUpperCase()
+                );
+                return headers.includes('FAMILY') && headers.includes('PINNED MODEL');
+              });
+              if (!aiTable) return [];
+              return Array.from(aiTable.querySelectorAll('tbody tr')).map((tr) => {
+                const cells = Array.from(tr.querySelectorAll('td')).map((td) => (td.innerText || '').trim());
+                return { family: cells[0] || '', pinned_model: cells[1] || '', requests: cells[2] || '' };
+              });
+            }""")
+            distinct_models = [
+                m["pinned_model"] for m in rendered_models
+                if m.get("pinned_model") and m.get("requests") not in ("", "—", "-")
+            ]
+            if len(set(distinct_models)) != 5:
+                raise RuntimeError(
+                    f"Rendered browser DOM check failed on /proof-of-signal: expected 5 distinct AI models, got {rendered_models!r}"
+                )
+            print(f"[capture] DOM verified 5 rendered AI models: {distinct_models}")
+            page.wait_for_timeout(4600)
             move_cursor(page, 520, 420, 1000, True)
             page.wait_for_timeout(4200)
             scroll_to_heading(page, "Research status", offset=-240, duration_ms=3400)
@@ -414,11 +440,16 @@ def main() -> int:
             page.wait_for_timeout(extra)
             return {
                 "scene_id": "scene-04",
-                "urls": [f"{BASE_URL}/", f"{BASE_URL}/proof-of-signal"],
+                "urls": [f"{BASE_URL}/about", f"{BASE_URL}/proof-of-signal"],
+                "rendered_five_model_check": {
+                    "passed": True,
+                    "model_count": len(set(distinct_models)),
+                    "models_rendered": distinct_models,
+                },
                 "interactions": [
                     "click Proof of Signal nav",
                     "dwell prospective forecasts KPIs & rankings withheld notice",
-                    "scroll AI competition panel (5 pinned models, 60 rounds, 11,480 probabilities)",
+                    "verify rendered 5-model AI competition table in browser DOM & scroll panel",
                     "scroll Research status (independent Solana evidence only, no predictive advantage claimed)",
                 ],
                 "attribution_visible": True,
@@ -464,12 +495,16 @@ def main() -> int:
                 "verified_merkle_root": receipt.get("merkle_root"),
                 "verified_memo_payload": receipt.get("memo_payload"),
                 "verified_slot": receipt.get("slot"),
-                "verified_block_time": receipt.get("block_time"),
-                "verified_deadline_utc": receipt.get("deadline_utc"),
+                "verified_block_time": receipt.get("block_time") or receipt.get("block_time_unix"),
+                "verified_deadline_utc": receipt.get("deadline_utc") or receipt.get("deadline_unix"),
                 "headroom_seconds": (
-                    int(receipt["deadline_utc"]) - int(receipt["block_time"])
-                    if receipt.get("deadline_utc") and receipt.get("block_time")
-                    else None
+                    int(receipt["headroom_seconds"])
+                    if receipt.get("headroom_seconds") is not None
+                    else (
+                        int(receipt["deadline_utc"]) - int(receipt["block_time"])
+                        if receipt.get("deadline_utc") and receipt.get("block_time")
+                        else None
+                    )
                 ),
                 "interactions": [
                     "load /receipts",
@@ -482,9 +517,9 @@ def main() -> int:
 
         records.append(record_clip(browser, "scene-05-devnet-receipts.mp4", s5, trim_start_s=1.2))
 
-        # Scene 6: The Daily Reckoning live edition & authentic findings
+        # Scene 6: The Daily Reckoning dated Dec 13 edition & authentic findings
         def s6(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/daily-reckoning", wait_until="networkidle", timeout=30000)
+            page.goto(dated_edition_url, wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1200)
             inject_cursor(page)
             page.wait_for_timeout(3600)
@@ -500,30 +535,30 @@ def main() -> int:
             page.wait_for_timeout(extra)
             return {
                 "scene_id": "scene-06",
-                "urls": [f"{BASE_URL}/daily-reckoning"],
+                "urls": [dated_edition_url],
                 "interactions": [
-                    "load /daily-reckoning live edition",
-                    "scroll Findings #1-#2 (CoinGecko lane paired halvings & distress)",
-                    "scroll Findings #3-#4 (Independent Solana lane reserve immobility & persistent collapse)",
-                    "scroll Findings #5-#6 & Evaluation status (no skill claimed)",
+                    f"load dated Daily Reckoning edition ({dated_edition_url})",
+                    "scroll CoinGecko-lane bounded findings & informative censoring disclosures",
+                    "scroll independent Solana PumpSwap findings & reserve immobility disclosures",
+                    "scroll Proof of Signal negative-skill & spending disclosures",
                 ],
                 "attribution_visible": True,
             }
 
         records.append(record_clip(browser, "scene-06-daily-reckoning.mp4", s6, trim_start_s=1.2))
 
-        # Scene 7: Observatory ambient backdrop for closing card (top hero band only)
+        # Scene 7: Methodology / Under the Hood ambient backdrop for closing card (zero live '/' CoinGecko panels)
         def s7(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/", wait_until="networkidle", timeout=30000)
+            page.goto(f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000)
             page.wait_for_timeout(1200)
-            smooth_scroll(page, 220, 7500)
+            smooth_scroll(page, 260, 7500)
             page.wait_for_timeout(2500)
             smooth_scroll(page, 0, 7500)
             page.wait_for_timeout(2000)
             return {
                 "scene_id": "scene-07",
-                "urls": [f"{BASE_URL}/"],
-                "interactions": ["gentle top-band Observatory drift for closing title card"],
+                "urls": [f"{BASE_URL}/methodology"],
+                "interactions": ["gentle /methodology ambient drift for closing title card"],
                 "attribution_visible": True,
                 "live_coingecko_dashboard_panels_excluded": True,
             }
@@ -534,6 +569,7 @@ def main() -> int:
 
     manifest = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "canonical_cutoff_utc": live_meta.get("canonical_cutoff_utc"),
         "production_url": BASE_URL,
         "viewport": "1920x1080",
         "color_scheme": "dark",

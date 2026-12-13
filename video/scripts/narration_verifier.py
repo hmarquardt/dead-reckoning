@@ -285,8 +285,9 @@ def normalize_for_alignment(text: str) -> list[str]:
     # Remove thousands commas inside digits: 2,000 -> 2000, 30,386 -> 30386
     s = re.sub(r"(?<=\d),(?=\d{3}\b)", "", s)
 
-    # Expand % sign to ' percent'
+    # Expand % sign to ' percent' and $N to 'N dollars'
     s = re.sub(r"(\d)\s*%", r"\1 percent", s)
+    s = re.sub(r"\$(\d+(?:\.\d+)?)\b", r"\1 dollars", s)
 
     # Normalize harmless domain compounds and hyphenations
     replacements = (

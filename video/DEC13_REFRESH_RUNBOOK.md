@@ -1,6 +1,6 @@
 # Dead Reckoning — December 13, 2026 Final Evidence Refresh Runbook
 
-> **Status: CREATIVE FREEZE ACTIVE (since `2026-12-08`).**
+> **Status: DECEMBER 13 FINAL REFRESH RENDERED (`165.65 s`) — AWAITING OWNER PLAYBACK.**
 > Final creative selections are locked in `video/narration.config.json`:
 > - **Narrator:** OpenAI `openai_realtime` · `gpt-realtime-2.1` · **`marin`** (`speed: 1.0`, closed-loop `whisper-1` verified)
 > - **Soundtrack Mix:** **`mix_c_plus7db`** (7-scene dynamic D-Dorian, `+7.0 dB` base gain vs. control, `2.2:1` gentle ducking, `-3.0 dB` `2400 Hz` speech-pocket EQ, `~-14.0 LUFS` / `<= -1.5 dBTP`)
@@ -18,9 +18,8 @@
 
 ## 2. Pre-Flight Checklist (Before Running Refresh on December 13)
 
-1. **Verify Production Model-Display Correction Is Deployed:**
-   - Confirm the authoritative per-model display mapping fix from `feat/hackathon-submission-readiness` (commit `25a44d2`) is merged and live on `https://deadreckoning.elasticbanana.com/proof-of-signal`.
-   - Visually confirm all five pinned AI competitors display distinct, authoritative model labels without substring collisions.
+1. **Verify Production Model-Display Correction Is Deployed:** *(VERIFIED LIVE `2026-12-08T20:59:54Z` + DOM-verified `2026-12-13`)*
+   - Authoritative per-model mapping on `main` (`36f46ea` / `dead-reckoning-web` `f3adc896`) is live and verified in Playwright DOM (`capture_site.py`: `['deepseek/deepseek-v4.1-flash', 'google/gemini-3.5-flash-lite', 'openai/gpt-5.4-mini', 'anthropic/claude-haiku-5.5', 'z-ai/glm-5.3-flash']`).
 2. **Reassess All Scientific Findings & Matured 72-Hour Cohorts:**
    - Inspect live `https://deadreckoning.elasticbanana.com/api/snapshot`, `/api/editions`, and `/api/receipts`.
    - Check whether 72-hour cohorts have matured sufficiently to report updated survival, drawdown/recovery, censoring, and `1h`/`6h`/`24h`/`72h` Brier Skill Score (BSS) findings.
