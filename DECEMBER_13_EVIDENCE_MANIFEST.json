@@ -1,0 +1,232 @@
+{
+  "schema_version": "dead-reckoning-evidence-manifest/v1.0",
+  "cutoff": {
+    "cutoff_utc": "2026-12-13T15:30:00Z",
+    "cutoff_slot": 1797175800,
+    "snapshot_captured_at_utc": "2026-12-13T15:45:01Z",
+    "production_url": "https://deadreckoning.elasticbanana.com"
+  },
+  "provenance": {
+    "git_main_head": "36f46eaf6fdc3a64758bbd69b74582b2630cce29",
+    "git_video_freeze": "9bff92588b5b8c9aea9c2ff6d2f096199ba02f9d",
+    "workers": {
+      "dead-reckoning-ingest": {
+        "version_id": "903049b4-5186-419f-b3f9-7cf5c45be325",
+        "deployed_utc": "2026-12-07T18:52:58Z"
+      },
+      "dead-reckoning-forecast": {
+        "version_id": "4bd1d667-f689-4826-99ad-5bb0ec287a38",
+        "deployed_utc": "2026-12-09T21:22:52Z",
+        "note": "Secret Change only; runtime code unchanged since 2026-12-07T18:52:51Z"
+      },
+      "dead-reckoning-web": {
+        "version_id": "f3adc896-c5e1-4ff3-b41c-ca264f47ee18",
+        "deployed_utc": "2026-12-08T20:59:54Z"
+      }
+    },
+    "private_snapshot_sha256": {
+      "ingest_sqlite": "2ca9d7b12a7ac10bcbb98bfb289fdd1d42fd7a8c595b8f2fe893b6ad13dfde20",
+      "forecast_sqlite": "5ee5b2c855f2e640c4ad9af430115ed1532834485ea083d00792e8e79f777876",
+      "coingecko_longitudinal_sqlite": "c7be2f4e527606bdd037670294191366b75100a895d8fd4a56becd66a57fa784"
+    },
+    "public_r2_sha256": {
+      "live_bundle_json": "1feecde2ef8ced5f58cbb85ce480e56d3fae45ddfeb51988466e26c492b84606",
+      "licensed_edition_json": "9dcad3719f9a0705e004c3138f5ce86ce89bb004959d8b36f252d2a0d52fd454"
+    },
+    "licensing_boundary": {
+      "coingecko_ticket": "26850",
+      "explicit_written_approval_claimed": false,
+      "reference": "coingecko-support-ticket-26850-owner-approved-interpretation",
+      "entitlement_expires_utc": "2027-01-01T00:00:00.000Z",
+      "strict_lane_isolation": "CoinGecko licensed aggregates and independent Solana Mainnet PumpSwap measurements are collected by physically isolated Workers and never pooled."
+    }
+  },
+  "permanent_dated_research_snapshot": {
+    "operational_integrity": {
+      "coingecko_slots_full": { "numerator": 1135, "denominator": 1135, "unit": "15m_slots", "window_utc": "2026-12-01T20:00:00Z..2026-12-13T15:30:00Z", "missing": 0, "classification": "SUPPORTED" },
+      "coingecko_slots_since_dec8": { "numerator": 543, "denominator": 543, "unit": "15m_slots", "window_utc": "2026-12-08T00:00:00Z..2026-12-13T15:30:00Z", "missing": 0, "classification": "SUPPORTED" },
+      "coingecko_r2_archive_chunks": { "value": 1041, "verified": 1041, "rows": 94908, "bytes": 14920142, "span_hours": 282.25, "classification": "SUPPORTED" },
+      "coingecko_credits_remaining": { "numerator": 494348, "denominator": 500000, "vendor_used": 5652, "unit": "credits", "classification": "SUPPORTED" },
+      "pumpswap_slots_full": { "numerator": 1115, "denominator": 1119, "unit": "15m_slots", "window_utc": "2026-12-02T00:00:00Z..2026-12-13T15:30:00Z", "missing_pre_dec8": 4, "classification": "SUPPORTED" },
+      "pumpswap_slots_since_dec8": { "numerator": 543, "denominator": 543, "unit": "15m_slots", "window_utc": "2026-12-08T00:00:00Z..2026-12-13T15:30:00Z", "missing": 0, "classification": "SUPPORTED" },
+      "solana_rpc_monthly_credits": { "numerator": 17126, "denominator": 100000, "unit": "credits", "classification": "SUPPORTED" },
+      "devnet_attestations_all": { "numerator": 474, "denominator": 481, "unit": "rounds", "classification": "SUPPORTED", "caveat": "6 pre-Dec 4 failures + 1 Dec 12 conventional expiry (indep-1797044400-1h)" },
+      "devnet_attestations_since_dec8": { "numerator": 273, "denominator": 274, "unit": "rounds", "ai_verified": 86, "ai_total": 86, "headroom_min_s": 94, "headroom_median_s": 148, "headroom_max_s": 577, "classification": "SUPPORTED" },
+      "ai_inference_spend_usd": { "value": 2.688255, "budget_ledger_usd": 2.705639, "cap_usd": 10.0, "requests_competition": 675, "ok_all": 661, "ok_since_dec8": 427, "reqs_since_dec8": 430, "classification": "SUPPORTED" },
+      "daily_reckoning_editions": { "value": 11, "slugs_start": "2026-12-03", "slugs_end": "2026-12-13", "is_corrected_count": 0, "classification": "SUPPORTED" }
+    },
+    "coingecko_market_ecology": {
+      "total_deduplicated_observations": { "value": 95323, "distinct_pools_any_source": 24057, "monitored_snapshot_pools": 768, "snapshot_rows": 71243, "span_hours": 283.5, "classification": "SUPPORTED" },
+      "trailing_24h_discovery_frame": { "total_pools": 2060, "distinct_base_mints": 1996, "selected_monitored_pools": 63, "selected_distinct_mints": 62, "classification": "SUPPORTED" },
+      "km_24h_survival_50pct_drop": {
+        "value": 0.607255,
+        "ci_low": 0.571256,
+        "ci_high": 0.641231,
+        "n_subjects": 750,
+        "events": 294,
+        "events_within_1h_of_enrollment": 261,
+        "events_within_1h_share": 0.8878,
+        "censored": 456,
+        "censored_at_24h_rotation": 415,
+        "censored_before_24h_cutoff": 41,
+        "n_risk_24h": 415,
+        "n_risk_168h": 0,
+        "manski_bounds_all_censored": [0.0, 0.608],
+        "manski_bounds_pre24h_early_censored_only": [0.553333, 0.608],
+        "time_origin": "cohort_enrollment_first_snapshot",
+        "classification": "SUPPORTED",
+        "caveat": "Conditional 24h survival estimate for CoinGecko new_pools-enrolled monitored pools starting with positive USD liquidity under non-informative administrative censoring (NOT an unconditional population-wide 24h survival probability). Cohort rotates at 24h under DR_DATA_HOURS=24; 7-day (168h) survival is unsupported (n_risk=0)."
+      },
+      "seven_day_survival_feasibility": { "n_risk_168h": 0, "n_risk_48h": 0, "feasible": false, "classification": "UNSUPPORTED" },
+      "one_hour_halving_decomposition": {
+        "matched_windows": 63854,
+        "total_halvings": 481,
+        "repricing_classified_windows": 239,
+        "repricing_classified_distinct_pools": 159,
+        "repricing_observed_at_120m": 237,
+        "repricing_2h_recoveries": 5,
+        "non_repricing_classified_windows": 242,
+        "non_repricing_classified_distinct_pools": 140,
+        "non_repricing_observed_within_120m": 242,
+        "non_repricing_observed_at_exact_120m": 241,
+        "non_repricing_2h_recoveries_windows": 0,
+        "non_repricing_2h_recoveries_distinct_pools": 0,
+        "non_repricing_pool_level_wilson_ci_95": [0.0, 0.0267],
+        "exact_zero_events": 41,
+        "collapse_le_1pct_events": 155,
+        "classification": "SUPPORTED",
+        "caveat": "Empirical classification from CoinGecko USD liquidity and price snapshots; non-repricing classification does not by itself prove on-chain LP withdrawal."
+      },
+      "zero_liquidity_revival": { "numerator": 0, "denominator": 35, "wilson_ci_95": [0.0, 0.098901], "classification": "SUPPORTED" },
+      "distress_50pct_full_followup_revival": { "numerator": 5, "denominator": 294, "wilson_ci_95": [0.007286, 0.039187], "classification": "SUPPORTED" }
+    },
+    "independent_solana_ecology": {
+      "e0_excluded_snapshots": { "value": 213, "boundary_utc": "2026-12-02T03:15:00Z", "classification": "SUPPORTED" },
+      "e1_integer_raw_snapshots": { "value": 20720, "tracked_pools": 20, "span_hours": 259.75, "span_days": 10.82, "window_utc": "2026-12-02T19:45:00Z..2026-12-13T15:30:00Z", "classification": "SUPPORTED" },
+      "e1_reserve_immobile_full_span": { "numerator": 3, "denominator": 20, "immobile_since_dec8": 6, "classification": "SUPPORTED" },
+      "e1_drawdowns_50pct": { "numerator": 3, "denominator": 20, "recoveries_80pct": 0, "recoveries_50pct": 1, "classification": "PRELIMINARY", "caveat": "2 persistent collapses (Dec 2, Dec 6 + Dec 10 secondary) + 1 brief 15m dip-and-rebound (Dec 13 03:30Z); small N=20 panel." },
+      "txcov_binary_resolution_post_dec5": { "numerator": 2515, "denominator": 2768, "rate": 0.9086, "rate_since_dec8": 0.8984, "rate_trailing_24h": 0.9224, "classification": "SUPPORTED" },
+      "txcov_informative_censoring_concentration": {
+        "top2_pools_censored": 205,
+        "total_censored_post_dec5": 253,
+        "share": 0.8103,
+        "pool06_share_of_positives": 1.0,
+        "classification": "SUPPORTED",
+        "caveat": "Outcomes of censored windows are unobserved and never inferred."
+      }
+    },
+    "proof_of_signal": {
+      "evaluation_status": "withheld",
+      "total_rounds": 481,
+      "total_forecasts_issued": 63906,
+      "ai_rounds": 135,
+      "ai_predictions": 26325,
+      "ai_abstentions": 675,
+      "rounds_72h_total": 18,
+      "rounds_72h_matured": 12,
+      "challenges_72h_matured": 360,
+      "distinct_collapsing_pools_v3": 2,
+      "best_ai_bss_vs_retrospective_insample_climatology_across_all_40_cells": -0.0029,
+      "retrospective_climatology_note": "In-sample empirical climatology (p = y_bar) is a retrospective analytical reference benchmark, not a deployable forecasting competitor; the deployable zero-cost statistical benchmark is the strictly prospective Beta(0.5, 9.5) expanding empirical base rate.",
+      "ai_predictive_skill_over_climatology": { "value": false, "cells_positive_bss_c": 0, "total_cells": 40, "classification": "SUPPORTED" },
+      "inference_economics_verdict": "Within this experiment, AI inference ($2.6883 actual spend; $2.7056 budget ledger) has not demonstrated incremental predictive benefit sufficient to justify additional inference expense.",
+      "rules_baseline_1h_swap_auroc_ai_lane": { "value": 0.956403, "matched_n": 746, "positives": 12, "brier": 0.077093, "classification": "SUPPORTED" }
+    }
+  },
+  "transient_live_dashboard_reference": {
+    "snapshot_artifact_id": "independent-public-2026-12-13T15",
+    "snapshot_generated_at_utc": "2026-12-13T15:30:48.567Z",
+    "rolling_71_75h_independent_panel": {
+      "window_utc": "2026-12-10T15:30:53Z..2026-12-13T15:15:54Z",
+      "immobile_pools": 15,
+      "moving_pools": 5,
+      "drawdowns_50pct_any": 0,
+      "persistent_collapses": 0,
+      "note": "Rolling 71.75h dashboard window excludes Dec 2 and Dec 6 collapses; full 10.82-day E1 counts are 3/20 immobile and 3/20 >=50% drawdowns."
+    },
+    "current_monitored_cohort_dec13": {
+      "discovery_frame_pools": 2040,
+      "monitored_pools": 63,
+      "distinct_base_mints": 62,
+      "stable": 33,
+      "distressed_or_dormant": 23,
+      "distressed_or_dormant_share": 0.3651
+    },
+    "latest_edition_slug": "2026-12-13"
+  },
+  "verified_devnet_receipt_for_submission_and_video": {
+    "round_id": "ai-1797165000-24h",
+    "cluster": "devnet",
+    "genesis_hash": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+    "tx_signature": "3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM",
+    "explorer_url": "https://explorer.solana.com/tx/3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM?cluster=devnet",
+    "finalized_slot": 532623331,
+    "block_time_utc": "2026-12-13T12:46:47Z",
+    "deadline_utc": "2026-12-13T12:56:23Z",
+    "headroom_seconds": 576,
+    "leaf_count": 320,
+    "merkle_root": "de8770df8815ebea725aa1cd2a21b99a2ad907731a666b385cf055c92b7f7e7f",
+    "memo_payload": "DR1|ai-1797165000-24h|320|de8770df8815ebea725aa1cd2a21b99a2ad907731a666b385cf055c92b7f7e7f|1797165983",
+    "verified_via_devnet_rpc": true,
+    "secondary_matured_72h_example": {
+      "round_id": "ai-1796863500-72h",
+      "tx_signature": "2RucuSQTAw7MWbx6VEqTCEJErUXoikN3NpgMFwhF9JLCbbv34i2bBKxXeW21WBib54JiVKpsmB2FKbXRGgqcupHz",
+      "finalized_slot": 531367537,
+      "headroom_seconds": 562,
+      "leaf_count": 320
+    }
+  },
+  "approved_video_narration_and_claims": {
+    "approved_claims": [
+      "Over 283.5 hours through December 13 (15:30 UTC), 1,135 of 1,135 scheduled 15-minute CoinGecko windows completed with zero gaps, observing 24,057 distinct pools and 768 longitudinally monitored pools.",
+      "Conditional on cohort enrollment with positive USD liquidity (n=750, 415 at risk at 24h), 24-hour Kaplan-Meier survival against a >=50% drop is 60.73% (95% CI 57.13%-64.12%); 24-hour working-store rotation leaves n_risk=0 past 24h, so 7-day and 30-day survival are unsupported.",
+      "Across 63,854 one-hour CoinGecko windows (481 halvings), 239 were repricing-classified and 242 were non-repricing-classified; 0 of 242 overlapping windows (0 of 140 distinct pools, CI 0%-2.67%) recovered >=50% within two hours.",
+      "On the independent Solana PumpSwap panel over 10.82 days (259.75 h) of integer-unit E1 tracking, 3 of 20 pools remained immobile, 3 experienced >=50% drawdowns (1 recovered >=50% in 15m, 0 recovered >=80%), and 205 of 253 post-Dec 5 censored swap windows concentrated in two active pools (unobserved outcomes never inferred).",
+      "Across 63,906 prospective forecasts (481 rounds, 135 AI rounds, 26,325 AI predictions, 675 abstentions, ~$2.69 actual AI spend / $2.7056 budget ledger) and 12 of 18 matured 72-hour rounds (2 distinct collapsing pools in v3.0), 0 of 40 AI model-cohort comparisons achieved positive BSS against the empirical climatology reference, so rankings stay withheld.",
+      "474 of 481 Solana Devnet SPL Memo receipts verified ahead of deadline, proving when forecasts were committed — never that they were accurate."
+    ],
+    "prohibited_claims": [
+      "Do not state any 7-day or 30-day pool survival estimate or describe 60.73% as an unconditional population-wide 24-hour survival probability.",
+      "Do not claim non-repricing classification proves on-chain LP withdrawal or infer unobserved outcomes of censored swap windows.",
+      "Do not claim any AI model outperformed conventional baselines in predictive skill, or characterize retrospective in-sample climatology as a deployable zero-cost forecasting competitor.",
+      "Do not cite Devnet receipts as proof of forecast accuracy.",
+      "Do not pool licensed CoinGecko USD observations with independent Solana Mainnet native-unit balances.",
+      "Do not reuse December 8 placeholder counts (31,326 forecasts, 250 rounds, 244 receipts, 1/20 drawdown) as December 13 totals."
+    ]
+  },
+  "submission_update_checklist": [
+    {
+      "file": "README.md",
+      "status": "completed_on_docs_dec13_final_evidence",
+      "updates_applied": [
+        "Updated Quick Start & Status banner to 2026-12-13T15:30:00Z metrics (283.5 h CoinGecko span, 63,906 forecasts across 481 rounds, 474 Devnet-verified receipts, 21,853 PumpSwap snapshots).",
+        "Updated verified Devnet example to ai-1797165000-24h (3TdLRQDLE...DzdM, 576s headroom).",
+        "Added DECEMBER_13_FINAL_RESEARCH_REPORT.md and DECEMBER_13_EVIDENCE_MANIFEST.json to Documentation Index; video URL preserved pending owner upload."
+      ]
+    },
+    {
+      "file": "HACKATHON_SUBMISSION.md",
+      "status": "completed_on_docs_dec13_final_evidence",
+      "updates_applied": [
+        "Replaced Dec 8 refresh placeholders in Section 10 with Dec 13 cutoff figures (2,060 discovery / 63 monitored CoinGecko pools; 3/20 E1 drawdowns / 0 >=80% recoveries / 1 brief >=50% rebound; 18 total / 12 matured 72h rounds / 360 challenges; $2.6883 actual AI spend / $2.7056 budget ledger; 474/481 verified receipts).",
+        "Marked dead-reckoning-web readiness deploy as LIVE since 2026-12-08T20:59:54Z.",
+        "Preserved Demo Video URL and draft X post placeholders pending owner upload."
+      ]
+    },
+    {
+      "file": "video/scripts/evidence_lock.py (feat/hackathon-video-production)",
+      "status": "pending_in_video_worktree",
+      "updates_required": [
+        "Fix research_digest parser: public /api/snapshot uses research_digest.findings[].headline rather than findings_detail[].title, and fail closed instead of falling back to hardcoded Dec 8 defaults.",
+        "Anchor scientific claims to canonical-evidence-manifest.json (2026-12-13T15:30:00Z) distinguishing rolling-72h dashboard figures from full 10.82-day E1 totals (3/20 drawdowns, 0 >=80% recoveries, 2 collapsing pools in v3.0 cohorts)."
+      ]
+    },
+    {
+      "file": "video/DEC13_REFRESH_RUNBOOK.md",
+      "status": "pending_in_video_worktree",
+      "updates_required": [
+        "Note that Pre-Flight Check 1 (5-model /proof-of-signal fix on dead-reckoning-web) is already live in production since 2026-12-08T20:59:54Z."
+      ]
+    }
+  ]
+}

@@ -22,7 +22,7 @@ Dead Reckoning is an open-source **Solana Market Ecology Observatory** and **Pro
 | **Demo Video (≤ 3 min)** | **[DEMO VIDEO LINK — PENDING FINAL UPLOAD]** *(Final narrated demo will be uploaded to YouTube/Loom after the December 13 evidence refresh; operational submission target December 14, official deadline December 15, 2026, 23:59 UTC)* |
 | **Environment Reference** | [`.env.example`](.env.example) *(all credential values intentionally empty/nonfunctional; **zero API keys required** to run tests or the local synthetic demo)* |
 | **Build-Window Provenance** | **Built from scratch during December 1–15, 2026** (commit history begins `2026-12-01` — entire Python observatory, three Cloudflare Workers, PumpSwap RPC decoder, Devnet attestation protocol, public Observatory UI, and dated research dispatches) |
-| **Jump Directly To** | [How CoinGecko API Is Used](#how-coingecko-api-is-used) · [How Solana Is Used](#how-solana-is-used) · [Production Screenshots](#production-screenshots-captured-2026-12-08) · [Local Setup & Verification](#local-setup--verification) |
+| **Jump Directly To** | [Final Research Report](DECEMBER_13_FINAL_RESEARCH_REPORT.md) · [How CoinGecko API Is Used](#how-coingecko-api-is-used) · [How Solana Is Used](#how-solana-is-used) · [Production Screenshots](#production-screenshots-captured-2026-12-08) · [Local Setup & Verification](#local-setup--verification) |
 
 ### 60-Second Guided Tour of the Live App
 
@@ -30,7 +30,7 @@ Dead Reckoning is an open-source **Solana Market Ecology Observatory** and **Pro
 2. **Lifecycle Atlas ([`/atlas`](https://deadreckoning.elasticbanana.com/atlas)):** Switch to **Synthetic Demo** in the top-right header (persistent amber banner) to explore interactive Kaplan–Meier survival curves, age-conditioned survival, and `lifecycle/v1.1` transition matrices computed by the real Python engine on seeded fixtures *(synthetic demo data is explicitly labeled and never presented as live research)*.
 3. **Proof of Signal ([`/proof-of-signal`](https://deadreckoning.elasticbanana.com/proof-of-signal)):** Review prospective multi-horizon (`1h`, `6h`, `24h`, `72h`) forecasts from 5 pinned AI models and statistical baselines on identical frozen Solana evidence — with explicit censoring/abstention accounting and rankings strictly withheld until positive skill is demonstrated.
 4. **Receipt Book ([`/receipts`](https://deadreckoning.elasticbanana.com/receipts)):** Click any live Solana Devnet transaction link to inspect finalized `DR1|...` SPL Memo v2 Merkle commitments on Solana Explorer, or switch to **Synthetic Demo** to run the zero-server-trust browser Web Crypto SHA-256 & tamper-detection verifier.
-5. **The Daily Reckoning ([`/daily-reckoning`](https://deadreckoning.elasticbanana.com/daily-reckoning)):** Read dated research dispatches (e.g., [`/daily-reckoning/2026-12-08`](https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-08)) pairing bounded CoinGecko-lane aggregates with separately reported independent Solana findings, plus RSS ([`/rss.xml`](https://deadreckoning.elasticbanana.com/rss.xml)).
+5. **The Daily Reckoning ([`/daily-reckoning`](https://deadreckoning.elasticbanana.com/daily-reckoning)):** Read dated research dispatches (e.g., [`/daily-reckoning/2026-12-13`](https://deadreckoning.elasticbanana.com/daily-reckoning/2026-12-13)) pairing bounded CoinGecko-lane aggregates with separately reported independent Solana findings, plus RSS ([`/rss.xml`](https://deadreckoning.elasticbanana.com/rss.xml)).
 
 ### 2-Minute Credential-Free Local Setup (Fresh Clone, Zero API Keys)
 
@@ -42,7 +42,7 @@ uv sync --locked && uv run --locked pytest -q
 # Open http://127.0.0.1:8787 and click "Synthetic Demo" (100% offline, zero Cloudflare/API credentials)
 ```
 
-**Production & scientific status (as of December 8, 2026):** the Public Observatory is **live** at [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com), serving CoinGecko-attributed aggregate population dispatches (`165.75 h` archived span; `1h`/`6h`/`24h`/`72h` horizons active), validated independent PumpSwap on-chain evidence (`31,326` prospective forecasts across `250` rounds; `244` verified Devnet commitments), and dated *Daily Reckoning* editions under the recorded CoinGecko support ticket `#26850` owner-approved interpretation (`explicit_written_approval_claimed: false`). **Predictive-skill claims remain strictly withheld** — no evaluated model has demonstrated positive predictive skill over climatology. Historical records ([Phase 4 audit](PHASE_4_AUDIT.md), [readiness decisions](DEPLOYMENT_READINESS.md), [December 7 stabilization report](DECEMBER_7_STABILIZATION_REPORT.md)) are preserved unchanged.
+**Production & scientific status (frozen December 13, 2026, `15:30 UTC` cutoff):** the Public Observatory is **live** at [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com), serving CoinGecko-attributed aggregate population dispatches (`283.5 h` continuous archive across `1,135/1,135` scheduled 15-minute slots with `0` gaps; `24,057` distinct observed pools and `768` longitudinally monitored pools; `1h`/`6h`/`24h`/`72h` horizons active; conditional 24-hour Kaplan–Meier survival `60.73%`, 95% CI `57.13%–64.12%`, `n=750`, with 7-day and 30-day survival unsupported due to 24-hour rotation), independent PumpSwap on-chain evidence (`21,853` total Mainnet snapshots / `20,720` E1 integer-unit snapshots across `10.82` days; `63,906` prospective forecasts across `481` rounds; `474` verified Devnet commitments; `26,325` AI predictions and `675` abstentions across `135` AI rounds; `12/18` matured `72h` rounds), and `11` dated *Daily Reckoning* editions (`2026-12-03` through `2026-12-13`) under the recorded CoinGecko support ticket `#26850` owner-approved interpretation (`explicit_written_approval_claimed: false`). **Predictive-skill claims remain strictly withheld (`evaluation_status: "withheld"`)** — across `40` eligible AI model-cohort comparisons, zero models achieved a positive Brier Skill Score against the retrospective in-sample empirical climatology reference (best `BSS_c = -0.0029`) or statistically significant skill over the prospective `Beta(0.5, 9.5)` base rate (`$2.69` actual AI spend / `$2.7056` budget ledger). See [December 13 Final Research Report](DECEMBER_13_FINAL_RESEARCH_REPORT.md) and [December 13 Evidence Manifest](DECEMBER_13_EVIDENCE_MANIFEST.json); historical records ([Phase 4 audit](PHASE_4_AUDIT.md), [readiness decisions](DEPLOYMENT_READINESS.md), [December 7 stabilization report](DECEMBER_7_STABILIZATION_REPORT.md)) are preserved unchanged.
 
 ---
 
@@ -88,12 +88,12 @@ Solana is integral to both **independent on-chain market observation (Mainnet)**
 2. **Solana Devnet Cryptographic Forecast Receipts (`SPL Memo v2`):**
    - Before each prospective forecast window opens (`1h`, `6h`, `24h`, and `72h` horizons), forecasts from the 3 statistical baselines and 5 pinned AI competitors are bound with salted canonical `forecast/1` SHA-256 digests and batched into a `0x00`/`0x01` domain-separated Merkle tree ([ATTESTATION_PROTOCOL.md](ATTESTATION_PROTOCOL.md)).
    - The batch Merkle root, round ID, leaf count, and pre-window deadline are submitted on-chain via **Solana SPL Memo v2** (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) as `DR1|<round_id>|<leaf_count>|<merkle_root>|<deadline_utc>`.
-   - A verified receipt proves **temporal pre-registration** (when a forecast batch was locked relative to the outcome window), **not** forecast accuracy. Historical failed or expired attestations remain explicitly documented in the record (`244/250` verified as of December 8, 2026), and **only eligible verified commitments establish prospective blockchain accountability**.
+   - A verified receipt proves **temporal pre-registration** (when a forecast batch was locked relative to the outcome window), **not** forecast accuracy. Historical failed or expired attestations remain explicitly documented in the record (`474/481` verified as of December 13, 2026, `15:30 UTC`), and **only eligible verified commitments establish prospective blockchain accountability**.
 3. **Verified Live Devnet Transaction Example (Independently Verified via Finalized Devnet RPC):**
-   - **Round:** `ai-1796733000-24h` (`320` committed 24-hour AI forecast leaves)
-   - **Solana Explorer (Devnet):** [`54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K`](https://explorer.solana.com/tx/54L85vVAh3kQYo7JPTwnYw2NkUAkDkSDDLstsvny9NAVN1jYj79ei3CXhEsmEcvR2gu39j1qcatUpmBKrferVm2K?cluster=devnet)
-   - **Finalized Slot / Time:** Slot `530,823,416` · `2026-12-08T12:31:56Z` — **`560 s` (9m 20s) strictly before** deadline `2026-12-08T12:41:16Z` (`1796733676`)
-   - **Memo Payload:** `DR1|ai-1796733000-24h|320|63c463c597b4aeaca867db384b3092f090984683b055929284c41217545bbe96|1796733676`
+   - **Round:** `ai-1797165000-24h` (`320` committed 24-hour AI forecast leaves)
+   - **Solana Explorer (Devnet):** [`3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM`](https://explorer.solana.com/tx/3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM?cluster=devnet)
+   - **Finalized Slot / Time:** Slot `532,623,331` · `2026-12-13T12:46:47Z` — **`576 s` (9m 36s) strictly before** deadline `2026-12-13T12:56:23Z` (`1797165983`)
+   - **Memo Payload:** `DR1|ai-1797165000-24h|320|de8770df8815ebea725aa1cd2a21b99a2ad907731a666b385cf055c92b7f7e7f|1797165983`
 
 ---
 
@@ -253,7 +253,9 @@ Tracked `worker/wrangler.jsonc` and `forecast-worker/wrangler.jsonc` intentional
 
 | Document | Scope |
 | --- | --- |
-| [Hackathon Submission Package](HACKATHON_SUBMISSION.md) | Complete judge-ready submission brief, dated metrics, eligibility & Dec 13 refresh checklists |
+| [December 13 Final Research Report](DECEMBER_13_FINAL_RESEARCH_REPORT.md) | Authoritative December 13 (`15:30 UTC`) scientific assessment, survival/censoring proofs, challenge audit & approved claims |
+| [December 13 Evidence Manifest](DECEMBER_13_EVIDENCE_MANIFEST.json) | Sanitized machine-readable canonical evidence snapshot (`2026-12-13T15:30:00Z`) for docs and video lock |
+| [Hackathon Submission Package](HACKATHON_SUBMISSION.md) | Complete judge-ready submission brief, dated Dec 13 metrics, eligibility & final checklists |
 | [About & Charter](ABOUT.md) | Research questions Q1–Q6, scientific commitments, published corrections & independence |
 | [December 7 Stabilization Report](DECEMBER_7_STABILIZATION_REPORT.md) | Live production stabilization measurements, regression coverage & freeze directive |
 | [December 7 Research Brief](DECEMBER_7_RESEARCH_BRIEF.md) | Multi-horizon scoring analysis, informative censoring proof & operational scorecard |
