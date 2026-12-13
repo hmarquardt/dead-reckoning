@@ -92,8 +92,8 @@ Solana is integral to both **independent on-chain market observation (Mainnet)**
 3. **Verified Live Devnet Transaction Example (Independently Verified via Finalized Devnet RPC):**
    - **Round:** `ai-1797165000-24h` (`320` committed 24-hour AI forecast leaves)
    - **Solana Explorer (Devnet):** [`3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM`](https://explorer.solana.com/tx/3TdLRQDLEynS9M1byzq2pVDPAVYA9Mr7qCQkW59vbJaiGuv3x4my36Nmt4WhcGVDiGJWiDHe871PuxJVjmU1DzdM?cluster=devnet)
-   - **Finalized Slot / Time:** Slot `532,623,331` · `2026-12-13T12:46:47Z` — **`576 s` (9m 36s) strictly before** deadline `2026-12-13T12:56:23Z` (`1797165983`)
-   - **Memo Payload:** `DR1|ai-1797165000-24h|320|de8770df8815ebea725aa1cd2a21b99a2ad907731a666b385cf055c92b7f7e7f|1797165983`
+   - **Finalized Slot / Time:** Slot `532,623,331` · `2026-12-13T12:31:20Z` — **`576 s` (9m 36s) strictly before** deadline `2026-12-13T12:40:56Z` (`1797165656`)
+   - **Memo Payload:** `DR1|ai-1797165000-24h|320|219be09c1ca467aca6f1ab44a13ce490be9cc1c5a863bf8545bbf8e2f49de26d|1797165656`
 
 ---
 
