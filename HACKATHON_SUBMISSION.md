@@ -9,7 +9,7 @@
 
 ## 1. Copy-Ready Superteam Earn Submission Form Fields
 
-Copy directly into the authenticated listing form at [`https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data`](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data) after uploading the final video and replacing any pending URL placeholders.
+Copy directly into the authenticated listing form at [`https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data`](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data) (the demo video link is populated below; only the optional Tweet link remains pending owner posting).
 
 ### Link to Your Submission *(required)*
 
@@ -32,7 +32,7 @@ https://github.com/hmarquardt/dead-reckoning
 ### Demo video, maximum three minutes, viewable by anyone with the link *(required)*
 
 ```text
-[DEMO VIDEO LINK — PENDING FINAL UPLOAD AFTER DECEMBER 13 EVIDENCE REFRESH]
+https://youtu.be/ZQ0o1N52QS8
 ```
 
 ### Project name and one-line pitch *(required)*
@@ -82,7 +82,7 @@ Dead Reckoning takes a field-scientist's approach instead:
 
 ## 3. Draft Final Promotional X Post (DRAFT — DO NOT POST YET)
 
-> **Status:** Draft ready for owner review alongside the December 13 evidence package and video render. **Do not post until the owner uploads the video and approves final submission.** Tags `@coingecko_api` and `@superteam` with CF Lab UTM attribution (`cflab-analytics` site 12).
+> **Status:** Draft ready for owner posting alongside the verified December 13 submission package and published YouTube demo (`https://youtu.be/ZQ0o1N52QS8`). **Do not post until owner approves final X publication.** Tags `@coingecko_api` and `@superteam` with CF Lab UTM attribution (`cflab-analytics` site 12).
 
 ```text
 Thousands of tokens launch on Solana every day — almost none are studied systematically.
@@ -97,7 +97,7 @@ After 283.5h of zero-gap CoinGecko telemetry (24,057 pools observed):
 
 Live observatory: https://deadreckoning.elasticbanana.com/?utm_source=x&utm_medium=social&utm_campaign=long_tail_hackathon_submission
 Code: https://github.com/hmarquardt/dead-reckoning
-Demo video: [DEMO VIDEO LINK — PENDING FINAL UPLOAD]
+Demo video: https://youtu.be/ZQ0o1N52QS8
 
 Every token has a life expectancy. Every prediction has a receipt.
 ```
@@ -115,7 +115,7 @@ Every token has a life expectancy. Every prediction has a receipt.
 - **Official Submission Deadline:** **December 15, 2026, 23:59 UTC** *(Operational submission target: **December 14, 2026**; results scheduled December 22, 2026)*
 - **Live Application URL:** [`https://deadreckoning.elasticbanana.com`](https://deadreckoning.elasticbanana.com)
 - **Public Repository URL:** [`https://github.com/hmarquardt/dead-reckoning`](https://github.com/hmarquardt/dead-reckoning)
-- **Demo Video URL (≤ 3 min):** **[DEMO VIDEO LINK — PENDING FINAL UPLOAD]** *(Refreshed December 13 on `feat/hackathon-video-production` with locked Marin `gpt-realtime-2.1` + Mix C; pending owner playback approval and YouTube upload)*
+- **Demo Video URL (≤ 3 min):** [`https://youtu.be/ZQ0o1N52QS8`](https://youtu.be/ZQ0o1N52QS8) *(Public YouTube video · `2:48` / `168 s` · Marin `gpt-realtime-2.1` + Mix C · owner playback approved at `feat/hackathon-video-production` checkpoint `79378d9`, oEmbed & unauthenticated watch verified)*
 
 ---
 
@@ -222,7 +222,7 @@ Thousands of tokens launch on Solana every day, and almost none are followed aft
 | Linked, visible CoinGecko & GeckoTerminal attribution | **PASS** *(live since `2026-12-08T20:59:54Z`)* | Production `dead-reckoning-web` (`f3adc896`) serves linked attribution across footer, CoinGecko Population Research, Daily Reckoning, and Lifecycle Atlas + 5-model `/proof-of-signal` fix |
 | No fabricated results or hidden limitations | **PASS** | Rankings withheld (`0/40` `BSS_c > 0`), censoring & denominators disclosed, synthetic demo persistently labeled in amber |
 | Single-track submission only | **PASS** | Entered exclusively in *Analytics, Data & Media with CoinGecko Data* |
-| Demo video ≤ 3 min publicly viewable | **PENDING OWNER UPLOAD** | Video refreshed Dec 13 on `feat/hackathon-video-production` (locked Marin `gpt-realtime-2.1` + Mix C); pending owner playback review and upload before Dec 15 |
+| Demo video ≤ 3 min publicly viewable | **PASS** | Published & owner-approved on YouTube at [`https://youtu.be/ZQ0o1N52QS8`](https://youtu.be/ZQ0o1N52QS8) (`2:48`, oEmbed HTTP 200 & public watch verified; Marin `gpt-realtime-2.1` + Mix C checkpoint `79378d9`) |
 
 ---
 
@@ -230,14 +230,14 @@ Thousands of tokens launch on Solana every day, and almost none are followed aft
 
 1. **Completed (`2026-12-08T20:59:54Z`) — Readiness Deployment (`dead-reckoning-web` `f3adc896`):** Merged `feat/hackathon-submission-readiness` into `main` (`36f46ea`) and deployed `dead-reckoning-web`, serving the authoritative 5-model `/proof-of-signal` renderer, updated hackathon facts on `/about` & `/methodology`, linked CoinGecko/GeckoTerminal attribution across surfaces, and `/js/ai_competition.js`.
 2. **Completed (`2026-12-13T15:30:00Z` cutoff) — Final Scientific Assessment & Documentation Refresh:** Captured immutable read-only cutoff snapshot, verified R2 archive (`1,041/1,041`) and Devnet receipts via RPC, and published [`DECEMBER_13_FINAL_RESEARCH_REPORT.md`](DECEMBER_13_FINAL_RESEARCH_REPORT.md) + [`DECEMBER_13_EVIDENCE_MANIFEST.json`](DECEMBER_13_EVIDENCE_MANIFEST.json).
-3. **Completed on `feat/hackathon-video-production` (Pending Owner Playback) — Final Demo Video Refresh:** Synchronized [`video/canonical-evidence-manifest.json`](video/canonical-evidence-manifest.json) to the `2026-12-13T15:30:00Z` cutoff, verified 5-model `/proof-of-signal` DOM rendering, and rendered ≤3-minute Marin + Mix C video + updated thumbnail under [`video/DEC13_REFRESH_RUNBOOK.md`](video/DEC13_REFRESH_RUNBOOK.md).
+3. **Completed (`79378d9` & YouTube Upload) — Final Demo Video Refresh, Playback Approval & Upload:** Synchronized `video/canonical-evidence-manifest.json` to the `2026-12-13T15:30:00Z` cutoff, verified 5-model `/proof-of-signal` DOM rendering, rendered the `167.93 s` (`2:48`) Marin + Mix C video under `video/DEC13_REFRESH_RUNBOOK.md`, received owner playback approval at checkpoint `79378d9`, and verified public unauthenticated YouTube availability at [`https://youtu.be/ZQ0o1N52QS8`](https://youtu.be/ZQ0o1N52QS8).
 
 ---
 
 ## 14. Outstanding Manual Owner Actions (Operational Target: Dec 14 · Official Deadline: Dec 15, 2026, 23:59 UTC)
 
 - [x] Freeze December 13 (`15:30 UTC`) scientific assessment, documentation package, and final demo video render on isolated branches.
-- [ ] Play back the final rendered MP4 on `feat/hackathon-video-production`, verify audiovisual quality, and approve merging documentation/video branches as desired.
-- [ ] Upload the final ≤3-minute demo video to YouTube or Loom (public/unlisted, viewable by anyone with the link, disclosing `marin` `gpt-realtime-2.1` AI-generated narration) and replace `[DEMO VIDEO LINK — PENDING FINAL UPLOAD]` in `README.md` and `HACKATHON_SUBMISSION.md`.
+- [x] Play back the final rendered MP4 on `feat/hackathon-video-production` (checkpoint `79378d9`), verify audiovisual quality, and approve repository integration.
+- [x] Upload the final ≤3-minute demo video to YouTube (`2:48`, viewable by anyone with the link, disclosing `marin` `gpt-realtime-2.1` AI-generated narration) at [`https://youtu.be/ZQ0o1N52QS8`](https://youtu.be/ZQ0o1N52QS8) and update `README.md` and `HACKATHON_SUBMISSION.md`.
 - [ ] On December 14 (operational target; strictly prior to **December 15, 2026, 23:59 UTC**), submit the authenticated Superteam Earn listing form at [`https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data`](https://superteam.fun/earn/listing/long-tail-analytics-data-and-media-with-coingecko-data) using Section 1 above.
 - [ ] Publish the draft X post (Section 3 above) only after owner approval of the final video and submission links, and optionally paste its URL into `[PENDING — TO BE INSERTED UPON OWNER POSTING OF DRAFT X POST BELOW]`.
