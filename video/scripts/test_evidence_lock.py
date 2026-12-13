@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import evidence_lock as el  # noqa: E402
+import evidence_lock as el
 
 VIDEO_ROOT = Path(__file__).resolve().parent.parent
 REAL_CANONICAL = VIDEO_ROOT / "canonical-evidence-manifest.json"
@@ -53,7 +53,9 @@ class EvidenceLockDec13RegressionTests(unittest.TestCase):
         self.assertEqual(rolling["rolling_immobile_pools"], 15)
         self.assertEqual(rolling["rolling_tracked_pools"], 20)
 
-    def test_fails_closed_on_missing_malformed_or_legacy_findings_detail_schema(self) -> None:
+    def test_fails_closed_on_missing_malformed_or_legacy_findings_detail_schema(
+        self,
+    ) -> None:
         # 1. Legacy Dec 8 findings_detail-only payload MUST fail closed rather than falling back to 1/20
         legacy_payload = {
             "research_digest": {
@@ -68,7 +70,8 @@ class EvidenceLockDec13RegressionTests(unittest.TestCase):
         # 2. Missing independent-drawdowns-recoveries item
         incomplete_lr = _sample_dec13_licensed_research()
         incomplete_lr["research_digest"]["findings"] = [
-            f for f in incomplete_lr["research_digest"]["findings"]
+            f
+            for f in incomplete_lr["research_digest"]["findings"]
             if f["id"] != "independent-drawdowns-recoveries"
         ]
         parsed = el.parse_research_digest_findings(incomplete_lr)
@@ -77,9 +80,13 @@ class EvidenceLockDec13RegressionTests(unittest.TestCase):
 
         # 3. Malformed headline (missing numeric match)
         bad_headline = _sample_dec13_licensed_research()
-        bad_headline["research_digest"]["findings"][2]["headline"] = "Unparseable drawdown text"
+        bad_headline["research_digest"]["findings"][2]["headline"] = (
+            "Unparseable drawdown text"
+        )
         with self.assertRaises(ValueError):
-            el.extract_rolling_independent_metrics(el.parse_research_digest_findings(bad_headline))
+            el.extract_rolling_independent_metrics(
+                el.parse_research_digest_findings(bad_headline)
+            )
 
         # 4. Missing or mismatched canonical manifest cutoff fails closed
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,7 +125,9 @@ class EvidenceLockDec13RegressionTests(unittest.TestCase):
         self.assertEqual(cohorts["v3_distinct_collapsing_pools"], 2)
         self.assertEqual(cohorts["coingecko_non_repricing_windows"], 242)
         self.assertEqual(cohorts["coingecko_non_repricing_distinct_pools"], 140)
-        self.assertEqual(cohorts["coingecko_non_repricing_2h_recoveries_distinct_pools"], 0)
+        self.assertEqual(
+            cohorts["coingecko_non_repricing_2h_recoveries_distinct_pools"], 0
+        )
 
     def test_matured_72h_round_counts_match_canonical_evidence(self) -> None:
         canonical = el.load_canonical_manifest(REAL_CANONICAL)
@@ -142,7 +151,9 @@ class EvidenceLockDec13RegressionTests(unittest.TestCase):
             cap_p = td / "capture.json"
             sm_p = td / "scene-manifest.json"
 
-            canon_p.write_text(REAL_CANONICAL.read_text(encoding="utf-8"), encoding="utf-8")
+            canon_p.write_text(
+                REAL_CANONICAL.read_text(encoding="utf-8"), encoding="utf-8"
+            )
             lock_obj = {
                 "canonical_cutoff_utc": el.EXPECTED_CUTOFF_UTC,
                 "as_of_date": "2026-12-13",
@@ -167,7 +178,9 @@ class EvidenceLockDec13RegressionTests(unittest.TestCase):
                 "scenes": [{"id": "scene-01", "narration": "Test narration."}],
             }
             scenes_p.write_text(json.dumps(scenes_obj), encoding="utf-8")
-            sm_p.write_text(json.dumps({"scenes": scenes_obj["scenes"]}), encoding="utf-8")
+            sm_p.write_text(
+                json.dumps({"scenes": scenes_obj["scenes"]}), encoding="utf-8"
+            )
 
             cap_obj = {
                 "canonical_cutoff_utc": el.EXPECTED_CUTOFF_UTC,
@@ -186,20 +199,29 @@ class EvidenceLockDec13RegressionTests(unittest.TestCase):
             cap_p.write_text(json.dumps(cap_obj), encoding="utf-8")
 
             # Clean pass on aligned artifacts
-            self.assertEqual(el.check_consistency(lock_p, scenes_p, canon_p, cap_p, sm_p), 0)
+            self.assertEqual(
+                el.check_consistency(lock_p, scenes_p, canon_p, cap_p, sm_p), 0
+            )
 
             # Fail on missing/failed 5-model DOM check
             bad_cap = json.loads(json.dumps(cap_obj))
-            bad_cap["clips"][0]["rendered_five_model_check"] = {"passed": False, "model_count": 1}
+            bad_cap["clips"][0]["rendered_five_model_check"] = {
+                "passed": False,
+                "model_count": 1,
+            }
             cap_p.write_text(json.dumps(bad_cap), encoding="utf-8")
-            self.assertEqual(el.check_consistency(lock_p, scenes_p, canon_p, cap_p, sm_p), 1)
+            self.assertEqual(
+                el.check_consistency(lock_p, scenes_p, canon_p, cap_p, sm_p), 1
+            )
 
             # Restore cap and fail on cutoff drift
             cap_p.write_text(json.dumps(cap_obj), encoding="utf-8")
             bad_lock = json.loads(json.dumps(lock_obj))
             bad_lock["canonical_cutoff_utc"] = "2026-12-08T19:15:48Z"
             lock_p.write_text(json.dumps(bad_lock), encoding="utf-8")
-            self.assertEqual(el.check_consistency(lock_p, scenes_p, canon_p, cap_p, sm_p), 1)
+            self.assertEqual(
+                el.check_consistency(lock_p, scenes_p, canon_p, cap_p, sm_p), 1
+            )
 
 
 if __name__ == "__main__":

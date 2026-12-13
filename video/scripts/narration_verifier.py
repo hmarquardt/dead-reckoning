@@ -36,8 +36,18 @@ TAGLINE_SENTENCES = (
 )
 
 MONTHS = {
-    "january", "february", "march", "april", "may", "june",
-    "july", "august", "september", "october", "november", "december",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
 }
 
 MONTH_ABBREV = {
@@ -56,23 +66,62 @@ MONTH_ABBREV = {
 }
 
 ONES_WORDS = {
-    "zero": 0, "oh": 0, "one": 1, "two": 2, "three": 3, "four": 4,
-    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
-    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+    "zero": 0,
+    "oh": 0,
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "eleven": 11,
+    "twelve": 12,
+    "thirteen": 13,
+    "fourteen": 14,
+    "fifteen": 15,
+    "sixteen": 16,
+    "seventeen": 17,
+    "eighteen": 18,
+    "nineteen": 19,
 }
 
 TENS_WORDS = {
-    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
-    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+    "twenty": 20,
+    "thirty": 30,
+    "forty": 40,
+    "fifty": 50,
+    "sixty": 60,
+    "seventy": 70,
+    "eighty": 80,
+    "ninety": 90,
 }
 
 ORDINAL_WORDS = {
-    "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5,
-    "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10,
-    "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
-    "fifteenth": 15, "sixteenth": 16, "seventeenth": 17, "eighteenth": 18,
-    "nineteenth": 19, "twentieth": 20, "thirtieth": 30,
+    "first": 1,
+    "second": 2,
+    "third": 3,
+    "fourth": 4,
+    "fifth": 5,
+    "sixth": 6,
+    "seventh": 7,
+    "eighth": 8,
+    "ninth": 9,
+    "tenth": 10,
+    "eleventh": 11,
+    "twelfth": 12,
+    "thirteenth": 13,
+    "fourteenth": 14,
+    "fifteenth": 15,
+    "sixteenth": 16,
+    "seventeenth": 17,
+    "eighteenth": 18,
+    "nineteenth": 19,
+    "twentieth": 20,
+    "thirtieth": 30,
 }
 
 # Canonical technical terms (already in normalized token form) to validate whenever
@@ -386,9 +435,13 @@ def detect_unauthorized_commentary(
         # Even if not in marker list, leading/trailing insertions before first/after last ref words are commentary
         if hyp_tokens and ref_tokens:
             if hyp_tokens[0] != ref_tokens[0] and len(hyp_tokens) > len(ref_tokens):
-                hits.append(f"unauthorized leading insertion before '{ref_tokens[0]}': {joined_ins}")
+                hits.append(
+                    f"unauthorized leading insertion before '{ref_tokens[0]}': {joined_ins}"
+                )
             if hyp_tokens[-1] != ref_tokens[-1] and len(hyp_tokens) > len(ref_tokens):
-                hits.append(f"unauthorized trailing insertion after '{ref_tokens[-1]}': {joined_ins}")
+                hits.append(
+                    f"unauthorized trailing insertion after '{ref_tokens[-1]}': {joined_ins}"
+                )
     return sorted(set(hits))
 
 
@@ -420,18 +473,24 @@ def verify_transcript(
             dst = " ".join(hyp_tokens[j1:j2])
             substitutions.append(f"{src} -> {dst}")
             if (src, dst) in CONSEQUENTIAL_SLIPS:
-                consequential_errors.append(f"consequential pronunciation/morphology slip: '{src}' -> '{dst}'")
+                consequential_errors.append(
+                    f"consequential pronunciation/morphology slip: '{src}' -> '{dst}'"
+                )
             # Also check word-by-word pairs inside multi-word spans
             for rw, hw in zip(ref_tokens[i1:i2], hyp_tokens[j1:j2]):
                 if (rw, hw) in CONSEQUENTIAL_SLIPS:
-                    consequential_errors.append(f"consequential pronunciation/morphology slip: '{rw}' -> '{hw}'")
+                    consequential_errors.append(
+                        f"consequential pronunciation/morphology slip: '{rw}' -> '{hw}'"
+                    )
         elif tag == "delete":
             omissions.append(" ".join(ref_tokens[i1:i2]))
         elif tag == "insert":
             insertions.append(" ".join(hyp_tokens[j1:j2]))
 
     edit_words = sum(
-        max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal"
+        max(i2 - i1, j2 - j1)
+        for tag, i1, i2, j1, j2 in sm.get_opcodes()
+        if tag != "equal"
     )
     wer = round(edit_words / max(1, len(ref_tokens)), 4)
 
@@ -480,7 +539,9 @@ def verify_transcript(
     if duration_s is not None and duration_s > 0:
         wpm = round((len(canonical_text.split()) / duration_s) * 60.0, 1)
         if wpm < 85.0 or wpm > 215.0:
-            pacing_warnings.append(f"abnormal speaking rate: {wpm} WPM (duration={duration_s:.2f}s)")
+            pacing_warnings.append(
+                f"abnormal speaking rate: {wpm} WPM (duration={duration_s:.2f}s)"
+            )
 
     # 6. Check if synthesis model's self-reported transcript diverged from actual audio
     model_transcript_diverged = False
@@ -565,7 +626,9 @@ def transcribe_audio_independent(
     from openai import OpenAI
 
     if not os.environ.get("OPENAI_API_KEY"):
-        raise RuntimeError("OPENAI_API_KEY is required for independent STT verification.")
+        raise RuntimeError(
+            "OPENAI_API_KEY is required for independent STT verification."
+        )
 
     # Measure WAV duration for cost estimation (~$0.006/min for whisper-1)
     import subprocess

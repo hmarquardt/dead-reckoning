@@ -17,10 +17,14 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 from playwright.sync_api import Page, sync_playwright
+
+UTC = (
+    getattr(__import__("datetime"), "UTC", None) or __import__("datetime").timezone.utc
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 CAPTURES_DIR = ROOT / "captures"
@@ -73,7 +77,9 @@ def inject_cursor(page: Page) -> None:
     page.evaluate(CURSOR_JS)
 
 
-def move_cursor(page: Page, x: float, y: float, duration_ms: int = 700, show: bool = True) -> None:
+def move_cursor(
+    page: Page, x: float, y: float, duration_ms: int = 700, show: bool = True
+) -> None:
     page.evaluate(
         """({tx, ty, duration, show}) => new Promise(resolve => {
           const el = document.getElementById('dr-demo-cursor');
@@ -128,7 +134,9 @@ def smooth_scroll(page: Page, target_y: int, duration_ms: int = 2400) -> None:
     )
 
 
-def scroll_to_heading(page: Page, text_substr: str, offset: int = -110, duration_ms: int = 2000) -> bool:
+def scroll_to_heading(
+    page: Page, text_substr: str, offset: int = -110, duration_ms: int = 2000
+) -> bool:
     y = page.evaluate(
         """({needle, offset}) => {
           const els = Array.from(document.querySelectorAll('h1, h2, h3, section, .panel, tr, div'));
@@ -163,7 +171,9 @@ def click_nav_smooth(page: Page, label: str) -> None:
         inject_cursor(page)
 
 
-def transcode_to_mp4(webm_path: Path, mp4_path: Path, trim_start_s: float = 0.0) -> float:
+def transcode_to_mp4(
+    webm_path: Path, mp4_path: Path, trim_start_s: float = 0.0
+) -> float:
     mp4_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = ["ffmpeg", "-y"]
     if trim_start_s > 0:
@@ -188,7 +198,9 @@ def transcode_to_mp4(webm_path: Path, mp4_path: Path, trim_start_s: float = 0.0)
         "+faststart",
         str(mp4_path),
     ]
-    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
     dur = subprocess.check_output(
         [
             "ffprobe",
@@ -224,19 +236,28 @@ def fetch_live_snapshot_meta() -> dict:
     commits = rec.get("receipt_book", {}).get("commitments", [])
     lock_path = ROOT / "evidence-lock-manifest.json"
     if not lock_path.exists():
-        raise RuntimeError(f"Missing {lock_path} — run `npm run evidence:lock` before capture.")
+        raise RuntimeError(
+            f"Missing {lock_path} — run `npm run evidence:lock` before capture."
+        )
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     locked_rec = lock.get("verified_devnet_receipt") or {}
     pinned_sig = locked_rec.get("signature")
     pinned_edition = lock.get("snapshot", {}).get("latest_edition_slug")
     canonical_cutoff_utc = lock.get("canonical_cutoff_utc")
     preferred = (
-        next((c for c in commits if pinned_sig and c.get("signature") == pinned_sig), None)
+        next(
+            (c for c in commits if pinned_sig and c.get("signature") == pinned_sig),
+            None,
+        )
         or locked_rec
     )
     if not preferred or not preferred.get("signature"):
-        raise RuntimeError("No verified featured Devnet receipt found in evidence-lock-manifest.json")
-    edition_slug = pinned_edition or (editions.get("edition_index", [{}])[0].get("slug") or "")
+        raise RuntimeError(
+            "No verified featured Devnet receipt found in evidence-lock-manifest.json"
+        )
+    edition_slug = pinned_edition or (
+        editions.get("edition_index", [{}])[0].get("slug") or ""
+    )
     return {
         "canonical_cutoff_utc": canonical_cutoff_utc,
         "snapshot_generated_at_utc": snap.get("generated_at_utc"),
@@ -249,7 +270,7 @@ def fetch_live_snapshot_meta() -> dict:
 
 def record_clip(browser, clip_name: str, actions_fn, trim_start_s: float = 0.8) -> dict:
     tmp_dir = Path(tempfile.mkdtemp(prefix="dr-cap-"))
-    started_utc = datetime.now(timezone.utc).isoformat()
+    started_utc = datetime.now(UTC).isoformat()
     context = browser.new_context(
         viewport=VIEWPORT,
         color_scheme="dark",
@@ -264,7 +285,7 @@ def record_clip(browser, clip_name: str, actions_fn, trim_start_s: float = 0.8) 
     mp4_path = CAPTURES_DIR / clip_name
     dur_s = transcode_to_mp4(raw_webm, mp4_path, trim_start_s=trim_start_s)
     shutil.rmtree(tmp_dir, ignore_errors=True)
-    finished_utc = datetime.now(timezone.utc).isoformat()
+    finished_utc = datetime.now(UTC).isoformat()
     print(f"[capture] {clip_name}: {dur_s:.2f}s | urls={meta.get('urls')}")
     return {
         "clip": clip_name,
@@ -303,7 +324,11 @@ def main() -> int:
     receipt_round = receipt.get("round_id", "")
     receipt_url = receipt.get("explorer_url", "")
     edition_slug = live_meta.get("latest_edition_slug", "")
-    dated_edition_url = f"{BASE_URL}/daily-reckoning/{edition_slug}" if edition_slug else f"{BASE_URL}/daily-reckoning"
+    dated_edition_url = (
+        f"{BASE_URL}/daily-reckoning/{edition_slug}"
+        if edition_slug
+        else f"{BASE_URL}/daily-reckoning"
+    )
     print(
         f"[capture] Live artifact: {live_meta['artifact_id']} "
         f"| Dated edition: {dated_edition_url} "
@@ -330,16 +355,23 @@ def main() -> int:
             return {
                 "scene_id": "scene-01",
                 "urls": [f"{BASE_URL}/about"],
-                "interactions": ["load /about (Observatory header & Why this exists)", "gentle scroll without live '/' CoinGecko panels"],
+                "interactions": [
+                    "load /about (Observatory header & Why this exists)",
+                    "gentle scroll without live '/' CoinGecko panels",
+                ],
                 "attribution_visible": True,
                 "live_coingecko_dashboard_panels_excluded": True,
             }
 
-        records.append(record_clip(browser, "scene-01-observatory-intro.mp4", s1, trim_start_s=1.2))
+        records.append(
+            record_clip(browser, "scene-01-observatory-intro.mp4", s1, trim_start_s=1.2)
+        )
 
         # Scene 2: Methodology governance, Research questions & Scientific commitments
         def s2(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000)
+            page.goto(
+                f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000
+            )
             page.wait_for_timeout(1100)
             inject_cursor(page)
             page.wait_for_timeout(1400)
@@ -355,17 +387,25 @@ def main() -> int:
             return {
                 "scene_id": "scene-02",
                 "urls": [f"{BASE_URL}/methodology", f"{BASE_URL}/about"],
-                "interactions": ["click About nav from /methodology", "scroll How this extends study", "scroll Research questions & Scientific commitments"],
+                "interactions": [
+                    "click About nav from /methodology",
+                    "scroll How this extends study",
+                    "scroll Research questions & Scientific commitments",
+                ],
                 "attribution_visible": True,
                 "live_coingecko_dashboard_panels_excluded": True,
             }
 
-        records.append(record_clip(browser, "scene-02-about-observatory.mp4", s2, trim_start_s=1.0))
+        records.append(
+            record_clip(browser, "scene-02-about-observatory.mp4", s2, trim_start_s=1.0)
+        )
 
         # Scene 3: Authorized Methodology + Dated Daily Reckoning Research Publication
         # (Replaces live '/' CoinGecko aggregate dashboard panels per RIGHTS_AND_GOVERNANCE.md & owner Dec 8 directive)
         def s3(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000)
+            page.goto(
+                f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000
+            )
             page.wait_for_timeout(1200)
             inject_cursor(page)
             page.wait_for_timeout(3200)
@@ -396,7 +436,9 @@ def main() -> int:
                 "live_coingecko_dashboard_panels_excluded": True,
             }
 
-        records.append(record_clip(browser, "scene-03-coingecko-ecology.mp4", s3, trim_start_s=1.2))
+        records.append(
+            record_clip(browser, "scene-03-coingecko-ecology.mp4", s3, trim_start_s=1.2)
+        )
 
         # Scene 4: Proof of Signal AI Forecasting Competition
         def s4(page: Page) -> dict:
@@ -407,7 +449,9 @@ def main() -> int:
             page.wait_for_timeout(4200)
             move_cursor(page, 380, 310, 900, True)
             page.wait_for_timeout(3400)
-            scroll_to_heading(page, "AI competition (Proof of Signal)", offset=-100, duration_ms=3600)
+            scroll_to_heading(
+                page, "AI competition (Proof of Signal)", offset=-100, duration_ms=3600
+            )
             page.wait_for_timeout(1200)
             rendered_models = page.evaluate("""() => {
               const tables = Array.from(document.querySelectorAll('table'));
@@ -424,7 +468,8 @@ def main() -> int:
               });
             }""")
             distinct_models = [
-                m["pinned_model"] for m in rendered_models
+                m["pinned_model"]
+                for m in rendered_models
                 if m.get("pinned_model") and m.get("requests") not in ("", "—", "-")
             ]
             if len(set(distinct_models)) != 5:
@@ -455,7 +500,9 @@ def main() -> int:
                 "attribution_visible": True,
             }
 
-        records.append(record_clip(browser, "scene-04-proof-of-signal.mp4", s4, trim_start_s=1.0))
+        records.append(
+            record_clip(browser, "scene-04-proof-of-signal.mp4", s4, trim_start_s=1.0)
+        )
 
         # Scene 5: Live Receipt Book -> genuine Solana Explorer Devnet transaction & SPL Memo v2
         def s5(page: Page) -> dict:
@@ -464,13 +511,24 @@ def main() -> int:
             inject_cursor(page)
             page.wait_for_timeout(4200)
             # Find the featured AI 24h (or 320-forecast) row link
-            target_link = page.locator("table tbody tr").filter(has_text=receipt_round).locator("a").first
+            target_link = (
+                page.locator("table tbody tr")
+                .filter(has_text=receipt_round)
+                .locator("a")
+                .first
+            )
             if target_link.count() == 0:
                 target_link = page.locator("table tbody tr a").first
             href = target_link.get_attribute("href") or receipt_url
             box = target_link.bounding_box()
             if box:
-                move_cursor(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, 1200, True)
+                move_cursor(
+                    page,
+                    box["x"] + box["width"] / 2,
+                    box["y"] + box["height"] / 2,
+                    1200,
+                    True,
+                )
                 page.wait_for_timeout(1200)
                 pulse_cursor(page)
             # Navigate cleanly in the same recorded page to Solana Explorer Devnet
@@ -480,7 +538,9 @@ def main() -> int:
             move_cursor(page, 640, 420, 900, True)
             page.wait_for_timeout(3200)
             # Scroll down to Memo Program instruction showing DR1|...|320|<merkle_root>|<deadline>
-            found_memo = scroll_to_heading(page, "Memo Program", offset=-160, duration_ms=3200)
+            found_memo = scroll_to_heading(
+                page, "Memo Program", offset=-160, duration_ms=3200
+            )
             if not found_memo:
                 smooth_scroll(page, 1050, 3200)
             page.wait_for_timeout(5600)
@@ -495,8 +555,10 @@ def main() -> int:
                 "verified_merkle_root": receipt.get("merkle_root"),
                 "verified_memo_payload": receipt.get("memo_payload"),
                 "verified_slot": receipt.get("slot"),
-                "verified_block_time": receipt.get("block_time") or receipt.get("block_time_unix"),
-                "verified_deadline_utc": receipt.get("deadline_utc") or receipt.get("deadline_unix"),
+                "verified_block_time": receipt.get("block_time")
+                or receipt.get("block_time_unix"),
+                "verified_deadline_utc": receipt.get("deadline_utc")
+                or receipt.get("deadline_unix"),
                 "headroom_seconds": (
                     int(receipt["headroom_seconds"])
                     if receipt.get("headroom_seconds") is not None
@@ -515,7 +577,9 @@ def main() -> int:
                 "attribution_visible": True,
             }
 
-        records.append(record_clip(browser, "scene-05-devnet-receipts.mp4", s5, trim_start_s=1.2))
+        records.append(
+            record_clip(browser, "scene-05-devnet-receipts.mp4", s5, trim_start_s=1.2)
+        )
 
         # Scene 6: The Daily Reckoning dated Dec 13 edition & authentic findings
         def s6(page: Page) -> dict:
@@ -545,11 +609,15 @@ def main() -> int:
                 "attribution_visible": True,
             }
 
-        records.append(record_clip(browser, "scene-06-daily-reckoning.mp4", s6, trim_start_s=1.2))
+        records.append(
+            record_clip(browser, "scene-06-daily-reckoning.mp4", s6, trim_start_s=1.2)
+        )
 
         # Scene 7: Methodology / Under the Hood ambient backdrop for closing card (zero live '/' CoinGecko panels)
         def s7(page: Page) -> dict:
-            page.goto(f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000)
+            page.goto(
+                f"{BASE_URL}/methodology", wait_until="networkidle", timeout=30000
+            )
             page.wait_for_timeout(1200)
             smooth_scroll(page, 260, 7500)
             page.wait_for_timeout(2500)
@@ -558,17 +626,21 @@ def main() -> int:
             return {
                 "scene_id": "scene-07",
                 "urls": [f"{BASE_URL}/methodology"],
-                "interactions": ["gentle /methodology ambient drift for closing title card"],
+                "interactions": [
+                    "gentle /methodology ambient drift for closing title card"
+                ],
                 "attribution_visible": True,
                 "live_coingecko_dashboard_panels_excluded": True,
             }
 
-        records.append(record_clip(browser, "scene-07-closing-card.mp4", s7, trim_start_s=1.2))
+        records.append(
+            record_clip(browser, "scene-07-closing-card.mp4", s7, trim_start_s=1.2)
+        )
 
         browser.close()
 
     manifest = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "canonical_cutoff_utc": live_meta.get("canonical_cutoff_utc"),
         "production_url": BASE_URL,
         "viewport": "1920x1080",

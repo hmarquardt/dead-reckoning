@@ -18,18 +18,19 @@ from __future__ import annotations
 
 import difflib
 import json
-import os
 import random
 import re
-import shutil
 import subprocess
 import sys
-import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
+UTC = (
+    getattr(__import__("datetime"), "UTC", None) or __import__("datetime").timezone.utc
+)
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import tts_engine  # noqa: E402
+import tts_engine
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "out" / "auditions-v2"
@@ -143,7 +144,10 @@ BLOCKED_CANDIDATES = [
     {
         "provider": "gemini_tts",
         "model": "gemini-3.8-flash-tts",
-        "voices": ["Charon (Informative, lower pitch)", "Orus (Firm, grounded lower-middle)"],
+        "voices": [
+            "Charon (Informative, lower pitch)",
+            "Orus (Firm, grounded lower-middle)",
+        ],
         "status": "blocked_missing_credential",
         "reason": "GEMINI_API_KEY is present in shell environment with length 0 (empty). No new account or billing arrangement created per owner constraint.",
         "pricing": "Paid Tier: ~$0.0135/min through Dec 31, 2026 ($0.50/1M text in + $9.00/1M audio out); doubles Jan 1, 2027.",
@@ -153,7 +157,7 @@ BLOCKED_CANDIDATES = [
 
 
 def run(cmd: list[str], capture_stderr: bool = False) -> str:
-    proc = subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    proc = subprocess.run(cmd, check=True, capture_output=True, text=True)
     return proc.stderr if capture_stderr else proc.stdout
 
 
@@ -190,11 +194,13 @@ def condition_and_normalize_wav(src: Path, dst: Path) -> dict:
             "-i",
             str(src),
             "-af",
-            "aformat=sample_rates=48000:channel_layouts=stereo,"
-            "highpass=f=75,"
-            "equalizer=f=220:t=q:w=1.2:g=-1.2,"
-            "equalizer=f=3200:t=q:w=1.4:g=1.4,"
-            "acompressor=threshold=-20dB:ratio=2.2:attack=12:release=140:makeup=2",
+            (
+                "aformat=sample_rates=48000:channel_layouts=stereo,"
+                "highpass=f=75,"
+                "equalizer=f=220:t=q:w=1.2:g=-1.2,"
+                "equalizer=f=3200:t=q:w=1.4:g=1.4,"
+                "acompressor=threshold=-20dB:ratio=2.2:attack=12:release=140:makeup=2"
+            ),
             "-ar",
             "48000",
             "-ac",
@@ -243,7 +249,10 @@ def transcribe_whisper(wav_path: Path) -> str:
     """Transcribe candidate audio with OpenAI whisper-1 for objective verbatim alignment."""
     from openai import OpenAI
 
-    cache_txt = WORK_DIR / f"stt-{wav_path.stem}-{tts_engine.cache_key('stt', 'whisper-1', '', 1.0, '', str(wav_path.stat().st_size))}.txt"
+    cache_txt = (
+        WORK_DIR
+        / f"stt-{wav_path.stem}-{tts_engine.cache_key('stt', 'whisper-1', '', 1.0, '', str(wav_path.stat().st_size))}.txt"
+    )
     if cache_txt.exists():
         return cache_txt.read_text(encoding="utf-8")
 
@@ -324,7 +333,9 @@ def compute_alignment(reference: str, hypothesis: str) -> dict:
         elif tag == "insert":
             ins.append(" ".join(hyp_w[j1:j2]))
     edit_words = sum(
-        max(i2 - i1, j2 - j1) for tag, i1, i2, j1, j2 in sm.get_opcodes() if tag != "equal"
+        max(i2 - i1, j2 - j1)
+        for tag, i1, i2, j1, j2 in sm.get_opcodes()
+        if tag != "equal"
     )
     wer = round(edit_words / max(1, len(ref_w)), 4)
     return {
@@ -343,7 +354,9 @@ def make_neutral_announcer_wav(label_text: str, out_wav: Path) -> None:
     """Create a neutral, distinct spoken identifier ('Candidate A.') using local macOS Samantha."""
     aiff = out_wav.with_suffix(".aiff")
     raw = out_wav.with_suffix(".raw.wav")
-    subprocess.run(["say", "-v", "Samantha", "-r", "168", "-o", str(aiff), label_text], check=True)
+    subprocess.run(
+        ["say", "-v", "Samantha", "-r", "168", "-o", str(aiff), label_text], check=True
+    )
     run(
         [
             "ffmpeg",
@@ -367,7 +380,24 @@ def make_neutral_announcer_wav(label_text: str, out_wav: Path) -> None:
         f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
         f"offset={stats['target_offset']}:linear=true"
     )
-    run(["ffmpeg", "-y", "-hide_banner", "-i", str(raw), "-af", af, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav)])
+    run(
+        [
+            "ffmpeg",
+            "-y",
+            "-hide_banner",
+            "-i",
+            str(raw),
+            "-af",
+            af,
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            str(out_wav),
+        ]
+    )
     raw.unlink(missing_ok=True)
 
 
@@ -423,7 +453,10 @@ def build_combined_reels(ordered_entries: list[dict]) -> dict:
             cursor += 2.0
 
     list_file = WORK_DIR / "reel-concat.txt"
-    list_file.write_text("\n".join(f"file '{p.resolve()}'" for p in concat_files) + "\n", encoding="utf-8")
+    list_file.write_text(
+        "\n".join(f"file '{p.resolve()}'" for p in concat_files) + "\n",
+        encoding="utf-8",
+    )
 
     clean_reel = OUT_DIR / "blind-audition-reel.wav"
     run(
@@ -537,11 +570,21 @@ def main() -> int:
     failed = []
 
     for letter, cand in zip(letters, shuffled):
-        print(f"\n[bakeoff-v2] Candidate {letter} -> synthesizing ({cand['provider']} / {cand['model']} / {cand['voice']})...")
-        p1_tts = PASSAGE_PRIMARY.replace("PumpSwap", "Pump Swap") if cand["provider"] == "openai" else PASSAGE_PRIMARY
-        p2_tts = PASSAGE_STANDARD.replace("PumpSwap", "Pump Swap") if cand["provider"] == "openai" else PASSAGE_STANDARD
+        print(
+            f"\n[bakeoff-v2] Candidate {letter} -> synthesizing ({cand['provider']} / {cand['model']} / {cand['voice']})..."
+        )
+        p1_tts = (
+            PASSAGE_PRIMARY.replace("PumpSwap", "Pump Swap")
+            if cand["provider"] == "openai"
+            else PASSAGE_PRIMARY
+        )
+        p2_tts = (
+            PASSAGE_STANDARD.replace("PumpSwap", "Pump Swap")
+            if cand["provider"] == "openai"
+            else PASSAGE_STANDARD
+        )
         try:
-            wav1, h1, hit1, dur1, meta1 = tts_engine.synthesize_cached(
+            wav1, h1, hit1, _dur1, meta1 = tts_engine.synthesize_cached(
                 provider=cand["provider"],
                 model=cand["model"],
                 voice=cand["voice"],
@@ -552,7 +595,7 @@ def main() -> int:
                 cap_usd=cap,
                 purpose=f"bakeoff_v2_primary:{cand['key']}",
             )
-            wav2, h2, hit2, dur2, meta2 = tts_engine.synthesize_cached(
+            wav2, h2, hit2, _dur2, meta2 = tts_engine.synthesize_cached(
                 provider=cand["provider"],
                 model=cand["model"],
                 voice=cand["voice"],
@@ -576,11 +619,14 @@ def main() -> int:
             align2 = compute_alignment(PASSAGE_STANDARD, stt2)
 
             wpm1 = round((len(PASSAGE_PRIMARY.split()) / norm1["duration_s"]) * 60.0, 1)
-            wpm2 = round((len(PASSAGE_STANDARD.split()) / norm2["duration_s"]) * 60.0, 1)
+            wpm2 = round(
+                (len(PASSAGE_STANDARD.split()) / norm2["duration_s"]) * 60.0, 1
+            )
             wpm_drift = round(abs(wpm1 - wpm2), 1)
 
             est_cost_pair = round(
-                float(meta1.get("estimated_usd", 0.0)) + float(meta2.get("estimated_usd", 0.0)),
+                float(meta1.get("estimated_usd", 0.0))
+                + float(meta2.get("estimated_usd", 0.0)),
                 6,
             )
 
@@ -615,7 +661,9 @@ def main() -> int:
                     "alignment": align2,
                 },
                 "cross_passage_wpm_drift": wpm_drift,
-                "strict_verbatim_pass": bool(align1["verbatim_pass"] and align2["verbatim_pass"]),
+                "strict_verbatim_pass": bool(
+                    align1["verbatim_pass"] and align2["verbatim_pass"]
+                ),
                 "estimated_generation_cost_usd": est_cost_pair,
             }
             results.append(entry)
@@ -624,7 +672,7 @@ def main() -> int:
                 f"| P2={norm2['duration_s']:.2f}s ({wpm2} WPM, WER={align2['wer']:.3f}) "
                 f"| LUFS={norm1['lufs']:.2f} | verbatim_pass={entry['strict_verbatim_pass']}"
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"  -> Candidate {letter} ({cand['key']}) FAILED: {exc}")
             failed.append({"blind_id": letter, **cand, "error": str(exc)})
 
@@ -633,7 +681,7 @@ def main() -> int:
     ledger = tts_engine.load_ledger()
 
     answer_key = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "protected_incumbent": "openai / gpt-4o-mini-tts / cedar (archive: out/archive/cedar-v2-2026-12-08/)",
         "voice_direction": VOICE_DIRECTION,
         "passage_primary": PASSAGE_PRIMARY,
@@ -651,10 +699,16 @@ def main() -> int:
         "billing_note": "All dollar costs are estimates from published OpenAI rate cards and measured duration/token usage (OpenAI usage/costs API returned HTTP 403 Missing scopes: api.usage.read).",
     }
     tts_engine.save_json(OUT_DIR / "answer-key.json", answer_key)
-    print(f"\n[bakeoff-v2] Complete! {len(results)} candidates rendered, {len(failed)} failed.")
-    print(f"[bakeoff-v2] Clean reel: {OUT_DIR / reel_info['clean_reel']} ({reel_info['duration_s']:.2f}s)")
+    print(
+        f"\n[bakeoff-v2] Complete! {len(results)} candidates rendered, {len(failed)} failed."
+    )
+    print(
+        f"[bakeoff-v2] Clean reel: {OUT_DIR / reel_info['clean_reel']} ({reel_info['duration_s']:.2f}s)"
+    )
     print(f"[bakeoff-v2] Scored reel: {OUT_DIR / str(reel_info['scored_reel'])}")
-    print(f"[bakeoff-v2] Cumulative estimated spend: ${ledger['total_estimated_usd']:.4f} / ${cap:.2f}")
+    print(
+        f"[bakeoff-v2] Cumulative estimated spend: ${ledger['total_estimated_usd']:.4f} / ${cap:.2f}"
+    )
     return 0
 
 

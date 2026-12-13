@@ -16,12 +16,16 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
+UTC = (
+    getattr(__import__("datetime"), "UTC", None) or __import__("datetime").timezone.utc
+)
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import generate_underscore as gu  # noqa: E402
-import master_audio as ma  # noqa: E402
+import generate_underscore as gu
+import master_audio as ma
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "narration.config.json"
@@ -83,7 +87,9 @@ def main() -> int:
             f"Missing verified Marin narration WAV: {MARIN_VOICE_WAV}. Run `npm run tts:preview:marin` first."
         )
     if not LEGACY_UNDERSCORE.exists():
-        raise FileNotFoundError(f"Missing legacy control underscore: {LEGACY_UNDERSCORE}")
+        raise FileNotFoundError(
+            f"Missing legacy control underscore: {LEGACY_UNDERSCORE}"
+        )
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     WORK_DIR.mkdir(parents=True, exist_ok=True)
@@ -151,13 +157,19 @@ def main() -> int:
 
     comparisons = {
         "mix_b_vs_mix_a_base_gain_db": round(
-            presets["mix_b_plus4db"]["base_gain_db"] - presets["mix_a_control"]["base_gain_db"], 2
+            presets["mix_b_plus4db"]["base_gain_db"]
+            - presets["mix_a_control"]["base_gain_db"],
+            2,
         ),
         "mix_c_vs_mix_a_base_gain_db": round(
-            presets["mix_c_plus7db"]["base_gain_db"] - presets["mix_a_control"]["base_gain_db"], 2
+            presets["mix_c_plus7db"]["base_gain_db"]
+            - presets["mix_a_control"]["base_gain_db"],
+            2,
         ),
         "mix_c_vs_mix_b_base_gain_db": round(
-            presets["mix_c_plus7db"]["base_gain_db"] - presets["mix_b_plus4db"]["base_gain_db"], 2
+            presets["mix_c_plus7db"]["base_gain_db"]
+            - presets["mix_b_plus4db"]["base_gain_db"],
+            2,
         ),
         "mix_b_vs_mix_a_pre_duck_lufs_delta_db": round(b_pre - a_pre, 2),
         "mix_c_vs_mix_a_pre_duck_lufs_delta_db": round(c_pre - a_pre, 2),
@@ -167,7 +179,7 @@ def main() -> int:
     }
 
     report = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "additional_api_cost_usd": 0.0,
         "narration_source": str(MARIN_VOICE_WAV.relative_to(ROOT)),
         "duration_s": total_s,

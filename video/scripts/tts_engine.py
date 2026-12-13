@@ -27,11 +27,15 @@ import sys
 import urllib.error
 import urllib.request
 import wave
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
+UTC = (
+    getattr(__import__("datetime"), "UTC", None) or __import__("datetime").timezone.utc
+)
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import narration_verifier as nv  # noqa: E402
+import narration_verifier as nv
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "narration.config.json"
@@ -185,7 +189,8 @@ def estimate_cost_usd(
             comp_det = usage.get("completion_tokens_details", {})
             a_out = int(comp_det.get("audio_tokens", usage.get("completion_tokens", 0)))
             return round(
-                (t_in / 1_000_000) * text_in_rate + (a_out / 1_000_000) * audio_out_rate,
+                (t_in / 1_000_000) * text_in_rate
+                + (a_out / 1_000_000) * audio_out_rate,
                 6,
             )
         est_s = duration_s if duration_s is not None else max(5.0, chars / 14.0)
@@ -222,7 +227,7 @@ def record_spend(
 ) -> None:
     ledger = load_ledger()
     entry: dict = {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "provider": provider,
         "model": model,
         "voice": voice,
@@ -408,16 +413,23 @@ async def _synthesize_openai_realtime_async(
                 resp_obj = evt.get("response", {})
                 status = resp_obj.get("status")
                 if status and status != "completed":
-                    raise RuntimeError(f"Realtime response status={status}: {resp_obj.get('status_details')}")
+                    raise RuntimeError(
+                        f"Realtime response status={status}: {resp_obj.get('status_details')}"
+                    )
                 usage = resp_obj.get("usage")
                 break
 
     pcm_data = b"".join(pcm_chunks)
     if len(pcm_data) < 2000:
-        raise RuntimeError(f"Realtime returned unexpectedly short audio ({len(pcm_data)} bytes)")
+        raise RuntimeError(
+            f"Realtime returned unexpectedly short audio ({len(pcm_data)} bytes)"
+        )
 
     pcm16_to_wav(pcm_data, 24000, out_wav)
-    return {"usage": usage, "model_transcript": "".join(transcript_parts).strip() or None}
+    return {
+        "usage": usage,
+        "model_transcript": "".join(transcript_parts).strip() or None,
+    }
 
 
 def synthesize_openai_realtime(
@@ -678,14 +690,21 @@ def run_auditions(cfg: dict, scenes: dict) -> None:
                 }
             )
             print(f"  -> {dur:.2f}s (cache_hit={hit}) saved to {dest.name}")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             print(f"  -> FAILED: {exc}")
-            results.append({"id": cand["id"], "label": cand["label"], "status": "failed", "error": str(exc)})
+            results.append(
+                {
+                    "id": cand["id"],
+                    "label": cand["label"],
+                    "status": "failed",
+                    "error": str(exc),
+                }
+            )
 
     save_json(
         AUDITIONS_DIR / "auditions-manifest.json",
         {
-            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "generated_at_utc": datetime.now(UTC).isoformat(),
             "sample_text": text,
             "voice_direction": direction,
             "auditions": results,
@@ -717,7 +736,9 @@ def _synthesize_to_path(
     raise ValueError(f"Unsupported provider: {provider}")
 
 
-def _build_retry_direction(base_direction: str, attempt: int, prev_failures: list[str]) -> str:
+def _build_retry_direction(
+    base_direction: str, attempt: int, prev_failures: list[str]
+) -> str:
     if attempt <= 1 or not prev_failures:
         return base_direction
     summary = "; ".join(prev_failures[:4])
@@ -736,7 +757,9 @@ def _build_retry_direction(base_direction: str, attempt: int, prev_failures: lis
         extra_cues.append(
             "In 'Merkle root', pronounce 'root' cleanly as 'ROOT' (rhyming with 'boot')."
         )
-    cue_block = ("\nSpecific articulation fix: " + " ".join(extra_cues)) if extra_cues else ""
+    cue_block = (
+        ("\nSpecific articulation fix: " + " ".join(extra_cues)) if extra_cues else ""
+    )
     return (
         f"{base_direction}\n\n"
         f"CRITICAL RETRY CORRECTION (Attempt {attempt}): The previous recording was rejected "
@@ -784,14 +807,11 @@ def synthesize_verified_cached(
         meta = load_json(meta_path)
         v_rec = meta.get("verification")
         expected_sha = meta.get("accepted_audio_sha256")
-        if (
-            not enabled
-            or (
-                isinstance(v_rec, dict)
-                and v_rec.get("passed") is True
-                and expected_sha
-                and expected_sha == nv.sha256_file(cached_wav)
-            )
+        if not enabled or (
+            isinstance(v_rec, dict)
+            and v_rec.get("passed") is True
+            and expected_sha
+            and expected_sha == nv.sha256_file(cached_wav)
         ):
             dur = wav_duration_seconds(cached_wav)
             return {
@@ -802,9 +822,13 @@ def synthesize_verified_cached(
                 "duration_s": dur,
                 "attempts": int(meta.get("attempts", 1)),
                 "retries": int(meta.get("retries", 0)),
-                "tts_estimated_usd": float(meta.get("tts_estimated_usd", meta.get("estimated_usd", 0.0))),
+                "tts_estimated_usd": float(
+                    meta.get("tts_estimated_usd", meta.get("estimated_usd", 0.0))
+                ),
                 "stt_estimated_usd": float(meta.get("stt_estimated_usd", 0.0)),
-                "total_estimated_usd": float(meta.get("total_estimated_usd", meta.get("estimated_usd", 0.0))),
+                "total_estimated_usd": float(
+                    meta.get("total_estimated_usd", meta.get("estimated_usd", 0.0))
+                ),
                 "verification": v_rec,
                 "attempt_history": meta.get("attempt_history", []),
                 "model_transcript": meta.get("model_transcript"),
@@ -819,7 +843,10 @@ def synthesize_verified_cached(
     total_stt_cost = 0.0
 
     for attempt in range(1, max_attempts + 1):
-        staging_wav = STAGING_DIR / f"{scene_id}-{provider}-{safe_model}-{voice}-{h}-attempt-{attempt}.wav"
+        staging_wav = (
+            STAGING_DIR
+            / f"{scene_id}-{provider}-{safe_model}-{voice}-{h}-attempt-{attempt}.wav"
+        )
         attempt_dir = _build_retry_direction(direction, attempt, prev_failures)
 
         # Budget guard BEFORE synthesis
@@ -930,7 +957,9 @@ def synthesize_verified_cached(
             "technical_terms_passed": ver["technical_terms"]["passed"],
             "numerical_findings_passed": ver["numerical_findings"]["passed"],
             "closing_tagline_passed": ver["closing_tagline"]["passed"],
-            "model_transcript_diverged_from_audio": ver["model_transcript_diverged_from_audio"],
+            "model_transcript_diverged_from_audio": ver[
+                "model_transcript_diverged_from_audio"
+            ],
             "whisper_transcript": whisper_text,
             "failure_reasons": ver["failure_reasons"],
         }
@@ -946,7 +975,7 @@ def synthesize_verified_cached(
                 "stt_model": stt_model,
                 "attempts": attempt,
                 "retries": attempt - 1,
-                "verified_at_utc": datetime.now(timezone.utc).isoformat(),
+                "verified_at_utc": datetime.now(UTC).isoformat(),
             }
             out_meta = {
                 "provider": provider,
@@ -991,7 +1020,10 @@ def synthesize_verified_cached(
             }
 
         # Reject failed take: quarantine outside production cache
-        rejected_wav = REJECTED_DIR / f"{scene_id}-{provider}-{safe_model}-{voice}-{h}-attempt-{attempt}.wav"
+        rejected_wav = (
+            REJECTED_DIR
+            / f"{scene_id}-{provider}-{safe_model}-{voice}-{h}-attempt-{attempt}.wav"
+        )
         staging_wav.replace(rejected_wav)
         attempt_entry["rejected_audio_path"] = str(rejected_wav.relative_to(ROOT))
         attempt_history.append(attempt_entry)
@@ -1004,7 +1036,7 @@ def synthesize_verified_cached(
     # Exhausted max_attempts -> require manual review (fail-closed)
     failure_report = {
         "status": "manual_review_required",
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "scene_id": scene_id,
         "provider": provider,
         "model": model,
@@ -1039,7 +1071,12 @@ def run_render(
     p_cfg = cfg["providers"][provider]
     direction = cfg["voice_direction"]
     cap = float(cfg["budget_cap_usd"])
-    verification_cfg = dict(cfg.get("verification", {"enabled": True, "stt_model": "whisper-1", "max_attempts": 3}))
+    verification_cfg = dict(
+        cfg.get(
+            "verification",
+            {"enabled": True, "stt_model": "whisper-1", "max_attempts": 3},
+        )
+    )
     if skip_verify:
         verification_cfg["enabled"] = False
 
@@ -1065,10 +1102,18 @@ def run_render(
         canonical_text = sc["narration"]
         # Dedicated gpt-4o-mini-tts benefits from `tts_text` spacing ('Pump Swap');
         # Realtime/Audio models read canonical 'PumpSwap' naturally.
-        tts_text = sc.get("tts_text", canonical_text) if provider == "openai" else canonical_text
+        tts_text = (
+            sc.get("tts_text", canonical_text)
+            if provider == "openai"
+            else canonical_text
+        )
 
         if provider == "human":
-            human_path = ROOT / p_cfg["directory"] / p_cfg["filename_pattern"].format(scene_id=sid)
+            human_path = (
+                ROOT
+                / p_cfg["directory"]
+                / p_cfg["filename_pattern"].format(scene_id=sid)
+            )
             if not human_path.exists():
                 raise FileNotFoundError(f"Missing human recording: {human_path}")
             dur = wav_duration_seconds(human_path)
@@ -1083,11 +1128,17 @@ def run_render(
             retries = 0
             s_tts_cost = 0.0
             s_stt_cost = 0.0
-            ver_rec = {"passed": True, "skipped": True, "reason": "human recording drop-in"}
+            ver_rec = {
+                "passed": True,
+                "skipped": True,
+                "reason": "human recording drop-in",
+            }
             attempt_history = []
         else:
             model = model_override or p_cfg.get("model", provider)
-            voice = voice_override or p_cfg.get("voice", p_cfg.get("voice_id", "default"))
+            voice = voice_override or p_cfg.get(
+                "voice", p_cfg.get("voice_id", "default")
+            )
             speed = float(p_cfg.get("speed", 1.0))
             use_dir = (
                 direction
@@ -1155,7 +1206,9 @@ def run_render(
                 "start_s": start_s,
                 "end_s": end_s,
                 "word_count": len(canonical_text.split()),
-                "wpm": round((len(canonical_text.split()) / dur) * 60.0, 1) if dur > 0 else 0.0,
+                "wpm": round((len(canonical_text.split()) / dur) * 60.0, 1)
+                if dur > 0
+                else 0.0,
                 "attempts": attempts,
                 "retries": retries,
                 "tts_estimated_usd": s_tts_cost,
@@ -1172,7 +1225,9 @@ def run_render(
         )
 
     under_180 = total_timeline < float(scenes["max_duration_s"])
-    all_passed = all(bool((r.get("verification") or {}).get("passed")) for r in rendered)
+    all_passed = all(
+        bool((r.get("verification") or {}).get("passed")) for r in rendered
+    )
     closing_tagline_verified = tagline_verified_scenes >= 1
 
     # Clear any prior manual-review alert once all scenes pass verification
@@ -1188,7 +1243,7 @@ def run_render(
     save_json(
         timings_path,
         {
-            "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "generated_at_utc": datetime.now(UTC).isoformat(),
             "provider": provider,
             "model": rendered[0]["model"] if rendered else None,
             "voice": rendered[0]["voice"] if rendered else None,
@@ -1202,7 +1257,9 @@ def run_render(
                 "stt_model": verification_cfg.get("stt_model", "whisper-1"),
                 "max_attempts_per_scene": int(verification_cfg.get("max_attempts", 3)),
                 "scenes_total": len(rendered),
-                "scenes_verified": sum(1 for r in rendered if (r.get("verification") or {}).get("passed")),
+                "scenes_verified": sum(
+                    1 for r in rendered if (r.get("verification") or {}).get("passed")
+                ),
                 "all_passed": all_passed,
                 "closing_tagline_verified": closing_tagline_verified,
                 "total_attempts": total_attempts,
@@ -1230,7 +1287,11 @@ def main() -> int:
         default=None,
         help="Optional output directory (relative to video/) for non-destructive preview rendering.",
     )
-    parser.add_argument("--skip-verify", action="store_true", help="Bypass STT verification (debug only).")
+    parser.add_argument(
+        "--skip-verify",
+        action="store_true",
+        help="Bypass STT verification (debug only).",
+    )
     args = parser.parse_args()
 
     cfg = load_json(CONFIG_PATH)

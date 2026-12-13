@@ -14,11 +14,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
+
+UTC = (
+    getattr(__import__("datetime"), "UTC", None) or __import__("datetime").timezone.utc
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SCENES_PATH = ROOT / "scenes.json"
@@ -40,8 +43,7 @@ def run(cmd: list[str], capture_stderr: bool = False) -> str:
     proc = subprocess.run(
         cmd,
         check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
     )
     return proc.stderr if capture_stderr else proc.stdout
@@ -64,11 +66,19 @@ def measure_loudness(wav_path: Path) -> dict:
     )
     match = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", stderr, re.DOTALL)
     if not match:
-        raise RuntimeError(f"Could not parse loudnorm JSON from ffmpeg:\n{stderr[-800:]}")
+        raise RuntimeError(
+            f"Could not parse loudnorm JSON from ffmpeg:\n{stderr[-800:]}"
+        )
     return json.loads(match.group(0))
 
 
-def two_pass_loudnorm(src_wav: Path, dst_wav: Path, target_i: float = -14.0, target_tp: float = -1.5, target_lra: float = 7.0) -> dict:
+def two_pass_loudnorm(
+    src_wav: Path,
+    dst_wav: Path,
+    target_i: float = -14.0,
+    target_tp: float = -1.5,
+    target_lra: float = 7.0,
+) -> dict:
     stats = measure_loudness(src_wav)
     af = (
         f"loudnorm=I={target_i}:TP={target_tp}:LRA={target_lra}:"
@@ -104,7 +114,7 @@ def two_pass_loudnorm(src_wav: Path, dst_wav: Path, target_i: float = -14.0, tar
 
 
 def fmt_srt_time(seconds: float) -> str:
-    ms_total = max(0, int(round(seconds * 1000)))
+    ms_total = max(0, round(seconds * 1000))
     h = ms_total // 3_600_000
     m = (ms_total % 3_600_000) // 60_000
     s = (ms_total % 60_000) // 1000
@@ -114,7 +124,9 @@ def fmt_srt_time(seconds: float) -> str:
 
 def split_caption_chunks(text: str, max_chars: int = 78) -> list[str]:
     """Split narration into natural, readable 1-2 line caption cues."""
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()]
+    sentences = [
+        s.strip() for s in re.split(r"(?<=[.!?])\s+", text.strip()) if s.strip()
+    ]
     chunks: list[str] = []
     for sent in sentences:
         if len(sent) <= max_chars:
@@ -135,7 +147,9 @@ def split_caption_chunks(text: str, max_chars: int = 78) -> list[str]:
     return chunks
 
 
-def build_scene_captions(scene_start_s: float, lead_in_s: float, speech_dur_s: float, text: str) -> list[dict]:
+def build_scene_captions(
+    scene_start_s: float, lead_in_s: float, speech_dur_s: float, text: str
+) -> list[dict]:
     chunks = split_caption_chunks(text)
     total_weight = sum(max(1, len(c)) for c in chunks)
     t = scene_start_s + lead_in_s
@@ -144,7 +158,9 @@ def build_scene_captions(scene_start_s: float, lead_in_s: float, speech_dur_s: f
         dur = speech_dur_s * (len(chunk) / total_weight)
         c_start = round(t, 3)
         c_end = round(t + dur - (0.04 if idx < len(chunks) - 1 else 0.0), 3)
-        cues.append({"start_s": c_start, "end_s": max(c_start + 0.4, c_end), "text": chunk})
+        cues.append(
+            {"start_s": c_start, "end_s": max(c_start + 0.4, c_end), "text": chunk}
+        )
         t += dur
     return cues
 
@@ -166,7 +182,9 @@ def build_soundtrack_mix_filter(
     makeup = float(preset.get("duck_makeup", 1.0))
     weight = float(preset.get("music_weight", 0.85))
 
-    eq_clause = f",equalizer=f={eq_hz}:t=q:w=1.1:g={eq_db:.2f}" if abs(eq_db) > 0.01 else ""
+    eq_clause = (
+        f",equalizer=f={eq_hz}:t=q:w=1.1:g={eq_db:.2f}" if abs(eq_db) > 0.01 else ""
+    )
     music_chain = (
         f"[1:a]aloop=loop=-1:size=9000000,atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS"
         f"{eq_clause},volume={base_gain_db:.2f}dB[music_base];"
@@ -174,10 +192,7 @@ def build_soundtrack_mix_filter(
         f"threshold={thresh}:ratio={ratio}:attack={attack}:release={release}:makeup={makeup}"
     )
     if stem_only:
-        return (
-            f"[0:a]acopy[voice_sc];"
-            f"{music_chain},volume={weight:.3f}[mixout]"
-        )
+        return f"[0:a]acopy[voice_sc];{music_chain},volume={weight:.3f}[mixout]"
     return (
         f"[0:a]asplit=2[voice_main][voice_sc];"
         f"{music_chain}[music_ducked];"
@@ -244,7 +259,9 @@ def mix_narration_with_soundtrack(
         pre_duck_wav = work_dir / f"{out_wav.stem}-music-preduck.wav"
         eq_hz = int(preset.get("speech_pocket_eq_hz", 2400))
         eq_db = float(preset.get("speech_pocket_eq_db", 0.0))
-        eq_clause = f",equalizer=f={eq_hz}:t=q:w=1.1:g={eq_db:.2f}" if abs(eq_db) > 0.01 else ""
+        eq_clause = (
+            f",equalizer=f={eq_hz}:t=q:w=1.1:g={eq_db:.2f}" if abs(eq_db) > 0.01 else ""
+        )
         base_gain_db = float(preset.get("base_gain_db", -18.0))
         weight = float(preset.get("music_weight", 0.85))
         run(
@@ -255,8 +272,10 @@ def mix_narration_with_soundtrack(
                 "-i",
                 str(underscore_wav),
                 "-af",
-                f"aloop=loop=-1:size=9000000,atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS"
-                f"{eq_clause},volume={base_gain_db:.2f}dB,volume={weight:.3f}",
+                (
+                    f"aloop=loop=-1:size=9000000,atrim=0:{total_s:.3f},asetpts=PTS-STARTPTS"
+                    f"{eq_clause},volume={base_gain_db:.2f}dB,volume={weight:.3f}"
+                ),
                 "-ar",
                 "48000",
                 "-ac",
@@ -307,8 +326,12 @@ def mix_narration_with_soundtrack(
         mix_metrics["music_post_duck_true_peak_dbtp"] = post_duck_tp
         mix_metrics["music_post_duck_lra_lu"] = post_duck_lra
         mix_metrics["effective_ducking_db"] = round(pre_duck_lufs - post_duck_lufs, 2)
-        mix_metrics["narration_to_music_pre_duck_delta_db"] = round(voice_lufs - pre_duck_lufs, 2)
-        mix_metrics["narration_to_music_post_duck_delta_db"] = round(voice_lufs - post_duck_lufs, 2)
+        mix_metrics["narration_to_music_pre_duck_delta_db"] = round(
+            voice_lufs - pre_duck_lufs, 2
+        )
+        mix_metrics["narration_to_music_post_duck_delta_db"] = round(
+            voice_lufs - post_duck_lufs, 2
+        )
 
     return mix_metrics
 
@@ -382,7 +405,7 @@ def main() -> int:
     for idx, sc in enumerate(scenes_cfg["scenes"]):
         tinfo = timing_by_id[sc["id"]]
         wav_path = ROOT / tinfo["wav_path"]
-        delay_ms = int(round((tinfo["start_s"] + tinfo["lead_in_s"]) * 1000))
+        delay_ms = round((tinfo["start_s"] + tinfo["lead_in_s"]) * 1000)
         inputs += ["-i", str(wav_path)]
         # Gentle documentary voice conditioning per clip:
         # 75Hz highpass, subtle de-ess/warmth polish, gentle 2.2:1 compression, stereo spread
@@ -453,7 +476,9 @@ def main() -> int:
     else:
         underscore_path = UNDERSCORE_WAV
     if not underscore_path.exists():
-        raise FileNotFoundError(f"Missing underscore WAV: {underscore_path}. Run generate_underscore.py first.")
+        raise FileNotFoundError(
+            f"Missing underscore WAV: {underscore_path}. Run generate_underscore.py first."
+        )
 
     mix_metrics = mix_narration_with_soundtrack(
         voice_wav=master_voice_wav,
@@ -491,7 +516,7 @@ def main() -> int:
         )
         all_cues.extend(cues)
 
-        duration_frames = int(round(tinfo["scene_duration_s"] * fps))
+        duration_frames = round(tinfo["scene_duration_s"] * fps)
         cap_info = clips_by_scene.get(sc["id"], {})
         scene_entry = {
             "id": sc["id"],
@@ -540,7 +565,9 @@ def main() -> int:
     srt_lines = []
     for i, cue in enumerate(all_cues, start=1):
         srt_lines.append(str(i))
-        srt_lines.append(f"{fmt_srt_time(cue['start_s'])} --> {fmt_srt_time(cue['end_s'])}")
+        srt_lines.append(
+            f"{fmt_srt_time(cue['start_s'])} --> {fmt_srt_time(cue['end_s'])}"
+        )
         srt_lines.append(cue["text"])
         srt_lines.append("")
     srt_text = "\n".join(srt_lines)
@@ -550,7 +577,7 @@ def main() -> int:
 
     # Save audio metrics + scene manifest
     audio_metrics = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "narration_wav": voice_metrics,
         "master_mix_wav": mix_metrics,
         "underscore_license": "Original procedural composition authored for Dead Reckoning (MIT / CC0)",
@@ -559,11 +586,13 @@ def main() -> int:
         "voice": timings.get("voice"),
         "spend_ledger": timings.get("spend_ledger", {}),
     }
-    audio_metrics_out.write_text(json.dumps(audio_metrics, indent=2) + "\n", encoding="utf-8")
+    audio_metrics_out.write_text(
+        json.dumps(audio_metrics, indent=2) + "\n", encoding="utf-8"
+    )
 
     total_duration_s = round(cursor_frame / fps, 3)
     scene_manifest = {
-        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "generated_at_utc": datetime.now(UTC).isoformat(),
         "preview_mode": preview_dir is not None,
         "evidence_lock_snapshot_id": scenes_cfg.get("evidence_lock_snapshot_id"),
         "evidence_lock_as_of_date": scenes_cfg.get("evidence_lock_as_of_date"),
@@ -585,7 +614,9 @@ def main() -> int:
         "audio_master": audio_metrics,
         "scenes": manifest_scenes,
     }
-    scene_manifest_out.write_text(json.dumps(scene_manifest, indent=2) + "\n", encoding="utf-8")
+    scene_manifest_out.write_text(
+        json.dumps(scene_manifest, indent=2) + "\n", encoding="utf-8"
+    )
     print(
         f"[master] Wrote {scene_manifest_out.name} ({cursor_frame} frames = {total_duration_s:.2f}s, "
         f"under_180s={scene_manifest['under_180s']}) and {len(all_cues)} caption cues -> {captions_out_srt.name}"

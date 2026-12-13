@@ -12,9 +12,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import master_audio  # noqa: E402
-import narration_verifier as nv  # noqa: E402
-import tts_engine  # noqa: E402
+import master_audio
+import narration_verifier as nv
+import tts_engine
 
 SCENES_PATH = Path(__file__).resolve().parent.parent / "scenes.json"
 
@@ -42,7 +42,9 @@ class NarrationVerifierTests(unittest.TestCase):
             "63% are stable and 23% are dormant or distressed."
         )
         res = nv.verify_transcript(canonical, whisper, duration_s=18.0)
-        self.assertTrue(res["passed"], f"Expected pass, got failures: {res['failure_reasons']}")
+        self.assertTrue(
+            res["passed"], f"Expected pass, got failures: {res['failure_reasons']}"
+        )
         self.assertEqual(res["wer"], 0.0)
         self.assertTrue(res["numerical_findings"]["passed"])
 
@@ -56,7 +58,9 @@ class NarrationVerifierTests(unittest.TestCase):
             "of 345 forecasts on Solana Explorer."
         )
         res = nv.verify_transcript(canonical, whisper, duration_s=9.0)
-        self.assertTrue(res["passed"], f"Expected pass, got failures: {res['failure_reasons']}")
+        self.assertTrue(
+            res["passed"], f"Expected pass, got failures: {res['failure_reasons']}"
+        )
         self.assertEqual(res["numerical_findings"]["expected"], ["14", "24", "345"])
 
     def test_rejects_token_to_taken_pronunciation_error(self) -> None:
@@ -73,7 +77,9 @@ class NarrationVerifierTests(unittest.TestCase):
         res = nv.verify_transcript(canonical, whisper, duration_s=11.0)
         self.assertFalse(res["passed"])
         self.assertFalse(res["closing_tagline"]["passed"])
-        self.assertTrue(any("token" in e and "taken" in e for e in res["consequential_errors"]))
+        self.assertTrue(
+            any("token" in e and "taken" in e for e in res["consequential_errors"])
+        )
 
     def test_rejects_truncated_closing_tagline(self) -> None:
         canonical = (
@@ -128,14 +134,18 @@ class NarrationVerifierTests(unittest.TestCase):
         res = nv.verify_transcript(canonical, whisper, duration_s=8.0)
         self.assertFalse(res["passed"])
         self.assertFalse(res["technical_terms"]["passed"])
-        self.assertTrue(any("merkle" in m for m in res["technical_terms"]["mismatches"]))
+        self.assertTrue(
+            any("merkle" in m for m in res["technical_terms"]["mismatches"])
+        )
 
     def test_all_current_scenes_self_verify_cleanly(self) -> None:
         scenes = json.loads(SCENES_PATH.read_text(encoding="utf-8"))["scenes"]
         self.assertEqual(len(scenes), 7)
         for sc in scenes:
             realistic_dur = round(len(sc["narration"].split()) / 2.4, 2)
-            res = nv.verify_transcript(sc["narration"], sc["narration"], duration_s=realistic_dur)
+            res = nv.verify_transcript(
+                sc["narration"], sc["narration"], duration_s=realistic_dur
+            )
             self.assertTrue(
                 res["passed"],
                 f"Scene {sc['id']} failed self-verification: {res['failure_reasons']}",
@@ -146,7 +156,10 @@ class NarrationVerifierTests(unittest.TestCase):
                 self.assertTrue(res["closing_tagline"]["passed"])
 
     def test_scene_03_04_05_06_realistic_whisper_outputs_pass(self) -> None:
-        scenes = {s["id"]: s for s in json.loads(SCENES_PATH.read_text(encoding="utf-8"))["scenes"]}
+        scenes = {
+            s["id"]: s
+            for s in json.loads(SCENES_PATH.read_text(encoding="utf-8"))["scenes"]
+        }
         samples = {
             "scene-03": (
                 "Using CoinGecko Analyst API and GeckoTerminal across 11 days with 0 gaps, "
@@ -192,10 +205,14 @@ class NarrationVerifierTests(unittest.TestCase):
             "Every prediction has a receipt."
         )
         res = nv.verify_transcript(canonical, whisper, duration_s=11.0)
-        self.assertTrue(res["passed"], f"Expected pass, got failures: {res['failure_reasons']}")
+        self.assertTrue(
+            res["passed"], f"Expected pass, got failures: {res['failure_reasons']}"
+        )
         self.assertTrue(res["closing_tagline"]["passed"])
 
-    def test_tightened_dec_13_14_templates_verify_and_soundtrack_presets_build(self) -> None:
+    def test_tightened_dec_13_14_templates_verify_and_soundtrack_presets_build(
+        self,
+    ) -> None:
         canonical = (
             "As of December fourteenth, over two thousand pools entered the twenty-four-hour "
             "discovery frame with zero gaps; in the sixty-pool monitored cohort, "
@@ -207,9 +224,15 @@ class NarrationVerifierTests(unittest.TestCase):
             "63% are stable and 23% are dormant or distressed."
         )
         res = nv.verify_transcript(canonical, whisper, duration_s=14.0)
-        self.assertTrue(res["passed"], f"Tightened template failed: {res['failure_reasons']}")
+        self.assertTrue(
+            res["passed"], f"Tightened template failed: {res['failure_reasons']}"
+        )
 
-        cfg = json.loads((Path(__file__).resolve().parent.parent / "narration.config.json").read_text(encoding="utf-8"))
+        cfg = json.loads(
+            (
+                Path(__file__).resolve().parent.parent / "narration.config.json"
+            ).read_text(encoding="utf-8")
+        )
         self.assertTrue(cfg["owner_approved_narrator"]["approved"])
         self.assertEqual(cfg["owner_approved_narrator"]["voice"], "marin")
         self.assertEqual(cfg["soundtrack"]["active_preset"], "mix_c_plus7db")
@@ -235,12 +258,20 @@ class ClosedLoopRetryAndCacheTests(unittest.TestCase):
 
             transcripts = iter(
                 [
-                    ("Every taken has a life expectancy. Every prediction has a receipt.", 0.0004),
-                    ("Every token has a life expectancy. Every prediction has a receipt.", 0.0004),
+                    (
+                        "Every taken has a life expectancy. Every prediction has a receipt.",
+                        0.0004,
+                    ),
+                    (
+                        "Every token has a life expectancy. Every prediction has a receipt.",
+                        0.0004,
+                    ),
                 ]
             )
 
-            def fake_synth(provider, model, voice, speed, direction, text, provider_cfg, out_wav):
+            def fake_synth(
+                provider, model, voice, speed, direction, text, provider_cfg, out_wav
+            ):
                 _write_dummy_wav(out_wav, seconds=4.5)
                 return {"usage": None, "model_transcript": canonical}
 
@@ -253,8 +284,12 @@ class ClosedLoopRetryAndCacheTests(unittest.TestCase):
                 mock.patch.object(tts_engine, "STAGING_DIR", staging_dir),
                 mock.patch.object(tts_engine, "REJECTED_DIR", rejected_dir),
                 mock.patch.object(tts_engine, "LEDGER_PATH", ledger_path),
-                mock.patch.object(tts_engine, "_synthesize_to_path", side_effect=fake_synth),
-                mock.patch.object(nv, "transcribe_audio_independent", side_effect=fake_stt),
+                mock.patch.object(
+                    tts_engine, "_synthesize_to_path", side_effect=fake_synth
+                ),
+                mock.patch.object(
+                    nv, "transcribe_audio_independent", side_effect=fake_stt
+                ),
             ):
                 res = tts_engine.synthesize_verified_cached(
                     scene_id="scene-07",
@@ -267,7 +302,11 @@ class ClosedLoopRetryAndCacheTests(unittest.TestCase):
                     canonical_text=canonical,
                     provider_cfg={},
                     cap_usd=10.0,
-                    verification_cfg={"enabled": True, "stt_model": "whisper-1", "max_attempts": 3},
+                    verification_cfg={
+                        "enabled": True,
+                        "stt_model": "whisper-1",
+                        "max_attempts": 3,
+                    },
                 )
                 self.assertFalse(res["cache_hit"])
                 self.assertEqual(res["attempts"], 2)
@@ -288,10 +327,16 @@ class ClosedLoopRetryAndCacheTests(unittest.TestCase):
                     canonical_text=canonical,
                     provider_cfg={},
                     cap_usd=10.0,
-                    verification_cfg={"enabled": True, "stt_model": "whisper-1", "max_attempts": 3},
+                    verification_cfg={
+                        "enabled": True,
+                        "stt_model": "whisper-1",
+                        "max_attempts": 3,
+                    },
                 )
                 self.assertTrue(res2["cache_hit"])
-                self.assertEqual(res2["accepted_audio_sha256"], res["accepted_audio_sha256"])
+                self.assertEqual(
+                    res2["accepted_audio_sha256"], res["accepted_audio_sha256"]
+                )
 
     def test_exhausting_3_attempts_fails_closed_without_caching(self) -> None:
         canonical = "Every token has a life expectancy. Every prediction has a receipt."
@@ -302,12 +347,17 @@ class ClosedLoopRetryAndCacheTests(unittest.TestCase):
             rejected_dir = cache_dir / "rejected"
             ledger_path = cache_dir / "spend-ledger.json"
 
-            def fake_synth(provider, model, voice, speed, direction, text, provider_cfg, out_wav):
+            def fake_synth(
+                provider, model, voice, speed, direction, text, provider_cfg, out_wav
+            ):
                 _write_dummy_wav(out_wav, seconds=4.5)
                 return {"usage": None, "model_transcript": canonical}
 
             def fake_stt(wav_path, stt_model="whisper-1"):
-                return ("All right, let me read that. Every token has a life expectancy.", 0.0004)
+                return (
+                    "All right, let me read that. Every token has a life expectancy.",
+                    0.0004,
+                )
 
             with (
                 mock.patch.object(tts_engine, "ROOT", tmp_path),
@@ -315,8 +365,12 @@ class ClosedLoopRetryAndCacheTests(unittest.TestCase):
                 mock.patch.object(tts_engine, "STAGING_DIR", staging_dir),
                 mock.patch.object(tts_engine, "REJECTED_DIR", rejected_dir),
                 mock.patch.object(tts_engine, "LEDGER_PATH", ledger_path),
-                mock.patch.object(tts_engine, "_synthesize_to_path", side_effect=fake_synth),
-                mock.patch.object(nv, "transcribe_audio_independent", side_effect=fake_stt),
+                mock.patch.object(
+                    tts_engine, "_synthesize_to_path", side_effect=fake_synth
+                ),
+                mock.patch.object(
+                    nv, "transcribe_audio_independent", side_effect=fake_stt
+                ),
             ):
                 with self.assertRaises(RuntimeError) as ctx:
                     tts_engine.synthesize_verified_cached(
@@ -330,7 +384,11 @@ class ClosedLoopRetryAndCacheTests(unittest.TestCase):
                         canonical_text=canonical,
                         provider_cfg={},
                         cap_usd=10.0,
-                        verification_cfg={"enabled": True, "stt_model": "whisper-1", "max_attempts": 3},
+                        verification_cfg={
+                            "enabled": True,
+                            "stt_model": "whisper-1",
+                            "max_attempts": 3,
+                        },
                     )
                 self.assertIn("MANUAL REVIEW REQUIRED", str(ctx.exception))
                 # Zero accepted WAVs in production cache; 3 rejected WAVs quarantined

@@ -20,8 +20,12 @@ import re
 import subprocess
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
+
+UTC = (
+    getattr(__import__("datetime"), "UTC", None) or __import__("datetime").timezone.utc
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 REPO_ROOT = ROOT.parent
@@ -40,25 +44,87 @@ EXPECTED_SIGNER = "6opBRnfeinTk5aeTErx59XPjNqZgof4pAtErQmUSTB48"
 MEMO_PROGRAM_ID = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
 
 MONTH_NAMES = [
-    "", "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ]
 ORDINALS = {
-    1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth",
-    6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth", 10: "tenth",
-    11: "eleventh", 12: "twelfth", 13: "thirteenth", 14: "fourteenth",
-    15: "fifteenth", 16: "sixteenth", 17: "seventeenth", 18: "eighteenth",
-    19: "nineteenth", 20: "twentieth", 21: "twenty-first", 22: "twenty-second",
-    23: "twenty-third", 24: "twenty-fourth", 25: "twenty-fifth", 26: "twenty-sixth",
-    27: "twenty-seventh", 28: "twenty-eighth", 29: "twenty-ninth", 30: "thirtieth",
+    1: "first",
+    2: "second",
+    3: "third",
+    4: "fourth",
+    5: "fifth",
+    6: "sixth",
+    7: "seventh",
+    8: "eighth",
+    9: "ninth",
+    10: "tenth",
+    11: "eleventh",
+    12: "twelfth",
+    13: "thirteenth",
+    14: "fourteenth",
+    15: "fifteenth",
+    16: "sixteenth",
+    17: "seventeenth",
+    18: "eighteenth",
+    19: "nineteenth",
+    20: "twentieth",
+    21: "twenty-first",
+    22: "twenty-second",
+    23: "twenty-third",
+    24: "twenty-fourth",
+    25: "twenty-fifth",
+    26: "twenty-sixth",
+    27: "twenty-seventh",
+    28: "twenty-eighth",
+    29: "twenty-ninth",
+    30: "thirtieth",
     31: "thirty-first",
 }
 ONES = [
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
-    "seventeen", "eighteen", "nineteen",
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
 ]
-TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+TENS = [
+    "",
+    "",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+    "sixty",
+    "seventy",
+    "eighty",
+    "ninety",
+]
 
 
 def int_to_words(n: int) -> str:
@@ -69,9 +135,15 @@ def int_to_words(n: int) -> str:
         return TENS[t] if r == 0 else f"{TENS[t]}-{ONES[r]}"
     if n < 1000:
         h, r = divmod(n, 100)
-        return f"{ONES[h]} hundred" if r == 0 else f"{ONES[h]} hundred {int_to_words(r)}"
+        return (
+            f"{ONES[h]} hundred" if r == 0 else f"{ONES[h]} hundred {int_to_words(r)}"
+        )
     th, r = divmod(n, 1000)
-    return f"{int_to_words(th)} thousand" if r == 0 else f"{int_to_words(th)} thousand {int_to_words(r)}"
+    return (
+        f"{int_to_words(th)} thousand"
+        if r == 0
+        else f"{int_to_words(th)} thousand {int_to_words(r)}"
+    )
 
 
 def date_to_spoken(iso_date: str) -> str:
@@ -94,8 +166,13 @@ def fetch_json(url: str) -> dict:
 def devnet_rpc(method: str, params: list) -> object:
     req = urllib.request.Request(
         DEVNET_RPC,
-        data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": "DeadReckoningEvidenceLock/1.0"},
+        data=json.dumps(
+            {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+        ).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "DeadReckoningEvidenceLock/1.0",
+        },
     )
     with urllib.request.urlopen(req, timeout=25) as resp:
         body = json.loads(resp.read().decode("utf-8"))
@@ -111,10 +188,17 @@ def verify_devnet_receipt(commit: dict) -> dict:
         raise RuntimeError(f"Unexpected Devnet genesis hash: {genesis}")
     tx = devnet_rpc(
         "getTransaction",
-        [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0, "commitment": "finalized"}],
+        [
+            sig,
+            {
+                "encoding": "jsonParsed",
+                "maxSupportedTransactionVersion": 0,
+                "commitment": "finalized",
+            },
+        ],
     )
     if not isinstance(tx, dict):
-        raise RuntimeError(f"Devnet transaction not finalized/found: {sig}")
+        raise TypeError(f"Devnet transaction not finalized/found: {sig}")
     if (tx.get("meta") or {}).get("err") is not None:
         raise RuntimeError(f"Devnet transaction has error: {tx['meta']['err']}")
     msg = (tx.get("transaction") or {}).get("message") or {}
@@ -125,10 +209,13 @@ def verify_devnet_receipt(commit: dict) -> dict:
 
     memo_payload = None
     for ix in msg.get("instructions") or []:
-        if ix.get("programId") == MEMO_PROGRAM_ID and isinstance(ix.get("parsed"), str):
-            if ix["parsed"].startswith("DR1|"):
-                memo_payload = ix["parsed"]
-                break
+        if (
+            ix.get("programId") == MEMO_PROGRAM_ID
+            and isinstance(ix.get("parsed"), str)
+            and ix["parsed"].startswith("DR1|")
+        ):
+            memo_payload = ix["parsed"]
+            break
     if not memo_payload:
         raise RuntimeError("SPL Memo v2 DR1 payload not found in finalized transaction")
     if memo_payload != commit.get("memo_payload"):
@@ -143,7 +230,9 @@ def verify_devnet_receipt(commit: dict) -> dict:
     slot = int(tx["slot"])
     headroom_s = deadline_utc - block_time
     if headroom_s <= 0:
-        raise RuntimeError(f"Receipt finalized after deadline: blockTime={block_time}, deadline={deadline_utc}")
+        raise RuntimeError(
+            f"Receipt finalized after deadline: blockTime={block_time}, deadline={deadline_utc}"
+        )
 
     return {
         "verified_via_devnet_rpc": True,
@@ -160,9 +249,13 @@ def verify_devnet_receipt(commit: dict) -> dict:
         "memo_payload": memo_payload,
         "slot": slot,
         "block_time_unix": block_time,
-        "block_time_utc": datetime.fromtimestamp(block_time, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "block_time_utc": datetime.fromtimestamp(block_time, UTC).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
         "deadline_unix": deadline_utc,
-        "deadline_utc": datetime.fromtimestamp(deadline_utc, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "deadline_utc": datetime.fromtimestamp(deadline_utc, UTC).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
         "headroom_seconds": headroom_s,
         "precedes_deadline": True,
         "semantic_qualification": "Proves temporal pre-registration of the forecast batch before the outcome window opened; does not prove forecast accuracy or predictive skill.",
@@ -176,7 +269,7 @@ def git_rev(ref: str) -> str | None:
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip()
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 
@@ -190,15 +283,22 @@ def load_canonical_manifest(
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
-        raise ValueError(f"Malformed JSON in canonical evidence manifest {path}: {exc}") from exc
+        raise ValueError(
+            f"Malformed JSON in canonical evidence manifest {path}: {exc}"
+        ) from exc
 
-    if not isinstance(data, dict) or data.get("schema_version") != "dead-reckoning-evidence-manifest/v1.0":
+    if (
+        not isinstance(data, dict)
+        or data.get("schema_version") != "dead-reckoning-evidence-manifest/v1.0"
+    ):
         raise ValueError("Unsupported or missing canonical manifest schema_version")
 
     cutoff = data.get("cutoff") or {}
     cutoff_utc = cutoff.get("cutoff_utc")
     if cutoff_utc != expected_cutoff_utc:
-        raise ValueError(f"Canonical cutoff mismatch: expected {expected_cutoff_utc}, got {cutoff_utc!r}")
+        raise ValueError(
+            f"Canonical cutoff mismatch: expected {expected_cutoff_utc}, got {cutoff_utc!r}"
+        )
 
     perm = data.get("permanent_dated_research_snapshot")
     required_sections = (
@@ -207,12 +307,22 @@ def load_canonical_manifest(
         "independent_solana_ecology",
         "proof_of_signal",
     )
-    if not isinstance(perm, dict) or any(not isinstance(perm.get(k), dict) for k in required_sections):
-        raise ValueError("Canonical manifest missing required permanent_dated_research_snapshot subsections")
+    if not isinstance(perm, dict) or any(
+        not isinstance(perm.get(k), dict) for k in required_sections
+    ):
+        raise ValueError(
+            "Canonical manifest missing required permanent_dated_research_snapshot subsections"
+        )
 
     receipt = data.get("verified_devnet_receipt_for_submission_and_video")
-    if not isinstance(receipt, dict) or not (receipt.get("tx_signature") or receipt.get("signature")) or not receipt.get("merkle_root"):
-        raise ValueError("Canonical manifest missing verified_devnet_receipt_for_submission_and_video")
+    if (
+        not isinstance(receipt, dict)
+        or not (receipt.get("tx_signature") or receipt.get("signature"))
+        or not receipt.get("merkle_root")
+    ):
+        raise ValueError(
+            "Canonical manifest missing verified_devnet_receipt_for_submission_and_video"
+        )
 
     return data
 
@@ -220,27 +330,33 @@ def load_canonical_manifest(
 def parse_research_digest_findings(licensed_research: dict) -> dict[str, dict]:
     """Parse live /api/snapshot research_digest.findings[] schema; reject stale/malformed payloads."""
     if not isinstance(licensed_research, dict):
-        raise ValueError("licensed_research must be a dict")
+        raise TypeError("licensed_research must be a dict")
     digest = licensed_research.get("research_digest")
     if not isinstance(digest, dict):
-        raise ValueError("Missing research_digest object in licensed_research")
+        raise TypeError("Missing research_digest object in licensed_research")
     findings = digest.get("findings")
     if not isinstance(findings, list) or not findings:
-        raise ValueError("Missing or empty research_digest.findings list (legacy findings_detail fallback is disallowed)")
+        raise ValueError(
+            "Missing or empty research_digest.findings list (legacy findings_detail fallback is disallowed)"
+        )
 
     by_id: dict[str, dict] = {}
     for idx, item in enumerate(findings):
         if not isinstance(item, dict):
-            raise ValueError(f"research_digest.findings[{idx}] is not a dict")
+            raise TypeError(f"research_digest.findings[{idx}] is not a dict")
         fid = item.get("id")
         headline = item.get("headline")
         detail = item.get("detail")
         if not isinstance(fid, str) or not fid.strip():
             raise ValueError(f"research_digest.findings[{idx}] missing non-empty 'id'")
         if not isinstance(headline, str) or not headline.strip():
-            raise ValueError(f"research_digest.findings[{idx}] ('{fid}') missing non-empty 'headline'")
+            raise ValueError(
+                f"research_digest.findings[{idx}] ('{fid}') missing non-empty 'headline'"
+            )
         if not isinstance(detail, str) or not detail.strip():
-            raise ValueError(f"research_digest.findings[{idx}] ('{fid}') missing non-empty 'detail'")
+            raise ValueError(
+                f"research_digest.findings[{idx}] ('{fid}') missing non-empty 'detail'"
+            )
         by_id[fid] = item
     return by_id
 
@@ -249,18 +365,32 @@ def extract_rolling_independent_metrics(findings_by_id: dict[str, dict]) -> dict
     """Extract rolling-window independent PumpSwap counts strictly from research_digest.findings[]."""
     drawdown_entry = findings_by_id.get("independent-drawdowns-recoveries")
     if not drawdown_entry:
-        raise ValueError("Missing 'independent-drawdowns-recoveries' finding in research_digest.findings")
+        raise ValueError(
+            "Missing 'independent-drawdowns-recoveries' finding in research_digest.findings"
+        )
     headline = drawdown_entry["headline"]
-    m_dd = re.search(r"recorded\s+(\d+)\s+persistent\s+>=50%\s+collapse\(s\)\s+and\s+(\d+)\s+recovery", headline)
+    m_dd = re.search(
+        r"recorded\s+(\d+)\s+persistent\s+>=50%\s+collapse\(s\)\s+and\s+(\d+)\s+recovery",
+        headline,
+    )
     if not m_dd:
-        raise ValueError(f"Malformed independent-drawdowns-recoveries headline: {headline!r}")
+        raise ValueError(
+            f"Malformed independent-drawdowns-recoveries headline: {headline!r}"
+        )
 
     reserves_entry = findings_by_id.get("independent-native-reserves")
     if not reserves_entry:
-        raise ValueError("Missing 'independent-native-reserves' finding in research_digest.findings")
-    m_res = re.search(r"(\d+)\s+of\s+(\d+)\s+independent\s+pools\s+are\s+reserve-immobile", reserves_entry["headline"])
+        raise ValueError(
+            "Missing 'independent-native-reserves' finding in research_digest.findings"
+        )
+    m_res = re.search(
+        r"(\d+)\s+of\s+(\d+)\s+independent\s+pools\s+are\s+reserve-immobile",
+        reserves_entry["headline"],
+    )
     if not m_res:
-        raise ValueError(f"Malformed independent-native-reserves headline: {reserves_entry['headline']!r}")
+        raise ValueError(
+            f"Malformed independent-native-reserves headline: {reserves_entry['headline']!r}"
+        )
 
     return {
         "rolling_persistent_collapses": int(m_dd.group(1)),
@@ -307,11 +437,21 @@ def build_population_summary(canonical: dict, rolling: dict) -> dict:
         "distinct_cohorts": {
             "e1_drawdown_pools": int(e1_dd["numerator"]),
             "v3_distinct_collapsing_pools": int(pos["distinct_collapsing_pools_v3"]),
-            "coingecko_non_repricing_windows": int(halvings["non_repricing_classified_windows"]),
-            "coingecko_non_repricing_distinct_pools": int(halvings["non_repricing_classified_distinct_pools"]),
-            "coingecko_non_repricing_2h_recoveries_distinct_pools": int(halvings["non_repricing_2h_recoveries_distinct_pools"]),
-            "coingecko_repricing_windows": int(halvings["repricing_classified_windows"]),
-            "coingecko_repricing_2h_recoveries": int(halvings["repricing_2h_recoveries"]),
+            "coingecko_non_repricing_windows": int(
+                halvings["non_repricing_classified_windows"]
+            ),
+            "coingecko_non_repricing_distinct_pools": int(
+                halvings["non_repricing_classified_distinct_pools"]
+            ),
+            "coingecko_non_repricing_2h_recoveries_distinct_pools": int(
+                halvings["non_repricing_2h_recoveries_distinct_pools"]
+            ),
+            "coingecko_repricing_windows": int(
+                halvings["repricing_classified_windows"]
+            ),
+            "coingecko_repricing_2h_recoveries": int(
+                halvings["repricing_2h_recoveries"]
+            ),
             "km_n_subjects": int(km["n_subjects"]),
             "km_events": int(km["events"]),
             "km_events_within_1h": int(km["events_within_1h_of_enrollment"]),
@@ -327,7 +467,9 @@ def build_population_summary(canonical: dict, rolling: dict) -> dict:
     }
 
 
-def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANONICAL_MANIFEST_PATH) -> dict:
+def sync_evidence(
+    preferred_sig: str | None = None, canonical_path: Path = CANONICAL_MANIFEST_PATH
+) -> dict:
     canonical = load_canonical_manifest(canonical_path)
     cutoff_utc = canonical["cutoff"]["cutoff_utc"]
     as_of_date = cutoff_utc[:10]
@@ -346,23 +488,35 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
     # Verify five distinct AI competitor rows exist in snapshot model roster
     models = ai.get("models")
     if not isinstance(models, list) or len(models) != 5:
-        raise RuntimeError(f"Expected 5 AI models in ai_competition.models, found {len(models) if isinstance(models, list) else None}")
+        raise RuntimeError(
+            f"Expected 5 AI models in ai_competition.models, found {len(models) if isinstance(models, list) else None}"
+        )
 
     canon_receipt = canonical["verified_devnet_receipt_for_submission_and_video"]
-    target_sig = preferred_sig or canon_receipt.get("tx_signature") or canon_receipt.get("signature")
+    target_sig = (
+        preferred_sig
+        or canon_receipt.get("tx_signature")
+        or canon_receipt.get("signature")
+    )
     commits = receipts.get("receipt_book", {}).get("commitments", [])
     chosen = next((c for c in commits if c.get("signature") == target_sig), None)
     if not chosen:
         if preferred_sig:
-            raise RuntimeError(f"Requested Devnet receipt signature not found in /api/receipts: {preferred_sig}")
+            raise RuntimeError(
+                f"Requested Devnet receipt signature not found in /api/receipts: {preferred_sig}"
+            )
         chosen = {
             "signature": target_sig,
             "memo_payload": canon_receipt["memo_payload"],
         }
     verified_receipt = verify_devnet_receipt(chosen)
-    if not preferred_sig:
-        if verified_receipt["merkle_root"] != canon_receipt["merkle_root"] or verified_receipt["round_id"] != canon_receipt["round_id"]:
-            raise RuntimeError("Devnet RPC receipt does not match canonical manifest round_id/merkle_root")
+    if not preferred_sig and (
+        verified_receipt["merkle_root"] != canon_receipt["merkle_root"]
+        or verified_receipt["round_id"] != canon_receipt["round_id"]
+    ):
+        raise RuntimeError(
+            "Devnet RPC receipt does not match canonical manifest round_id/merkle_root"
+        )
 
     perm = canonical["permanent_dated_research_snapshot"]
     ops = perm["operational_integrity"]
@@ -381,17 +535,25 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
     ai_spend = ops["ai_inference_spend_usd"]
 
     latest_edition_slug = next(
-        (e.get("slug") for e in editions.get("edition_index", []) if e.get("slug") == as_of_date),
+        (
+            e.get("slug")
+            for e in editions.get("edition_index", [])
+            if e.get("slug") == as_of_date
+        ),
         canonical["transient_live_dashboard_reference"]["latest_edition_slug"],
     )
 
     headroom_min, headroom_rem_s = divmod(verified_receipt["headroom_seconds"], 60)
-    headroom_label = f"{headroom_min}m {headroom_rem_s}s" if headroom_min else f"{headroom_rem_s}s"
+    headroom_label = (
+        f"{headroom_min}m {headroom_rem_s}s" if headroom_min else f"{headroom_rem_s}s"
+    )
 
     # Update scenes.json narration, tts_text, callouts, and lower thirds strictly from canonical Dec 13 manifest
     scenes_cfg = json.loads(SCENES_PATH.read_text(encoding="utf-8"))
     scenes_cfg["evidence_lock_canonical_cutoff_utc"] = cutoff_utc
-    scenes_cfg["evidence_lock_snapshot_id"] = canonical["transient_live_dashboard_reference"]["snapshot_artifact_id"]
+    scenes_cfg["evidence_lock_snapshot_id"] = canonical[
+        "transient_live_dashboard_reference"
+    ]["snapshot_artifact_id"]
     scenes_cfg["evidence_lock_generated_at_utc"] = snap["generated_at_utc"]
     scenes_cfg["evidence_lock_as_of_date"] = as_of_date
 
@@ -431,7 +593,7 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
         "label": f"{as_of_date} (15:30 UTC) · COINGECKO ECOLOGY",
         "text": (
             f"{tot_obs['distinct_pools_any_source']:,} pools observed · {tot_obs['monitored_snapshot_pools']} monitored · "
-            f"Est. {km['value']*100:.2f}% avoiding >=50% liquidity loss over 24h after enrollment · "
+            f"Est. {km['value'] * 100:.2f}% avoiding >=50% liquidity loss over 24h after enrollment · "
             f"0/{halvings['non_repricing_classified_distinct_pools']} distinct non-repricing pools recovered >=50% in 2h"
         ),
     }
@@ -515,7 +677,7 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
     SCENES_PATH.write_text(json.dumps(scenes_cfg, indent=2) + "\n", encoding="utf-8")
 
     lock = {
-        "locked_at_utc": datetime.now(timezone.utc).isoformat(),
+        "locked_at_utc": datetime.now(UTC).isoformat(),
         "canonical_cutoff_utc": cutoff_utc,
         "as_of_date": as_of_date,
         "as_of_spoken": as_of_spoken,
@@ -530,7 +692,9 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
             verified_receipt["explorer_url"],
         ],
         "snapshot": {
-            "artifact_id": canonical["transient_live_dashboard_reference"]["snapshot_artifact_id"],
+            "artifact_id": canonical["transient_live_dashboard_reference"][
+                "snapshot_artifact_id"
+            ],
             "generated_at_utc": cutoff_utc,
             "live_snapshot_artifact_id_at_sync": snap["artifact_id"],
             "live_snapshot_generated_at_utc": snap["generated_at_utc"],
@@ -549,7 +713,9 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
                 "span_hours": float(tot_obs["span_hours"]),
                 "slots_completed": int(slots_full["numerator"]),
                 "slots_scheduled": int(slots_full["denominator"]),
-                "distinct_pools_observed_total": int(tot_obs["distinct_pools_any_source"]),
+                "distinct_pools_observed_total": int(
+                    tot_obs["distinct_pools_any_source"]
+                ),
                 "monitored_pools_total": int(tot_obs["monitored_snapshot_pools"]),
                 "discovery_frame_pools_24h": int(trail["total_pools"]),
                 "monitored_cohort_pools": int(trail["selected_monitored_pools"]),
@@ -557,19 +723,37 @@ def sync_evidence(preferred_sig: str | None = None, canonical_path: Path = CANON
                 "archived_observations_total": int(r2_arch["rows"]),
                 "recorded_gaps_24h": int(slots_full["missing"]),
                 "km_24h_conditional_survival": float(km["value"]),
-                "non_repricing_distinct_pools": int(halvings["non_repricing_classified_distinct_pools"]),
-                "non_repricing_2h_recoveries_distinct_pools": int(halvings["non_repricing_2h_recoveries_distinct_pools"]),
+                "non_repricing_distinct_pools": int(
+                    halvings["non_repricing_classified_distinct_pools"]
+                ),
+                "non_repricing_2h_recoveries_distinct_pools": int(
+                    halvings["non_repricing_2h_recoveries_distinct_pools"]
+                ),
                 "attribution": lr["attribution"],
             },
             "independent_solana_lane": {
                 "tracked_pumpswap_pools": summary["full_e1_10_82d"]["tracked_pools"],
-                "e1_integer_raw_snapshots": int(indep["e1_integer_raw_snapshots"]["value"]),
-                "observed_50pct_drawdowns": summary["full_e1_10_82d"]["e1_drawdowns_50pct"],
-                "observed_50pct_recoveries": summary["full_e1_10_82d"]["e1_recoveries_50pct"],
-                "observed_80pct_recoveries": summary["full_e1_10_82d"]["e1_recoveries_80pct"],
-                "v3_distinct_collapsing_pools": summary["distinct_cohorts"]["v3_distinct_collapsing_pools"],
-                "rolling_71_75h_persistent_collapses": summary["rolling_dashboard_71_75h"]["persistent_collapses"],
-                "rolling_71_75h_immobile_pools": summary["rolling_dashboard_71_75h"]["immobile_pools"],
+                "e1_integer_raw_snapshots": int(
+                    indep["e1_integer_raw_snapshots"]["value"]
+                ),
+                "observed_50pct_drawdowns": summary["full_e1_10_82d"][
+                    "e1_drawdowns_50pct"
+                ],
+                "observed_50pct_recoveries": summary["full_e1_10_82d"][
+                    "e1_recoveries_50pct"
+                ],
+                "observed_80pct_recoveries": summary["full_e1_10_82d"][
+                    "e1_recoveries_80pct"
+                ],
+                "v3_distinct_collapsing_pools": summary["distinct_cohorts"][
+                    "v3_distinct_collapsing_pools"
+                ],
+                "rolling_71_75h_persistent_collapses": summary[
+                    "rolling_dashboard_71_75h"
+                ]["persistent_collapses"],
+                "rolling_71_75h_immobile_pools": summary["rolling_dashboard_71_75h"][
+                    "immobile_pools"
+                ],
                 "proof_of_signal_rounds": int(pos["total_rounds"]),
                 "proof_of_signal_forecasts_issued": int(pos["total_forecasts_issued"]),
                 "proof_of_signal_evaluation_status": pos["evaluation_status"],
@@ -619,11 +803,15 @@ def check_consistency(
 ) -> int:
     errors = []
     if not lock_path.exists():
-        errors.append("Missing evidence-lock-manifest.json — run `npm run evidence:lock` first.")
+        errors.append(
+            "Missing evidence-lock-manifest.json — run `npm run evidence:lock` first."
+        )
     if not scenes_path.exists():
         errors.append("Missing scenes.json")
     try:
-        canonical = load_canonical_manifest(canonical_path, expected_cutoff_utc=expected_cutoff_utc)
+        canonical = load_canonical_manifest(
+            canonical_path, expected_cutoff_utc=expected_cutoff_utc
+        )
     except ValueError as exc:
         errors.append(str(exc))
         canonical = None
@@ -663,13 +851,25 @@ def check_consistency(
     cohorts = rve.get("distinct_cohorts") or {}
     m72 = rve.get("matured_72h_cohorts") or {}
     canon_pos = canonical["permanent_dated_research_snapshot"]["proof_of_signal"]
-    canon_ind = canonical["permanent_dated_research_snapshot"]["independent_solana_ecology"]
-    if full_e1.get("e1_drawdowns_50pct") != canon_ind["e1_drawdowns_50pct"]["numerator"]:
+    canon_ind = canonical["permanent_dated_research_snapshot"][
+        "independent_solana_ecology"
+    ]
+    if (
+        full_e1.get("e1_drawdowns_50pct")
+        != canon_ind["e1_drawdowns_50pct"]["numerator"]
+    ):
         errors.append("evidence-lock E1 drawdowns drifted from canonical manifest")
-    if cohorts.get("v3_distinct_collapsing_pools") != canon_pos["distinct_collapsing_pools_v3"]:
-        errors.append("evidence-lock v3 distinct collapsing pools drifted from canonical manifest")
+    if (
+        cohorts.get("v3_distinct_collapsing_pools")
+        != canon_pos["distinct_collapsing_pools_v3"]
+    ):
+        errors.append(
+            "evidence-lock v3 distinct collapsing pools drifted from canonical manifest"
+        )
     if m72.get("rounds_72h_matured") != canon_pos["rounds_72h_matured"]:
-        errors.append("evidence-lock matured 72h rounds drifted from canonical manifest")
+        errors.append(
+            "evidence-lock matured 72h rounds drifted from canonical manifest"
+        )
 
     # 3. Verify capture-manifest matches canonical cutoff, verified receipt, privacy boundary & 5-model DOM check
     if capture_manifest_path.exists():
@@ -678,14 +878,28 @@ def check_consistency(
             errors.append(
                 f"capture-manifest canonical_cutoff_utc ({cap.get('canonical_cutoff_utc')}) != {expected_cutoff_utc}"
             )
-        if cap.get("compliance", {}).get("live_coingecko_dashboard_panels_excluded") is not True:
-            errors.append("capture-manifest compliance.live_coingecko_dashboard_panels_excluded is not True")
-        cap_s4 = next((c for c in cap.get("clips", []) if c.get("scene_id") == "scene-04"), {})
+        if (
+            cap.get("compliance", {}).get("live_coingecko_dashboard_panels_excluded")
+            is not True
+        ):
+            errors.append(
+                "capture-manifest compliance.live_coingecko_dashboard_panels_excluded is not True"
+            )
+        cap_s4 = next(
+            (c for c in cap.get("clips", []) if c.get("scene_id") == "scene-04"), {}
+        )
         dom5 = cap_s4.get("rendered_five_model_check") or {}
         if dom5.get("passed") is not True or dom5.get("model_count") != 5:
-            errors.append(f"capture-manifest Scene 4 rendered_five_model_check invalid: {dom5!r}")
-        cap_s5 = next((c for c in cap.get("clips", []) if c.get("scene_id") == "scene-05"), {})
-        if cap_s5.get("verified_signature") != lock["verified_devnet_receipt"]["signature"]:
+            errors.append(
+                f"capture-manifest Scene 4 rendered_five_model_check invalid: {dom5!r}"
+            )
+        cap_s5 = next(
+            (c for c in cap.get("clips", []) if c.get("scene_id") == "scene-05"), {}
+        )
+        if (
+            cap_s5.get("verified_signature")
+            != lock["verified_devnet_receipt"]["signature"]
+        ):
             errors.append(
                 f"capture-manifest receipt ({cap_s5.get('verified_signature')}) != "
                 f"evidence-lock receipt ({lock['verified_devnet_receipt']['signature']})"
@@ -698,7 +912,9 @@ def check_consistency(
         for sc in scenes["scenes"]:
             m_sc = sm_by_id.get(sc["id"])
             if not m_sc or m_sc.get("narration") != sc["narration"]:
-                errors.append(f"scene-manifest.json narration drifted from scenes.json for {sc['id']}")
+                errors.append(
+                    f"scene-manifest.json narration drifted from scenes.json for {sc['id']}"
+                )
 
     if errors:
         for e in errors:
@@ -715,9 +931,21 @@ def check_consistency(
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--sync", action="store_true", help="Lock live snapshot, verify Devnet RPC receipt, and sync scenes.json")
-    parser.add_argument("--check", action="store_true", help="Fail-closed consistency check across manifests and scenes")
-    parser.add_argument("--signature", default=None, help="Optional pinned Devnet tx signature to verify")
+    parser.add_argument(
+        "--sync",
+        action="store_true",
+        help="Lock live snapshot, verify Devnet RPC receipt, and sync scenes.json",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Fail-closed consistency check across manifests and scenes",
+    )
+    parser.add_argument(
+        "--signature",
+        default=None,
+        help="Optional pinned Devnet tx signature to verify",
+    )
     args = parser.parse_args()
 
     if args.sync:

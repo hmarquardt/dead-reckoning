@@ -37,13 +37,13 @@ REFERENCE_LUFS = -24.0
 
 # Scene-by-scene dynamic envelope targets in dB (relative to research baseline)
 DEFAULT_SCENE_GAINS_DB = {
-    "scene-01": 2.2,   # Stronger opening
-    "scene-02": 0.0,   # Balanced observatory intro
+    "scene-01": 2.2,  # Stronger opening
+    "scene-02": 0.0,  # Balanced observatory intro
     "scene-03": -1.2,  # Restrained CoinGecko ecology section
     "scene-04": -1.2,  # Restrained Proof of Signal AI section
-    "scene-05": 1.6,   # Subtle development during Devnet receipt verification
+    "scene-05": 1.6,  # Subtle development during Devnet receipt verification
     "scene-06": -0.2,  # Grounded reflective Daily Reckoning findings
-    "scene-07": 2.6,   # Satisfying closing resolution & tagline bloom
+    "scene-07": 2.6,  # Satisfying closing resolution & tagline bloom
 }
 
 
@@ -52,7 +52,11 @@ def _db_to_lin(db: float) -> float:
 
 
 def _extract_scene_windows(timings_data: dict | None, duration_s: float) -> list[dict]:
-    if timings_data and isinstance(timings_data.get("scenes"), list) and timings_data["scenes"]:
+    if (
+        timings_data
+        and isinstance(timings_data.get("scenes"), list)
+        and timings_data["scenes"]
+    ):
         windows = []
         for sc in timings_data["scenes"]:
             sid = sc["id"]
@@ -147,7 +151,7 @@ def _add_felt_note(
 def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> bytes:
     """Synthesize a 7-scene dynamically shaped D-Dorian documentary underscore."""
     total_s = duration_s + 1.5
-    n = int(round(total_s * SR))
+    n = round(total_s * SR)
     two_pi = 2.0 * math.pi
     inv_sr = 1.0 / SR
 
@@ -174,7 +178,9 @@ def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> byt
 
     win_by_id = {w["id"]: w for w in windows}
     s1 = win_by_id.get("scene-01", {"start_s": 0.0, "end_s": 18.0})
-    s5 = win_by_id.get("scene-05", {"start_s": duration_s * 0.61, "end_s": duration_s * 0.76})
+    s5 = win_by_id.get(
+        "scene-05", {"start_s": duration_s * 0.61, "end_s": duration_s * 0.76}
+    )
     s7 = win_by_id.get("scene-07", {"start_s": duration_s * 0.91, "end_s": duration_s})
 
     left = array.array("f", [0.0]) * n
@@ -185,7 +191,7 @@ def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> byt
     pi = math.pi
 
     # 1. Evolving stereo harmonic pads (switching chord color in Scene 5 and Scene 7)
-    num_segments = int(math.ceil(total_s / chord_len)) + 1
+    num_segments = math.ceil(total_s / chord_len) + 1
     for seg in range(num_segments):
         start_s = seg * chord_len
         mid_s = start_s + chord_len * 0.5
@@ -206,8 +212,14 @@ def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> byt
         if seg_dur <= 0.1:
             continue
         fade = min(xfade, seg_dur / 3.0)
-        freqs_l = [two_pi * (f + (0.19 if idx % 2 == 0 else -0.23)) for idx, f in enumerate(chord)]
-        freqs_r = [two_pi * (f - (0.19 if idx % 2 == 0 else -0.23)) for idx, f in enumerate(chord)]
+        freqs_l = [
+            two_pi * (f + (0.19 if idx % 2 == 0 else -0.23))
+            for idx, f in enumerate(chord)
+        ]
+        freqs_r = [
+            two_pi * (f - (0.19 if idx % 2 == 0 else -0.23))
+            for idx, f in enumerate(chord)
+        ]
 
         for i in range(i0, i1):
             t = i * inv_sr
@@ -233,10 +245,10 @@ def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> byt
 
     # 2. Scene 1 opening motif (expressive felt-piano statement in lead-in + opening)
     opening_motif = [
-        (0.55, 293.66, 0.15, 2.2, 0.46),   # D4
-        (2.35, 440.00, 0.13, 2.0, 0.56),   # A4
-        (4.60, 349.23, 0.12, 1.9, 0.44),   # F4
-        (7.10, 329.63, 0.11, 2.0, 0.55),   # E4
+        (0.55, 293.66, 0.15, 2.2, 0.46),  # D4
+        (2.35, 440.00, 0.13, 2.0, 0.56),  # A4
+        (4.60, 349.23, 0.12, 1.9, 0.44),  # F4
+        (7.10, 329.63, 0.11, 2.0, 0.55),  # E4
         (10.20, 293.66, 0.11, 2.0, 0.45),  # D4
         (13.40, 392.00, 0.10, 1.9, 0.56),  # G4
         (16.20, 329.63, 0.10, 1.8, 0.46),  # E4
@@ -257,7 +269,9 @@ def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> byt
             continue
         freq = pulse_notes[k % len(pulse_notes)]
         pan_l = 0.58 if k % 2 == 0 else 0.42
-        _add_felt_note(left, right, t_cur, freq, amp=0.105, decay_s=1.55, pan_l=pan_l, shimmer=0.02)
+        _add_felt_note(
+            left, right, t_cur, freq, amp=0.105, decay_s=1.55, pan_l=pan_l, shimmer=0.02
+        )
         t_cur += 4.0
         k += 1
 
@@ -269,17 +283,31 @@ def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> byt
         freq = receipt_notes[rk % len(receipt_notes)]
         pan_l = 0.62 if rk % 2 == 0 else 0.38
         amp = 0.125 if rk % 2 == 0 else 0.095
-        _add_felt_note(left, right, t_r, freq, amp=amp, decay_s=1.45, pan_l=pan_l, shimmer=0.07)
+        _add_felt_note(
+            left, right, t_r, freq, amp=amp, decay_s=1.45, pan_l=pan_l, shimmer=0.07
+        )
         t_r += 2.0
         rk += 1
 
     # 5. Scene 7 satisfying closing resolution (warm cadence + resonant final chime into tail)
     closing_notes = [
-        (s7["start_s"] + 0.6, 293.66, 0.13, 2.2, 0.45),   # D4
-        (s7["start_s"] + 3.4, 369.99, 0.13, 2.4, 0.56),   # F#4 (subtle warm resolution)
+        (s7["start_s"] + 0.6, 293.66, 0.13, 2.2, 0.45),  # D4
+        (s7["start_s"] + 3.4, 369.99, 0.13, 2.4, 0.56),  # F#4 (subtle warm resolution)
         (s7["start_s"] + 6.4, 440.00, 0.135, 2.6, 0.44),  # A4
-        (max(s7["start_s"] + 9.2, s7["end_s"] - 3.6), 587.33, 0.145, 3.2, 0.54),  # D5 bloom
-        (max(s7["start_s"] + 9.2, s7["end_s"] - 3.6), 293.66, 0.135, 3.4, 0.46),  # D4 octave anchor
+        (
+            max(s7["start_s"] + 9.2, s7["end_s"] - 3.6),
+            587.33,
+            0.145,
+            3.2,
+            0.54,
+        ),  # D5 bloom
+        (
+            max(s7["start_s"] + 9.2, s7["end_s"] - 3.6),
+            293.66,
+            0.135,
+            3.4,
+            0.46,
+        ),  # D4 octave anchor
     ]
     for onset, freq, amp, dec, pan_l in closing_notes:
         if onset < duration_s - 0.5:
@@ -301,10 +329,8 @@ def synthesize_dynamic_underscore(duration_s: float, windows: list[dict]) -> byt
         right[i] *= env
         al = abs(left[i])
         ar = abs(right[i])
-        if al > peak:
-            peak = al
-        if ar > peak:
-            peak = ar
+        peak = max(peak, al)
+        peak = max(peak, ar)
 
     scale = (10.0 ** (-6.0 / 20.0)) * 32767.0 / peak
     pcm = array.array("h", [0]) * (n * 2)
@@ -328,8 +354,7 @@ def _measure_loudness(wav_path: Path) -> dict:
             "-",
         ],
         check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
     )
     m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", proc.stderr, re.DOTALL)
@@ -344,8 +369,20 @@ def render_underscore(
     out_wav: Path,
     target_lufs: float = REFERENCE_LUFS,
 ) -> dict:
-    timings_data = json.loads(timings_path.read_text(encoding="utf-8")) if timings_path.exists() else None
-    dur = float(timings_data.get("total_timeline_s", timings_data.get("total_duration_s", 170.0))) if timings_data else 170.0
+    timings_data = (
+        json.loads(timings_path.read_text(encoding="utf-8"))
+        if timings_path.exists()
+        else None
+    )
+    dur = (
+        float(
+            timings_data.get(
+                "total_timeline_s", timings_data.get("total_duration_s", 170.0)
+            )
+        )
+        if timings_data
+        else 170.0
+    )
     windows = _extract_scene_windows(timings_data, dur)
 
     out_wav.parent.mkdir(parents=True, exist_ok=True)
@@ -430,8 +467,14 @@ def render_underscore(
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--timings", default=str(TIMINGS_PATH), help="Path to render-timings.json or scene-manifest.json")
-    parser.add_argument("--out", default=str(OUT_WAV), help="Output underscore WAV path")
+    parser.add_argument(
+        "--timings",
+        default=str(TIMINGS_PATH),
+        help="Path to render-timings.json or scene-manifest.json",
+    )
+    parser.add_argument(
+        "--out", default=str(OUT_WAV), help="Output underscore WAV path"
+    )
     parser.add_argument("--target-lufs", type=float, default=REFERENCE_LUFS)
     args = parser.parse_args()
 

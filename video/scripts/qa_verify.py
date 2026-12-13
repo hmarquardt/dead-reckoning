@@ -67,8 +67,7 @@ def measure_loudness(path: Path) -> dict:
             "-",
         ],
         check=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         text=True,
     )
     match = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", proc.stderr, re.DOTALL)
@@ -135,11 +134,13 @@ def main() -> int:
         "video_codec_h264": vstream["codec_name"] == "h264",
         "pix_fmt_yuv420p": vstream.get("pix_fmt") == "yuv420p",
         "audio_codec_aac": astream["codec_name"] == "aac",
-        "audio_48khz_stereo": int(astream["sample_rate"]) == 48000 and int(astream["channels"]) == 2,
+        "audio_48khz_stereo": int(astream["sample_rate"]) == 48000
+        and int(astream["channels"]) == 2,
         "loudness_near_minus14_lufs": -15.5 <= loudness["integrated_lufs"] <= -12.5,
         "true_peak_lte_minus1_dbtp": loudness["true_peak_dbtp"] <= -1.0,
         "thumbnail_exists": THUMB_PATH.exists() and THUMB_PATH.stat().st_size > 10_000,
-        "narration_wav_exists": NARRATION_WAV.exists() and NARRATION_WAV.stat().st_size > 100_000,
+        "narration_wav_exists": NARRATION_WAV.exists()
+        and NARRATION_WAV.stat().st_size > 100_000,
     }
 
     # Extract 2 frames from every scene for visual inspection
@@ -158,7 +159,14 @@ def main() -> int:
             fname = f"{sc['id']}-{tag}-{ts:.1f}s.png"
             out_png = QA_FRAMES_DIR / fname
             extract_frame(MP4_PATH, ts, out_png)
-            extracted.append({"scene": sc["id"], "tag": tag, "timestamp_s": ts, "file": str(out_png.relative_to(ROOT))})
+            extracted.append(
+                {
+                    "scene": sc["id"],
+                    "tag": tag,
+                    "timestamp_s": ts,
+                    "file": str(out_png.relative_to(ROOT)),
+                }
+            )
 
     # Secret scan over tracked production artifacts
     secret_hits = scan_for_secrets(
